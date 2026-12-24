@@ -1,0 +1,191 @@
+/*
+ * Copyright 2026 The radiusward Authors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+package io.radiusward.console.vservers;
+
+import io.quarkus.qute.Location;
+import io.quarkus.qute.Template;
+import io.quarkus.qute.TemplateInstance;
+import io.radiusward.console.common.Roles;
+import io.radiusward.console.operator.Operators;
+import jakarta.annotation.security.RolesAllowed;
+import jakarta.inject.Inject;
+import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.GET;
+import jakarta.ws.rs.POST;
+import jakarta.ws.rs.Path;
+import jakarta.ws.rs.PathParam;
+import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.QueryParam;
+import jakarta.ws.rs.core.MediaType;
+import jakarta.ws.rs.core.MultivaluedMap;
+import jakarta.ws.rs.core.Response;
+import java.net.URI;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+/**
+ * Users → Devices (the mockups users-devices.html, users-add-device.html): printers, cameras, door controllers let in
+ * by their MAC address (ADR 0083: users named by the MAC with {@code Auth-Type := Accept}), and the MACs the
+ * authentication log saw refused as unknown on the virtual servers that ask the store, to register. Block, Unblock
+ * and Delete are the user pages', with the password and the sessions' disconnect.
+ */
+@Path("/users/devices")
+@RolesAllowed(Roles.VIEWER)
+@Produces(MediaType.TEXT_HTML)
+public class DevicesResource {
+
+    @Inject
+    Users users;
+
+    @Inject
+    DeviceLog log;
+
+    @Inject
+    UsersResource people;
+
+    @Inject
+    io.quarkus.security.identity.SecurityIdentity identity;
+
+    @jakarta.ws.rs.core.Context
+    io.vertx.core.http.HttpServerRequest request;
+
+    @Inject
+    @Location("users-devices")
+    Template page;
+
+    @Inject
+    @Location("device-form")
+    Template formPage;
+
+    private static final Map<String, String> DONE = Map.of(
+            "added", "Device {n} registered: it is let in from its next try.",
+            "saved", "Device {n} saved. A new group applies from its next login.",
+            "unchanged", "Nothing changed in {n}: nothing was saved.",
+            "device-disabled", "Device {n} blocked: refused from its next try.",
+            "device-enabled", "Device {n} unblocked: let in from its next try.",
+            "device-deleted", "Device {n} deleted: it is not registered any more.");
+
+    private static Users.Store chosen(Users.Stores all, String id) {
+        return all.writable().stream().filter(s -> s.id().equals(id)).findFirst()
+                .orElse(all.writable().isEmpty() ? null : all.writable().getFirst());
+    }
+
+    @GET
+    public TemplateInstance list(@QueryParam("store") String storeId, @QueryParam("q") String q,
+            @QueryParam("selected") String selected, @QueryParam("done") String done, @QueryParam("name") String name,
+            @QueryParam("problem") String problem, @QueryParam("note") String note) {
+        Users.Stores all = users.stores();
+        Users.Store store = chosen(all, storeId);
+        Users.Listing listing = store == null ? new Users.Listing(List.of(), 0, null, null)
+                : users.list(store.id(), q == null ? "" : q.strip(), "", "devices", 200, null);
+        Set<String> registered = listing.users().stream().map(u -> DeviceLog.hex(u.name()))
+                .filter(java.util.Objects::nonNull).collect(Collectors.toSet());
+        List<DeviceLog.Refused> refused = store == null || (q != null && !q.isBlank()) ? List.of()
+                : log.refused(store.virtualServers(), registered, 7, 20);
+        Map<String, DeviceLog.Seen> seen = log.lastSeen(listing.users().stream().map(Users.User::name).toList());
+        Users.User chosen = store == null || selected == null ? null : users.one(store.id(), selected).orElse(null);
+        return page.data("all", all).data("store", store).data("listing", listing).data("refused", refused)
+                .data("seen", seen).data("chosen", chosen)
+                .data("online", chosen == null ? List.of() : people.online(chosen.name()))
+                .data("groups", store == null ? List.of() : users.groups(store.id()))
+                .data("q", q == null ? "" : q)
+                .data("done", done == null || !DONE.containsKey(done) ? null
+                        : DONE.get(done).replace("{n}", name == null ? "" : name) + (note == null ? "" : " " + note))
+                .data("problem", problem == null || problem.isBlank() ? null : problem).data("admin", identity.hasRole(Roles.ADMIN))
+                .data("testVs", store == null || store.virtualServers().isEmpty() ? "default"
+                        : store.virtualServers().getFirst());
+    }
+
+    @GET
+    @Path("new")
+    @RolesAllowed(Roles.ADMIN)
+    public TemplateInstance newDevice(@QueryParam("store") String storeId, @QueryParam("mac") String mac) {
+        Users.Store store = chosen(users.stores(), storeId);
+        return form(store, mac == null ? "" : mac, "", "", Map.of(), null);
+    }
+
+    private TemplateInstance form(Users.Store store, String mac, String name, String group, Map<String, String> problems,
+            String message) {
+        DeviceLog.Refused refused = store == null ? null : log.refusedOne(mac, store.virtualServers());
+        return formPage.data("store", store).data("mac", mac).data("name", name).data("group", group)
+                .data("groups", store == null ? List.of() : users.groups(store.id())).data("problems", problems)
+                .data("message", message).data("refused", refused).data("person", log.personOf(mac));
+    }
+
+    @POST
+    @Path("new")
+    @RolesAllowed(Roles.ADMIN)
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    public Object add(MultivaluedMap<String, String> f) {
+        Users.Store store = chosen(users.stores(), f.getFirst("store"));
+        String mac = nz(f.getFirst("mac"));
+        String name = nz(f.getFirst("name"));
+        String group = nz(f.getFirst("group"));
+        if (store == null) {
+            return form(null, mac, name, group, Map.of(), "No store the console may change.");
+        }
+        UserForm form = new UserForm(mac, name, group, "mac", "peap", "", false, false, "", "", "", "", "");
+        Users.Outcome o = users.create(actor(), store, form);
+        if (!o.ok()) {
+            Map<String, String> problems = new java.util.LinkedHashMap<>();
+            o.problems().forEach(p -> problems.merge(p.field().equals("name") ? "mac" : p.field(), p.message(),
+                    (a, b) -> a + "; " + b));
+            return form(store, mac, name, group, problems, o.message());
+        }
+        return back(store, null, "done=added&name=" + enc(name.isEmpty() ? mac : name));
+    }
+
+    @POST
+    @Path("{mac}/edit")
+    @RolesAllowed(Roles.ADMIN)
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    public Response save(@PathParam("mac") String mac, MultivaluedMap<String, String> f) {
+        Users.Store store = chosen(users.stores(), f.getFirst("store"));
+        Users.User before = store == null ? null : users.one(store.id(), mac).orElse(null);
+        if (before == null) {
+            return back(store, null, "problem=" + enc("No device " + mac + " any more."));
+        }
+        UserForm was = UserForm.of(before);
+        UserForm form = new UserForm(mac, f.getFirst("name"), f.getFirst("group"), was.logsInWith(), was.passwordWorksWith(),
+                "", false, was.disabled(), was.expiration(), was.loginTime(), was.simultaneousUse(), was.poolName(),
+                was.replies());
+        if (UserForm.changes(was, form).isEmpty()) {
+            return back(store, mac, "done=unchanged&name=" + enc(mac));
+        }
+        Users.Outcome o = users.replace(actor(), store, was, form, before.version(), false, "Changed device " + mac);
+        return o.ok() ? back(store, mac, "done=saved&name=" + enc(form.fullName().isEmpty() ? mac : form.fullName()))
+                : back(store, mac, "problem=" + enc(o.message() != null ? o.message() : "Not saved."));
+    }
+
+    static Response back(Users.Store store, String selected, String query) {
+        StringBuilder to = new StringBuilder("/users/devices?");
+        if (store != null) {
+            to.append("store=").append(enc(store.id())).append('&');
+        }
+        if (selected != null) {
+            to.append("selected=").append(enc(selected)).append('&');
+        }
+        return Response.seeOther(URI.create(to + query)).build();
+    }
+
+    private static String enc(String s) {
+        return URLEncoder.encode(s, StandardCharsets.UTF_8);
+    }
+
+    private static String nz(String s) {
+        return s == null ? "" : s.strip();
+    }
+
+    private Operators.Actor actor() {
+        String address = request.remoteAddress() == null ? null : request.remoteAddress().hostAddress();
+        return new Operators.Actor(identity.getPrincipal().getName(),
+                identity.getAttribute(io.radiusward.console.session.SessionMechanism.SESSION), address,
+                identity.getAttribute(io.radiusward.console.session.SessionMechanism.STEP_UP_AT));
+    }
+}

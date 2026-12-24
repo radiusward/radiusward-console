@@ -1,0 +1,17 @@
+{#include layout}
+{#title}New group · Users{/title}
+<div class="page-head">
+  <div><h1>New group</h1><p>In the RADIUS servers' SQL store{#if store} <span class="mono">{store.name}</span>{/if}. Users are put in it on their own page, in the order their groups count.</p></div>
+  <div class="actions"><a class="btn" href="/users/groups{#if store}?store={store.id}{/if}">Cancel</a></div>
+</div>
+{#if message}<p class="notice bad" role="alert">{message}</p>{/if}
+{#if problems.get('')}<p class="notice bad" role="alert">{problems.get('')}</p>{/if}
+<section class="card narrow-card"><form class="body vs-form" method="post" action="/users/groups/new">
+  {#csrf /}
+  {#if store}<input type="hidden" name="store" value="{store.id}">{/if}
+  <label>Name<input class="mono" name="name" value="{f.name}" required autofocus maxlength="64" spellcheck="false" autocomplete="off"{#if problems.get('name')} aria-invalid="true"{/if}>
+    {#if problems.get('name')}<span class="field-problem">{problems.get('name')}</span>{/if}</label>
+  {#let admin=true}{#include group-fields /}{/let}
+  <div class="vs-buttons"><button type="submit" class="btn primary">Create group</button><a class="btn" href="/users/groups{#if store}?store={store.id}{/if}">Cancel</a></div>
+</form></section>
+{/include}

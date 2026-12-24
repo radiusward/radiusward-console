@@ -1,0 +1,86 @@
+{#include layout}
+{#title}Users{/title}
+<div class="page-head">
+  <div><h1>Users</h1><p>People allowed on the network — Wi‑Fi, VPN, wired ports, network devices' logins — from the RADIUS servers' SQL store. The servers take a change within seconds.</p></div>
+  <div class="actions">{#if store}<a class="btn" href="/vservers/{testVs}/login-test">Test a login</a>{#if admin}<a class="btn" href="/users/import?store={store.id}">Import CSV</a><a class="btn primary" href="/users/new?store={store.id}">+ Add user</a>{/if}{/if}</div>
+</div>
+{#if done}<p class="notice ok" role="status">{done}</p>{/if}
+{#if problem}<p class="notice bad" role="alert">{problem}</p>{/if}
+{#if all.problem}<p class="notice warn" role="alert">{all.problem}</p>{/if}
+{#if !store}
+<section class="card"><div class="body cert-empty">
+  <h2>No store the console may change</h2>
+  <p class="muted">The console adds and changes users in an SQL identity store the RADIUS servers allow it to: <span class="mono">auth.store.&lt;name&gt;.writable = true</span> (PostgreSQL). Its users stay in the FreeRADIUS tables (<span class="mono">radcheck</span>, <span class="mono">radreply</span>, <span class="mono">radusergroup</span>), as the servers read them.</p>
+</div></section>
+{#else}
+<p class="status-strip"><b>{listing.total}</b>&nbsp;user{#if listing.total != 1}s{/if} in store <span class="mono">{store.name}</span> <span class="muted">· asked by {store.virtualServersText}</span>{#if q || group} <span class="muted">· filtered</span>{/if}</p>
+<div class="split cert-split{#if chosen} cert-open{/if}">
+  <section class="card">
+    <div class="filters"><div class="seg"><a href="/users?store={store.id}" aria-current="true">People</a><a href="/users/devices?store={store.id}">Devices (MAC)</a><a href="/users/groups?store={store.id}">Groups</a></div></div>
+    <form class="filters cert-filters" method="get" action="/users" role="search">
+      {#if all.stores.size > 1}<select name="store" aria-label="Store">{#for s in all.stores}<option value="{s.id}"{#if s.id == store.id} selected{/if}>{s.name}{#if s.directory} · directory, read-only{/if} ({s.virtualServersText})</option>{/for}</select>{#else}<input type="hidden" name="store" value="{store.id}">{/if}
+      <input type="search" name="q" value="{q}" placeholder="Name or full name" aria-label="Find a user">
+      <select name="group" aria-label="Group"><option value="">Every group</option>{#for g in groups}<option value="{g}"{#if group == g} selected{/if}>{g}</option>{/for}</select>
+      <button type="submit" class="btn small">Filter</button>{#if q || group} <a class="btn small" href="/users?store={store.id}">Clear</a>{/if}
+    </form>
+    {#if listing.problem}<p class="notice warn">{listing.problem}</p>{/if}
+    <div class="nas-scroll"><table>
+      <thead><tr><th>Name</th><th>Groups</th><th class="fold-col">Logs in with</th><th>Status</th></tr></thead>
+      <tbody>
+      {#for u in listing.users}
+        <tr{#if chosen && chosen.name == u.name} class="selected"{/if}><td><a href="/users?store={store.id}&amp;selected={u.name}">{u.name}</a>{#if u.fullName}<div class="muted cert-sub">{u.fullName}</div>{/if}<div class="muted cert-sub fold-under">{u.logsInText}</div></td>
+          <td class="cert-wrap">{#if u.groups.isEmpty}<span class="muted">none</span>{#else}{u.groupsText}{/if}</td>
+          <td class="muted fold-col">{u.logsInText}</td>
+          <td><span class="badge {u.statusTone}">{u.status}</span>{#if u.expiration}<div class="muted cert-sub">until {u.expirationText}</div>{/if}</td></tr>
+      {/for}
+      {#if listing.users.isEmpty && !listing.problem}<tr><td colspan="4" class="muted">{#if q || group}No user matches.{#else}No users yet: <b>+ Add user</b> adds the first.{/if}</td></tr>{/if}
+      </tbody>
+    </table></div>
+    <div class="table-foot">{listing.users.size} of {listing.total}<span class="spacer"></span>{#if after}<a class="btn small" href="/users?store={store.id}&amp;q={q}&amp;group={group}">← First</a>{/if}{#if listing.next} <a class="btn small" href="/users?store={store.id}&amp;q={q}&amp;group={group}&amp;after={listing.next}">Next →</a>{/if}</div>
+  </section>
+
+  {#if chosen}
+  <aside class="card">
+    <header><h2>{chosen.name}</h2><span class="badge {chosen.statusTone}">{chosen.status}</span><a href="/users?store={store.id}" class="close-x" aria-label="Close">✕</a></header>
+    <form method="post" action="/users/{chosen.name}/edit" class="u-contents">
+    {#csrf /}
+    <input type="hidden" name="store" value="{store.id}"><input type="hidden" name="version" value="{chosen.version}">
+    <div class="body vs-form">
+      <label>Full name<input name="fullName" value="{chosen.fullName}" maxlength="200"{#if !admin} disabled{/if}></label>
+      <label>Groups, in order<input name="groups" value="{chosen.groupsText}" list="user-groups" spellcheck="false" data-chips="user-groups" aria-label="Groups, in order"{#if !admin} disabled{/if}>
+        <span class="note">comma-separated; for an attribute two groups set, the first group's value wins; += items come from every group; this user's own values win over all groups</span></label>
+      <datalist id="user-groups">{#for g in groups}<option value="{g}">{/for}</datalist>
+      <dl class="facts">
+        <dt>Password</dt><dd>{chosen.passwordText}{#if chosen.passwordSetText} · set {chosen.passwordSetText}{/if}{#if admin} · <a href="/users/{chosen.name}/password?store={store.id}">Reset…</a>{/if}</dd>
+        <dt>Active sessions</dt><dd>{#if online.isEmpty}none{#else}{online.size} — {#for s in online}{s.nas} since {s.startedShort}{#if s_hasNext}, {/if}{/for}{/if} · <a href="/sessions?q={chosen.name}">Active sessions →</a></dd>
+        <dt>Last logins</dt><dd><a href="/logins?q={chosen.name}&amp;window=7d">Login log →</a></dd>
+        {#if chosen.otherChecks}<dt>Also checks</dt><dd class="mono cert-wrap">{chosen.otherChecks} <span class="note">written by hand: kept as it is</span></dd>{/if}
+      </dl>
+    </div>
+    <div class="body vs-form u-bt">
+      <h3>Rules</h3>
+      <label>Allowed hours<input class="mono" name="loginTime" value="{chosen.loginTime}" placeholder="e.g. Wk0800-1800 — empty: always" spellcheck="false"{#if !admin} disabled{/if}>
+        <span class="note">Login-Time; this user's own wins over a group's</span></label>
+      <label>Devices at once<input class="mono" name="simultaneousUse" value="{chosen.simultaneousUse}" inputmode="numeric" placeholder="empty: as its groups say" maxlength="3"{#if !admin} disabled{/if}>
+        <span class="note">Simultaneous-Use</span></label>
+      <label>Expires<input type="date" name="expiration" value="{chosen.expiration}"{#if !admin} disabled{/if}>
+        <span class="note">may log in until the end of that day; empty: never</span></label>
+      <label>Address pool<input class="mono" name="poolName" value="{chosen.poolName}" placeholder="e.g. vpn" spellcheck="false"{#if !admin} disabled{/if}>
+        <span class="note">Pool-Name: an address from that pool of <a href="/realms">Realms and pools</a></span></label>
+    </div>
+    <div class="body vs-form u-bt">
+      <h3>Sent to the network on accept</h3>
+      <label>This user's own<textarea class="mono" name="replies" rows="4" spellcheck="false" placeholder="one a line, e.g.&#10;Framed-IP-Address = 10.21.14.42&#10;Cisco-AVPair += &quot;ip:inacl#101=permit ip any any&quot;"{#if !admin} disabled{/if}>{chosen.replies}</textarea>
+        <span class="note">attributes of the dictionary with =, := or +=; its groups' are added to these</span></label>
+    </div>
+    <div class="body u-bt vs-buttons">
+      {#if admin}<button type="submit" class="btn primary">Save</button>{/if}<a class="btn" href="/vservers/{testVs}/login-test?user={chosen.name}">Test {chosen.name} →</a>
+      {#if admin}{#if chosen.disabled}<a class="btn" href="/users/{chosen.name}/enable?store={store.id}">Enable…</a>{#else}<a class="btn" href="/users/{chosen.name}/disable?store={store.id}">Disable…</a>{/if}<a class="btn danger" href="/users/{chosen.name}/delete?store={store.id}">Delete…</a>{/if}
+      <a href="/audit?object={chosen.name}">History of changes →</a>
+    </div>
+    </form>
+  </aside>
+  {/if}
+</div>
+{/if}
+{/include}

@@ -1,0 +1,22 @@
+{#include layout}
+{#title}Add device · Users{/title}
+<div class="page-head">
+  <div><h1>Add device</h1><p>A printer, camera or other device let in by its MAC address{#if store}, in store <span class="mono">{store.name}</span>{/if}.</p></div>
+  <div class="actions"><a class="btn" href="/users/devices{#if store}?store={store.id}{/if}">Cancel</a></div>
+</div>
+{#if message}<p class="notice bad" role="alert">{message}</p>{/if}
+{#if problems.get('')}<p class="notice bad" role="alert">{problems.get('')}</p>{/if}
+{#if person}<p class="notice warn" role="alert"><b>{mac} logs in as {person}</b> (802.1X) too: a phone or laptop, not a device. Registered here it would be let in without a password, on this group's VLAN.</p>{/if}
+<section class="card narrow-card"><form class="body vs-form" method="post" action="/users/devices/new">
+  {#csrf /}
+  {#if store}<input type="hidden" name="store" value="{store.id}">{/if}
+  <label>MAC address<input class="mono" name="mac" value="{mac}" required autofocus spellcheck="false" autocomplete="off"{#if problems.get('mac')} aria-invalid="true"{/if}>
+    <span class="note">any form works — aa:bb:cc:dd:ee:ff, AA-BB-CC-DD-EE-FF, aabb.ccdd.eeff, aabbccddeeff; kept as the NAS clients send it</span>
+    {#if problems.get('mac')}<span class="field-problem">{problems.get('mac')}</span>{/if}</label>
+  <label>Name<input name="name" value="{name}" maxlength="200" placeholder="e.g. lobby-printer-2"></label>
+  <label>Group<select name="group"><option value="">none</option>{#for g in groups}<option value="{g}"{#if group == g} selected{/if}>{g}</option>{/for}</select>
+    <span class="note">its VLAN and what it is sent</span></label>
+  {#if refused}<p class="notice ok">Refused {refused.times}× as unknown in the last 7 days, last {refused.lastText} on {refused.nas}{#if refused.port}, port {refused.port}{/if} ({refused.virtualServer}): registered, it is let in from its next try.</p>{/if}
+  <div class="vs-buttons"><button type="submit" class="btn primary">Add device</button><a class="btn" href="/users/devices{#if store}?store={store.id}{/if}">Cancel</a></div>
+</form></section>
+{/include}

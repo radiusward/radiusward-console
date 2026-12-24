@@ -1,0 +1,68 @@
+{#include layout}
+{#title}Devices · Users{/title}
+<div class="page-head">
+  <div><h1>Users</h1><p>Devices without a login — printers, cameras, door controllers, TVs — let in by their MAC address (MAC authentication).</p></div>
+  <div class="actions">{#if store}<a class="btn" href="/vservers/{testVs}/login-test">Test a login</a>{#if admin}<a class="btn" href="/users/import?store={store.id}&amp;kind=devices">Import CSV</a><a class="btn primary" href="/users/devices/new?store={store.id}">+ Add device</a>{/if}{/if}</div>
+</div>
+{#if done}<p class="notice ok" role="status">{done}</p>{/if}
+{#if problem}<p class="notice bad" role="alert">{problem}</p>{/if}
+{#if all.problem}<p class="notice warn" role="alert">{all.problem}</p>{/if}
+{#if !store}
+<section class="card"><div class="body cert-empty"><h2>No store the console may change</h2><p class="muted">See <a href="/users">Users</a>.</p></div></section>
+{#else}
+<div class="split cert-split{#if chosen} cert-open{/if}">
+  <section class="card">
+    <div class="filters"><div class="seg"><a href="/users?store={store.id}">People</a><a href="/users/devices?store={store.id}" aria-current="true">Devices (MAC)</a><a href="/users/groups?store={store.id}">Groups</a></div></div>
+    <form class="filters cert-filters" method="get" action="/users/devices" role="search">
+      <input type="hidden" name="store" value="{store.id}">
+      <input type="search" name="q" value="{q}" placeholder="MAC or name" aria-label="Find a device">
+      <button type="submit" class="btn small">Filter</button>{#if q} <a class="btn small" href="/users/devices?store={store.id}">Clear</a>{/if}
+    </form>
+    {#if listing.problem}<p class="notice warn">{listing.problem}</p>{/if}
+    <div class="nas-scroll"><table>
+      <thead><tr><th>MAC</th><th>Name</th><th>Group</th><th>Status</th><th class="fold-col">Last seen</th></tr></thead>
+      <tbody>
+      {#for r in refused}
+        <tr><td class="mono">{r.macText}</td><td class="muted">—</td><td class="muted">—</td>
+          <td><span class="badge warn">not registered</span>{#if r.person}<div class="muted cert-sub">logs in as <b>{r.person}</b> (802.1X): a phone or laptop, not a device to register</div>{#else if admin} <a class="btn small" href="/users/devices/new?store={store.id}&amp;mac={r.macText}">Register</a>{/if}</td>
+          <td class="cert-wrap fold-col">refused {r.times}× · {r.lastText}<div class="muted cert-sub">{r.nas}{#if r.port} · {r.port}{/if} · {r.virtualServer}</div></td></tr>
+      {/for}
+      {#for u in listing.users}
+        <tr{#if chosen && chosen.name == u.name} class="selected"{/if}><td><a class="mono" href="/users/devices?store={store.id}&amp;selected={u.name}">{u.name}</a></td>
+          <td>{#if u.fullName}{u.fullName}{#else}<span class="muted">—</span>{/if}</td>
+          <td class="cert-wrap">{#if u.groups.isEmpty}<span class="muted">none</span>{#else}{u.groupsText}{/if}</td>
+          <td>{#if u.disabled}<span class="badge bad">blocked</span>{#else}<span class="badge ok">allowed</span>{/if}</td>
+          <td class="cert-wrap fold-col">{#if seen.get(u.name)}{seen.get(u.name).atText}<div class="muted cert-sub">{seen.get(u.name).nas}{#if seen.get(u.name).port} · {seen.get(u.name).port}{/if}</div>{#else}<span class="muted">not seen</span>{/if}</td></tr>
+      {/for}
+      {#if listing.users.isEmpty && refused.isEmpty && !listing.problem}<tr><td colspan="5" class="muted">{#if q}No device matches.{#else}No devices yet: <b>+ Add device</b> registers the first, or one refused shows up here by itself.{/if}</td></tr>{/if}
+      </tbody>
+    </table></div>
+    <div class="table-foot">{listing.total} device{#if listing.total != 1}s{/if}{#if !refused.isEmpty} · {refused.size} refused as unknown in the last 7 days{/if}<span class="spacer"></span>Only virtual servers that ask this store ({store.virtualServersText}) add refused MACs here.</div>
+  </section>
+
+  {#if chosen}
+  <aside class="card">
+    <header><h2 class="mono">{chosen.name}</h2>{#if chosen.disabled}<span class="badge bad">blocked</span>{#else}<span class="badge ok">allowed</span>{/if}<a href="/users/devices?store={store.id}" class="close-x" aria-label="Close">✕</a></header>
+    <form method="post" action="/users/devices/{chosen.name}/edit" class="u-contents">
+    {#csrf /}
+    <input type="hidden" name="store" value="{store.id}">
+    <div class="body vs-form">
+      <dl class="facts">
+        <dt>Last seen</dt><dd>{#if seen.get(chosen.name)}{seen.get(chosen.name).atText} on {seen.get(chosen.name).nas}{#if seen.get(chosen.name).port}, port {seen.get(chosen.name).port}{/if}{#else}not seen yet{/if}</dd>
+        <dt>Active sessions</dt><dd>{#if online.isEmpty}none{#else}{online.size} — {#for s in online}{s.nas} since {s.startedShort}{#if s_hasNext}, {/if}{/for}{/if} · <a href="/sessions?q={chosen.name}">Active sessions →</a></dd>
+      </dl>
+      <label>Name<input name="name" value="{chosen.fullName}" maxlength="200" placeholder="e.g. printer-2f"{#if !admin} disabled{/if}></label>
+      <label>Group<select name="group"{#if !admin} disabled{/if}><option value="">none</option>{#for g in groups}<option value="{g}"{#if chosen.groups.contains(g)} selected{/if}>{g}</option>{/for}</select>
+        <span class="note">its VLAN and what it is sent; a new one applies from its next login</span></label>
+    </div>
+    <div class="body u-bt vs-buttons">
+      {#if admin}<button type="submit" class="btn primary">Save</button>{/if}<a class="btn" href="/vservers/{testVs}/login-test?user={chosen.name}">Test {chosen.name} →</a>
+      {#if admin}{#if chosen.disabled}<a class="btn" href="/users/{chosen.name}/enable?store={store.id}">Unblock…</a>{#else}<a class="btn" href="/users/{chosen.name}/disable?store={store.id}">Block…</a>{/if}<a class="btn danger" href="/users/{chosen.name}/delete?store={store.id}">Delete…</a>{/if}
+      <a href="/audit?object={chosen.name}">History of changes →</a>
+    </div>
+    </form>
+  </aside>
+  {/if}
+</div>
+{/if}
+{/include}

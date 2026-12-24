@@ -292,6 +292,29 @@ pointed at the wrong port. Each virtual server has a General, NAS clients, Authe
   `config.api.token`). Without the token, or with a server from before virtual servers, the page says what is missing.
   The page shows what that one RADIUS server reports.
 
+## Users
+
+People, devices and groups of the RADIUS servers' SQL identity store, through their `/users` API (radiusward's
+ADR 0083): only a store the servers allow it, `auth.store.<name>.writable = true` (PostgreSQL), in the FreeRADIUS
+tables the servers read.
+
+- **People**: added with a password the servers generate (shown once) or type, that works with PEAP and PAP (kept as
+  an NT hash) or PAP only (bcrypt), or with a certificate (EAP-TLS, no password); groups in order, allowed hours,
+  devices at once, expiry, an address pool and what is sent on accept. Reset password, Disable, Enable and Delete ask
+  for your password every time; disabling or deleting someone online offers to disconnect them (CoA).
+- **Devices (MAC)**: let in by MAC authentication, the MAC kept in the store's `mac.format`; the MACs the
+  authentication log refused as unknown on the virtual servers that ask the store are listed to register — a guest
+  portal's never, and one that also logged in as a person is marked so.
+- **Groups**: a VLAN (the three tunnel attributes together), allowed hours, devices at once, session time, address pool,
+  conditions ("only when", such as VPN logins) and other attributes; a delete asks for your password.
+- **A directory** (an `ldap` store, Active Directory): its people read-only, found by name; **Block here** refuses one at
+  once through a writable store asked before the directory, when there is one on every virtual server that asks it.
+- **Import CSV**: people (`name,full_name,groups,expires,logs_in_with,password_works_with`) or devices
+  (`mac,name,group`), every row checked before anything is written, imported with your password; the first passwords
+  are downloaded once, kept five minutes in memory, never stored.
+
+Every change is in the audit log under "Users", never a password.
+
 ## Roles
 
 | Role | May |

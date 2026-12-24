@@ -4,6 +4,7 @@
  */
 package io.radiusward.console.vservers;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.microsoft.playwright.Browser;
@@ -177,6 +178,22 @@ class PageLayoutTest {
         String rejected = one("SELECT id FROM auth_log WHERE reply = 'Access-Reject' AND protocol = 'radius'"
                 + " ORDER BY id LIMIT 1");
         String denied = one("SELECT id FROM auth_log WHERE command IS NOT NULL AND reply = 'Access-Reject' LIMIT 1");
+        // the Users pages with a user whose names and groups are long
+        FakeServerApi.USERS.put("harbour.long-name.contractor-17", new io.vertx.core.json.JsonObject()
+                .put("name", "harbour.long-name.contractor-17").put("fullName", "Maximiliane Eberhardt-Schönfeld")
+                .put("groups", "contractors, building-access, network-admins").put("password", "bcrypt")
+                .put("disabled", false).put("expiration", "2027-03-31").put("loginTime", "Wk0800-1800,Sa0900-1300")
+                .put("replies", "Framed-IP-Address = 10.21.14.42\nCisco-AVPair += \"ip:inacl#101=permit ip any any\"")
+                .put("version", 1L));
+        FakeServerApi.USERS.put("001ba944207f", new io.vertx.core.json.JsonObject().put("name", "001ba944207f")
+                .put("fullName", "harbour-lobby-colour-printer-2nd-floor").put("groups", "building-access")
+                .put("password", "none").put("disabled", false).put("replies", "").put("device", true)
+                .put("logsInWith", "mac").put("version", 1L));
+        FakeServerApi.GROUPS.put("building-access", new io.vertx.core.json.JsonObject().put("name", "building-access")
+                .put("vlan", "150").put("loginTime", "Wk0800-1800,Sa0900-1300").put("simultaneousUse", "2")
+                .put("sessionTimeout", "14400").put("poolName", "building").put("onlyWhen", "NAS-Port-Type == Ethernet")
+                .put("replies", "Aruba-User-Role = building-access-role").put("members", 31L).put("version", 1L));
+        FakeServerApi.WITH_DIRECTORY.set(true); // the directory's pages too
         // the TACACS+ page with rules beside its check, as the reviewer saw it
         FakeServerApi.TACACS_RULES.set(TacacsPageTest.RULES);
         FakeServerApi.LOADED.set("{\"servers\":[" + TacacsPageTest.server(1, true, false, TacacsPageTest.SHA, null)
@@ -225,6 +242,22 @@ class PageLayoutTest {
                 "/realms/new",
                 "/realms/pools/vpn/edit?vs=harbour",
                 "/tacacs",
+                "/users",
+                "/users?store=staff&selected=harbour.long-name.contractor-17",
+                "/users/new",
+                "/users/harbour.long-name.contractor-17/password?store=staff",
+                "/users/harbour.long-name.contractor-17/disable?store=staff",
+                "/users/devices?store=staff",
+                "/users/devices?store=staff&selected=001ba944207f",
+                "/users/devices/new?store=staff&mac=00:1b:a9:44:20:7f",
+                "/users?store=ad",
+                "/users?store=ad&selected=c.dupont",
+                "/users/c.dupont/block?store=ad",
+                "/users/import?store=staff",
+                "/users/import?store=staff&kind=devices",
+                "/users/groups?store=staff",
+                "/users/groups?store=staff&selected=building-access",
+                "/users/groups/new?store=staff",
                 "/certs/guest.harbour/renew",
                 "/certs/guest.harbour/delete",
                 "/audit",
@@ -294,6 +327,59 @@ class PageLayoutTest {
                     + " .getAttribute('href') === '#certificates'", null, new Page.WaitForFunctionOptions().setTimeout(5_000));
             assertTrue(page.getAttribute(".section-nav a[href='#transports']", "aria-current") == null,
                     "Transports, scrolled past, is no longer marked");
+        }
+    }
+
+    /** In a browser: a user's groups are chips in order, moved, taken out and added; the form sends them in order. */
+    @Test
+    void groupChipsKeepTheOrderTheFormSends() throws Exception {
+        FakeServerApi.USERS.put("chip.user", new io.vertx.core.json.JsonObject().put("name", "chip.user")
+                .put("fullName", "").put("groups", "staff, building, vpn").put("password", "nt").put("disabled", false)
+                .put("replies", "").put("version", 1L));
+        String cookie = TestForms.form().header("X-Forwarded-For", "198.51.120.3").formParam("name", "ada")
+                .formParam("password", "ada").redirects().follow(false).when().post("/login")
+                .getCookie(SessionTokens.COOKIE);
+        installChromium();
+        try (Playwright playwright = Playwright.create(
+                        new Playwright.CreateOptions().setEnv(Map.of("PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD", "1")));
+                Browser browser = playwright.chromium().launch();
+                BrowserContext context = browser.newContext(new Browser.NewContextOptions().setViewportSize(1440, 900))) {
+            context.addCookies(List.of(new Cookie(SessionTokens.COOKIE, cookie).setDomain(base.getHost()).setPath("/")));
+            Page page = context.newPage();
+            page.navigate(base.toString().replaceAll("/$", "") + "/users?store=staff&selected=chip.user");
+            assertEquals(3, page.locator(".chip").count(), "one chip a group");
+            assertTrue(page.textContent(".chip").startsWith("1 staff"), "with its place");
+            page.click("button[aria-label='Move staff down']");
+            assertEquals("building, staff, vpn", page.inputValue("input[name=groups]"));
+            page.click("button[aria-label='Remove vpn']");
+            page.fill(".chip-add", "contractors");
+            page.press(".chip-add", "Enter");
+            assertEquals("building, staff, contractors", page.inputValue("input[name=groups]"));
+            assertEquals(3, page.locator(".chip").count());
+        } finally {
+            FakeServerApi.USERS.remove("chip.user");
+        }
+    }
+
+    /** In a browser: a CSV file chosen on Import fills the text the form sends. */
+    @Test
+    void aChosenFileFillsTheImportText() throws Exception {
+        String cookie = TestForms.form().header("X-Forwarded-For", "198.51.120.4").formParam("name", "ada")
+                .formParam("password", "ada").redirects().follow(false).when().post("/login")
+                .getCookie(SessionTokens.COOKIE);
+        installChromium();
+        try (Playwright playwright = Playwright.create(
+                        new Playwright.CreateOptions().setEnv(Map.of("PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD", "1")));
+                Browser browser = playwright.chromium().launch();
+                BrowserContext context = browser.newContext(new Browser.NewContextOptions().setViewportSize(1440, 900))) {
+            context.addCookies(List.of(new Cookie(SessionTokens.COOKIE, cookie).setDomain(base.getHost()).setPath("/")));
+            Page page = context.newPage();
+            page.navigate(base.toString().replaceAll("/$", "") + "/users/import?store=staff");
+            page.setInputFiles("input[type=file]", new com.microsoft.playwright.options.FilePayload("people.csv",
+                    "text/csv", "name,full_name\nl.holm,Lars Holm\n".getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+            page.waitForFunction("() => document.getElementById('import-csv').value.includes('l.holm')", null,
+                    new Page.WaitForFunctionOptions().setTimeout(5_000));
+            assertEquals("name,full_name\nl.holm,Lars Holm\n", page.inputValue("#import-csv"));
         }
     }
 }

@@ -1,0 +1,21 @@
+{#include layout}
+{#title}Delete group {g.name}? · Users{/title}
+<div class="page-head">
+  <div><h1>Delete group <span class="mono">{g.name}</span>?</h1></div>
+  <div class="actions"><a class="btn" href="/users/groups?store={store.id}&amp;selected={g.name}">Cancel</a></div>
+</div>
+<section class="card vs-danger narrow-card"><form class="body vs-form" method="post" action="/users/groups/{g.name}/delete">
+  {#csrf /}
+  <input type="hidden" name="store" value="{store.id}">
+  <ul>
+    <li>its rules and what it sends go{#if g.vlan}: its members are no longer put on VLAN {g.vlan}{/if}</li>
+    <li>{#if g.members == 0}no user is in it{#else}<b>{g.members} user{#if g.members != 1}s{/if}</b> {#if g.members == 1}is{#else}are{/if} taken out of it, from their next login; open sessions keep what they got{/if}</li>
+    <li>its audit history stays</li>
+  </ul>
+  {#if problem}<p class="notice bad" role="alert">{problem}</p>{/if}
+  <label>Your password<input name="confirmPassword" type="password" autocomplete="current-password" required autofocus></label>
+  {#if needsCode}<label>Code from your app<input name="code" inputmode="numeric" autocomplete="one-time-code" required maxlength="11" spellcheck="false"></label>{/if}
+  <div class="vs-buttons"><button type="submit" class="btn danger">Delete {g.name}</button><a class="btn" href="/users/groups?store={store.id}&amp;selected={g.name}">Cancel</a></div>
+  <p class="note">Recorded in the audit log.</p>
+</form></section>
+{/include}

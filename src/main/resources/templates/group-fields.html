@@ -1,0 +1,21 @@
+<label>VLAN<input class="mono" name="vlan" value="{f.vlan}" inputmode="numeric" maxlength="4" placeholder="e.g. 120"{#if !admin} disabled{/if}{#if problems && problems.get('vlan')} aria-invalid="true"{/if}>
+  <span class="note">sends Tunnel-Type = VLAN, Tunnel-Medium-Type = IEEE-802 and Tunnel-Private-Group-Id together</span>
+  {#if problems && problems.get('vlan')}<span class="field-problem">{problems.get('vlan')}</span>{/if}</label>
+<label>Allowed hours<input class="mono" name="loginTime" value="{f.loginTime}" placeholder="e.g. Wk0800-1800 — empty: always" spellcheck="false"{#if !admin} disabled{/if}>
+  <span class="note">Login-Time; a member's own wins</span>
+  {#if problems && problems.get('loginTime')}<span class="field-problem">{problems.get('loginTime')}</span>{/if}</label>
+<label>Devices at once<input class="mono" name="simultaneousUse" value="{f.simultaneousUse}" inputmode="numeric" maxlength="3" placeholder="empty: no limit"{#if !admin} disabled{/if}>
+  <span class="note">Simultaneous-Use</span>
+  {#if problems && problems.get('simultaneousUse')}<span class="field-problem">{problems.get('simultaneousUse')}</span>{/if}</label>
+<label>Session time<input class="mono" name="sessionTime" value="{f.sessionTime}" placeholder="e.g. 8h or 90m" spellcheck="false"{#if !admin} disabled{/if}>
+  <span class="note">Session-Timeout: after it the device logs in again</span>
+  {#if problems && problems.get('sessionTimeout')}<span class="field-problem">{problems.get('sessionTimeout')}</span>{/if}</label>
+<label>Address pool<input class="mono" name="poolName" value="{f.poolName}" placeholder="e.g. vpn" spellcheck="false"{#if !admin} disabled{/if}>
+  <span class="note">Pool-Name: an address from that pool of Realms and pools</span>
+  {#if problems && problems.get('poolName')}<span class="field-problem">{problems.get('poolName')}</span>{/if}</label>
+<label>Only when<textarea class="mono" name="onlyWhen" rows="2" spellcheck="false" placeholder="e.g. NAS-Port-Type == Virtual"{#if !admin} disabled{/if}>{f.onlyWhen}</textarea>
+  <span class="note">conditions on the request, one a line (== != &lt; &gt; =~ !~): the group, and all it sends, applies only to logins that match — such as VPN logins only</span>
+  {#if problems && problems.get('onlyWhen')}<span class="field-problem">{problems.get('onlyWhen')}</span>{/if}</label>
+<label>Also sends<textarea class="mono" name="replies" rows="3" spellcheck="false" placeholder="one a line, e.g. Aruba-User-Role = staff"{#if !admin} disabled{/if}>{f.replies}</textarea>
+  <span class="note">attributes of the dictionary with =, := or +=; a vendor's go only to NAS clients of that vendor</span>
+  {#if problems && problems.get('replies')}<span class="field-problem">{problems.get('replies')}</span>{/if}</label>

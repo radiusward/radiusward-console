@@ -547,3 +547,96 @@ document.addEventListener('toggle', (event) => {
     followPreview();
   }
 }, true);
+
+// Ordered chips (data-chips="<datalist id>" on a text field of comma-separated names, such as a user's groups): each
+// name a chip with its place, moved up or down or taken out; a name added from the list goes last. The field keeps
+// the list in order and is what the form sends; without JavaScript it is typed as it is.
+function chips(field) {
+  if (field.dataset.chipsReady) {
+    return;
+  }
+  field.dataset.chipsReady = 'true';
+  const box = document.createElement('div');
+  box.className = 'chips';
+  box.setAttribute('role', 'list');
+  box.setAttribute('aria-label', field.getAttribute('aria-label') || 'In order');
+  const add = document.createElement('input');
+  add.setAttribute('list', field.dataset.chips);
+  add.placeholder = '+ add';
+  add.setAttribute('aria-label', 'Add one');
+  add.className = 'chip-add';
+  field.type = 'hidden';
+  field.after(box, add);
+  const names = () => field.value.split(',').map((n) => n.trim()).filter((n) => n);
+  const save = (list) => {
+    field.value = list.join(', ');
+    field.dispatchEvent(new Event('change', { bubbles: true }));
+    draw();
+  };
+  const button = (text, label, onClick) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = text;
+    b.setAttribute('aria-label', label);
+    b.addEventListener('click', onClick);
+    return b;
+  };
+  function draw() {
+    box.replaceChildren();
+    const list = names();
+    list.forEach((name, i) => {
+      const chip = document.createElement('span');
+      chip.className = 'chip';
+      chip.setAttribute('role', 'listitem');
+      const place = document.createElement('b');
+      place.textContent = String(i + 1);
+      chip.append(place, ' ' + name + ' ');
+      if (i > 0) {
+        chip.append(button('↑', 'Move ' + name + ' up', () => {
+          [list[i - 1], list[i]] = [list[i], list[i - 1]];
+          save(list);
+        }));
+      }
+      if (i < list.length - 1) {
+        chip.append(button('↓', 'Move ' + name + ' down', () => {
+          [list[i], list[i + 1]] = [list[i + 1], list[i]];
+          save(list);
+        }));
+      }
+      chip.append(button('✕', 'Remove ' + name, () => save(list.filter((n, j) => j !== i))));
+      box.append(chip);
+    });
+  }
+  const take = () => {
+    const name = add.value.trim();
+    if (name && !names().includes(name)) {
+      save([...names(), name]);
+    }
+    add.value = '';
+  };
+  add.addEventListener('change', take);
+  add.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      take();
+    }
+  });
+  draw();
+}
+document.addEventListener('DOMContentLoaded', () => document.querySelectorAll('input[data-chips]').forEach(chips));
+document.addEventListener('htmx:after:settle', () => document.querySelectorAll('input[data-chips]').forEach(chips));
+
+// A file chosen (data-file-into="<textarea id>") is read into that text field, so the form sends its text; without
+// JavaScript the text is pasted.
+document.addEventListener('change', (event) => {
+  const input = event.target.closest('input[type=file][data-file-into]');
+  if (!input || !input.files || input.files.length === 0) {
+    return;
+  }
+  const into = document.getElementById(input.dataset.fileInto);
+  const reader = new FileReader();
+  reader.onload = () => {
+    into.value = String(reader.result);
+  };
+  reader.readAsText(input.files[0]);
+});
