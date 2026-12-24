@@ -447,6 +447,9 @@ than cut short.
 
 ## Build
 
+It is built on [radiusward-console-common](https://github.com/radiusward/radiusward-console-common) and
+[radiusward-analytics](https://github.com/radiusward/radiusward-analytics): `./mvnw install` each of them first.
+
 ```bash
 ./mvnw verify                    # build and tests, no Docker
 ./mvnw -Pdist package            # target/radiusward-console.jar and the -dist.tar.gz
@@ -460,6 +463,10 @@ The migrations and the PostgreSQL stores (operators, sessions, audit log, setup 
 CONSOLE_TEST_DB_URL=jdbc:postgresql://localhost:5433/console CONSOLE_TEST_DB_USER=console \
 CONSOLE_TEST_DB_PASSWORD=... ./mvnw verify
 ```
+
+CI (`.github/workflows/ci.yml`) does the same on every push to `main` and every pull request: it installs both
+libraries from their `main` branches and runs every test against a PostgreSQL 17 of its own. The layout tests
+(`-Playout`) run locally only.
 
 ## License
 
