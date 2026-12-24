@@ -1,0 +1,54 @@
+# Copyright 2026 The radiusward Authors
+# SPDX-License-Identifier: Apache-2.0
+#
+# The radiusward admin console (README: Install). Settings in /etc/radiusward-console/console.env; secrets as files in
+# /etc/radiusward-console/credentials/ (root only), handed to the console by systemd and read through X_FILE.
+[Unit]
+Description=radiusward admin console
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=exec
+User=radiusward-console
+Group=radiusward-console
+EnvironmentFile=/etc/radiusward-console/console.env
+# the database password; more secrets the same way, e.g. in `systemctl edit radiusward-console`:
+#   LoadCredential=coa-token:/etc/radiusward-console/credentials/coa-token
+#   Environment=RADIUSWARD_COA_API_TOKEN_FILE=%d/coa-token
+LoadCredential=db-password:/etc/radiusward-console/credentials/db-password
+Environment=QUARKUS_DATASOURCE_PASSWORD_FILE=%d/db-password
+Environment=CONSOLE_DATA_DIR=/var/lib/radiusward-console
+Environment=RADIUSWARD_CONSOLE_HOME=/opt/radiusward-console
+ExecStart=/usr/local/bin/radiusward-console start
+WorkingDirectory=/var/lib/radiusward-console
+StateDirectory=radiusward-console
+StateDirectoryMode=0700
+UMask=0077
+KillSignal=SIGTERM
+# the JVM ends with 128 + SIGTERM after a clean shutdown; without this a stop leaves the unit 'failed'
+SuccessExitStatus=143
+TimeoutStopSec=30
+Restart=on-failure
+RestartSec=2s
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

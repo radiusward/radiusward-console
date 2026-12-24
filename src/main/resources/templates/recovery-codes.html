@@ -1,0 +1,12 @@
+{#include auth-layout}
+{#title}Recovery codes{/title}
+{#wide} wide{/wide}
+      <h1>{#if first}Your code is on. {/if}Save your recovery codes</h1>
+      <p class="muted">Each code works once instead of the 6-digit code, if you lose your phone. Keep them somewhere
+        safe, apart from your phone — a password manager or a printed copy. They are shown only now.</p>
+      <ol class="codes">
+        {#for c in codes}<li><code>{c}</code></li>{/for}
+      </ol>
+      <a class="btn primary" href="{next}">I've saved them — continue</a>
+      <p class="note">Lost them? Make new ones in My account; the old ones stop working then.</p>
+{/include}

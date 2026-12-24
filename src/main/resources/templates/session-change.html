@@ -1,0 +1,50 @@
+{#include layout}
+{#title}Change {#if s.user}{s.user}{#else}a session{/if} · Active sessions{/title}
+<div class="page-head">
+  <div><h1>Change of authorization · <span class="mono">{#if s.user}{s.user}{#else}no name{/if}</span></h1>
+    <p>A CoA-Request (RFC 5176) to NAS <span class="mono">{s.nas}</span> for this session{#if s.ip} (<span class="mono">{s.ip}</span>){/if}: the NAS applies the attributes to the session as it runs. NAS vendor: <span class="mono">{vendor}</span>.</p></div>
+</div>
+{#if !canSend}
+<section class="card"><div class="body"><p class="notice warn">The console has no token for the servers' CoA API: set RADIUSWARD_COA_API_TOKEN to their <span class="mono">coa.api.token</span> (with <span class="mono">coa.enabled</span> on the servers).</p></div></section>
+{#else}
+<div class="action-layout">
+<section class="card">
+  <form class="body vs-form" method="post" action="/sessions/{s.key}/change">
+    {#csrf /}
+    {#if preview}
+    <input type="hidden" name="kind" value="{kind}"><input type="hidden" name="value" value="{value}"><input type="hidden" name="down" value="{down}"><input type="hidden" name="up" value="{up}"><input type="hidden" name="custom" value="{custom}">{#if all}<input type="hidden" name="all" value="true">{/if}<input type="hidden" name="send" value="true">
+    <div><span class="u-fw-550">Will be sent as</span>{#if all} <span class="badge warn">to every session of {s.user}</span>{/if}
+      <pre class="mono u-preview">{preview}</pre></div>
+    {#if kind == 'vlan'}<p class="note">Many access points and switches take a new VLAN only at the device's next login, and answer CoA-NAK: then Disconnect is the way. A Wi‑Fi device that is moved keeps its old address until its DHCP lease renews, and may have no traffic meanwhile. To move it for good, change the VLAN its user or group gets, then Disconnect: it logs in again at once and gets a new address in that VLAN.</p>{/if}
+    {#if stepUp}
+    <div class="notice warn vs-confirm">
+      <b>Confirm it's you.</b> <span>This changes someone's session. After this you won't be asked again for 5 minutes.</span>
+      <label>Your password<input name="confirmPassword" type="password" autocomplete="current-password" required autofocus>
+        {#if passwordProblem}<span class="field-problem">{passwordProblem}</span>{/if}</label>
+      {#if needsCode}<label>Code from your app<input name="code" inputmode="numeric" autocomplete="one-time-code" required maxlength="11" spellcheck="false"></label>{/if}
+    </div>
+    {/if}
+    <p class="note">Recorded in the audit log with what the NAS answered.</p>
+    <div class="vs-buttons"><button type="submit" class="btn primary">Send CoA</button><button type="submit" class="btn" name="edit" value="true" formnovalidate>Back</button><a class="btn" href="/sessions?selected={s.key}">Cancel</a></div>
+    {#else}
+    <div class="vs-choices" role="radiogroup" aria-label="What to change">
+      <label><input type="radio" name="kind" value="vlan"{#if kind == 'vlan' || !kind} checked{/if}> <span><b>Change VLAN</b> <span class="note">· Tunnel-Private-Group-Id, the same for every vendor (RFC 3580)</span></span></label>
+      <div class="vs-indent u-choice-field" data-shown-when="kind=vlan"><label>VLAN<input class="mono u-w-12em" name="vlan" value="{#if kind == 'vlan'}{value}{/if}" placeholder="130 or guests"></label></div>
+      <label><input type="radio" name="kind" value="timeout"{#if kind == 'timeout'} checked{/if}> <span><b>Session time</b> <span class="note">· Session-Timeout: the NAS ends the session after it</span></span></label>
+      <div class="vs-indent u-choice-field" data-shown-when="kind=timeout"><label>Minutes from now<input class="mono u-w-8em" name="minutes" value="{#if kind == 'timeout'}{value}{/if}" placeholder="60"></label></div>
+      <label><input type="radio" name="kind" value="speed"{#if kind == 'speed'} checked{/if}{#if !speedVendor} disabled{/if}> <span><b>Limit speed</b> <span class="note">· {#if speedVendor == 'mikrotik'}Mikrotik-Rate-Limit{#else if speedVendor == 'huawei'}Huawei-Input- and -Output-Average-Rate{#else}not for {vendor}: Cisco and Juniper name a QoS profile, use Custom with it{/if}</span></span></label>
+      {#if speedVendor}<span class="vs-indent u-choice-field u-row" data-shown-when="kind=speed"><label>Down, Mbit/s<input class="mono u-w-7em" name="down" value="{down}" placeholder="10"></label><label>Up, Mbit/s<input class="mono u-w-7em" name="up" value="{up}" placeholder="5"></label></span>{/if}
+      <label><input type="radio" name="kind" value="reauth"{#if kind == 'reauth'} checked{/if}{#if vendor != 'cisco'} disabled{/if}> <span><b>Reauthenticate</b> <span class="note">· {#if vendor == 'cisco'}Cisco-AVPair subscriber:command=reauthenticate{#else}Cisco only; elsewhere Disconnect makes the device log in again{/if}</span></span></label>
+      <label><input type="radio" name="kind" value="custom"{#if kind == 'custom'} checked{/if}> <span><b>Custom</b> <span class="note">· attributes as in a users file, checked against the servers' dictionaries</span></span></label>
+      <div class="vs-indent u-choice-field" data-shown-when="kind=custom"><label>Attributes<textarea class="mono" name="custom" rows="3" placeholder='Filter-Id = "guests"' spellcheck="false">{custom}</textarea></label></div>
+    </div>
+    {#if problem}<p class="field-problem">{problem}</p>{/if}
+    {#if s.user}<label class="inline"><input type="checkbox" name="all" value="true"{#if all} checked{/if}> every session of <span class="mono">{s.user}</span> on {s.virtualServer}, not only this one</label>{/if}
+    <div class="vs-buttons"><button type="submit" class="btn">Show what will be sent</button><a class="btn" href="/sessions?selected={s.key}">Cancel</a></div>
+    {/if}
+  </form>
+</section>
+{#include session-summary /}
+</div>
+{/if}
+{/include}

@@ -1,0 +1,143 @@
+{#include layout}
+{#title}Login log{/title}
+<div class="page-head">
+  <div><h1>Login log</h1><p>Every accept and reject of people and devices, with the reason. Read-only.</p></div>
+  {#if !p.off}<div class="actions">{#if admin && testVs}<a class="btn" href="/vservers/{testVs}/login-test?back={hereEncoded}">Test a login</a>{/if}<a class="btn" href="/logins/export{#if query}?{query}{/if}" download>Export CSV</a></div>{/if}
+</div>
+{#if p.off}
+<section class="card"><div class="body"><p>The console reads logins from the RADIUS servers' PostgreSQL, read-only: set <span class="mono">RADIUSWARD_ACCOUNTING_DB_URL</span> when installing it (Settings → Connections shows whether it answers), and let the RADIUS servers write their authentication log there (<span class="mono">auth.log.sql.url</span>).</p></div></section>
+{#else if p.problem && p.counts == null}
+<section class="card"><div class="body"><p class="notice warn">{p.problem}</p></div></section>
+{#else}
+<section class="card status-card">
+<div class="status-strip"><span class="badge ok">as of {asOf}</span> · {#if f.kind == 'commands'}Command checks{#else}Logins{/if} {f.windowText} <a href="/logins?{query}"><b>{p.counts.logins.grouped}</b></a> · {#if f.kind == 'commands'}Denied{#else}Rejected{/if} <a href="/logins?{#for c in chips}{#if c_index == 0}{c[2]}{/if}{/for}"><b>{p.counts.rejected.grouped}</b></a>{#if p.counts.rejectedShare} <span class="badge{#if p.counts.rejectedPercent >= 20} bad{/if}">{p.counts.rejectedShare}</span>{#if p.counts.wasText(f.previousText)} <span class="muted">· {p.counts.wasText(f.previousText)}</span>{/if}{/if}{#if !traces.running.isEmpty} · Traces running <a href="#traces"><b>{traces.running.size}</b></a>{/if}<span class="spacer"></span>{#if wasText}<a href="/logins{#if wasQuery}?{wasQuery}{/if}">← {wasText}</a> · {/if}<a href="/logins{#if query}?{query}{/if}">Refresh</a></div>
+{#if !bars.isEmpty}
+  <div class="status-bars"><svg class="strip-bars" viewBox="0 0 {barsWidth} 30" preserveAspectRatio="none" role="img" aria-label="Logins over time: red rejected, grey accepted">{#for b in bars}<a href="/logins?{b[6]}" data-label="{b[5]}"><rect class="bar-ok" x="{b[0]}" y="{b[1]}" width="8" height="{b[2]}"><title>{b[5]}</title></rect><rect class="bar-bad" x="{b[0]}" y="{b[3]}" width="8" height="{b[4]}"><title>{b[5]}</title></rect><rect class="bar-hit" x="{b[0]}" y="0" width="10" height="30"><title>{b[5]}</title></rect></a>{/for}</svg>
+  <div class="strip-marks">{#for b in bars}<span>{b[7]}</span>{/for}</div>
+  <div class="strip-label muted" data-strip-label>{barsLastLabel}</div></div>
+  {/if}
+</section>
+
+{#if traceDone}<p class="notice ok">{traceDone}.</p>{/if}
+{#if traceProblem}<p class="notice warn">{traceProblem}</p>{/if}
+{#if !traces.running.isEmpty}
+<section class="card" id="traces">
+  <header><h2>Traces running</h2><span class="spacer"></span><span class="muted u-fs-12">each ends by itself when its time is up</span></header>
+  <div class="nas-scroll"><table class="list-wraps">
+    <thead><tr><th>Whose logins</th><th>Started by</th><th>Why</th><th>Ends</th><th></th></tr></thead>
+    <tbody>
+    {#for t in traces.running}
+      <tr><td><a class="mono" href="/logins?q={t.whom}&amp;window=today">{t.whom}</a></td><td>{#if t.by}{t.by}{#else}<span class="muted">—</span>{/if}</td><td class="wrap">{#if t.reason}{t.reason}{#else}<span class="muted">—</span>{/if}</td><td>{t.leftText}</td>
+        <td>{#if operator && t.id}<form method="post" action="/logins/traces/{t.id}/stop">{#csrf /}<input type="hidden" name="whom" value="{t.whom}"><input type="hidden" name="back" value="{hereRaw}"><button type="submit" class="btn small">Stop</button></form>{/if}</td></tr>
+    {/for}
+    </tbody>
+  </table></div>
+  {#if traces.capped > 0}<p class="note card-note">{traces.capped} traced logins were left out: a server keeps at most 50 a second, so a busy NAS client is traced as a sample.</p>{/if}
+</section>
+{/if}
+<div class="split cert-split{#if chosen} cert-open{/if}">
+  <section class="card">
+    <form class="filters" method="get" action="/logins">
+      <input type="search" name="q" value="{f.q}" placeholder="User, MAC, SSID or port" title="A user, a device's MAC in any form, an SSID or a switch port" aria-label="Search logins">
+      <select name="vs" aria-label="Virtual server"><option value="">All virtual servers</option>{#for v in virtualServers}<option value="{v}"{#if f.vs == v} selected{/if}>{v}</option>{/for}</select>
+      <select name="nas" aria-label="NAS client"><option value="">All NAS clients</option>{#for n in p.nasClients}<option value="{n}"{#if f.nas == n} selected{/if}>{n}</option>{/for}</select>
+      <select name="window" aria-label="Time range"><option value="hour">Last hour</option><option value="today"{#if f.window == 'today'} selected{/if}>Today</option><option value="7d"{#if f.window == '7d'} selected{/if}>7 days</option><option value="custom"{#if f.window == 'custom'} selected{/if}>Custom…</option></select>
+      <span data-shown-when="window=custom"><input type="datetime-local" name="from" value="{fromText}" aria-label="From"> <input type="datetime-local" name="to" value="{toText}" aria-label="To"></span>
+      {#if f.kind}<input type="hidden" name="kind" value="{f.kind}">{/if}{#if f.result}<input type="hidden" name="result" value="{f.result}">{/if}{#if f.reason}<input type="hidden" name="reason" value="{f.reason}">{/if}{#if f.why}<input type="hidden" name="why" value="{f.why}">{/if}{#if f.user}<input type="hidden" name="user" value="{f.user}">{/if}{#if f.device}<input type="hidden" name="device" value="{f.device}">{/if}{#if f.group}<input type="hidden" name="group" value="true">{/if}{#if f.ssid}<input type="hidden" name="ssid" value="{f.ssid}">{/if}
+      <span class="u-nowrap"><button type="submit" class="btn small">Show</button>{#if filtered} <a class="btn small" href="/logins">Clear</a>{/if}</span>
+    </form>
+    <div class="chips"><span class="muted u-fs-12">Quick:</span>{#for c in chips}<a class="chip{#if c[1]} on{/if}" href="/logins{#if c[2]}?{c[2]}{/if}">{c[0]}</a>{/for}{#if f.ssid}<a class="chip on" href="/logins{#if ssidOff}?{ssidOff}{/if}">SSID {f.ssid} ✕</a>{/if}{#if f.user}<a class="chip on" href="/logins{#if userOff}?{userOff}{/if}">user {f.user} ✕</a>{/if}{#if f.device}<a class="chip on" href="/logins{#if deviceOff}?{deviceOff}{/if}">device {f.device} ✕</a>{/if}{#if f.reason}<a class="chip on" href="/logins{#if reasonOff}?{reasonOff}{/if}">reason {f.reason} ✕</a>{/if}{#if f.inGroup}<a class="chip on" href="/logins{#if inGroupOff}?{inGroupOff}{/if}">{#if f.inGroup == '-'}in no group{#else}group {f.inGroup}{/if} ✕</a>{/if}{#if f.gave}<a class="chip on" href="/logins{#if gaveOff}?{gaveOff}{/if}">{#if f.gave == '-'}sent back none{#else}sent back {gaveText}{/if} ✕</a>{/if}<span class="spacer"></span><a class="chip{#if f.group} on{/if}" href="/logins{#if groupToggle}?{groupToggle}{/if}" title="Each user's attempts with one result and reason as one row">Group repeats{#if f.group}: on{/if}</a></div>
+    {#if !chosen && f.result != 'accepted' && p.summary && !p.summary.isEmpty}
+    <div class="sessions-summary-grid login-summary">
+      <div><h3>Why they fail</h3>{#for x in summaryLinks.get(0)}<div>{x[0]} <a href="/logins?{x[2]}">{x[1]}</a></div>{/for}</div>
+      <div><h3>Where they fail</h3>{#for x in summaryLinks.get(1)}<div>{x[0]} <a href="/logins?{x[2]}">{x[1]}</a></div>{/for}</div>
+      <div><h3>Who fails most</h3>{#for x in summaryLinks.get(2)}<div><span class="mono">{x[0]}</span> <a href="/logins?{x[2]}">{x[1]}</a></div>{/for}</div>
+    </div>
+    {/if}
+    {#if f.group}
+    <div class="list-bar">{#if p.groups.isEmpty}0{#else}{groupFirst}–{groupLast}{/if} of <b>{p.groupTotal.grouped}</b> groups<span class="muted"> of {p.totalCount}{#if f.result == 'rejected'} rejects{#else} entries{/if} {f.windowLong}, {#if f.groupSort == 'last'}the newest first{#else}most repeats first{/if}</span><span class="spacer"></span>{#if groupNewer != null}<a class="btn small" href="/logins{#if groupNewer}?{groupNewer}{/if}">← Previous</a>{/if}{#if p.moreGroups(f.groupPage)}<a class="btn small" href="/logins?{groupOlder}">Next →</a>{/if}</div>
+    {#else}
+    <div class="list-bar">{#if p.logins.isEmpty}0{#else}1–{p.logins.size}{/if}{#if p.total >= 0} of <b>{p.totalCount}</b>{/if}<span class="muted">{#if f.result == 'rejected'} rejected{#else if f.result == 'accepted'} accepted{/if} {f.windowLong}, newest first{#if f.before} · older ones{/if}</span><span class="spacer"></span>{#if f.before}<a class="btn small" href="/logins{#if query}?{query}{/if}">Newest</a>{/if}{#if p.more}<a class="btn small" href="/logins?{olderQuery}">Older →</a>{/if}</div>
+    {/if}
+    {#if p.problem}<div class="body"><p class="notice warn">{p.problem}</p></div>{/if}
+    {#if f.group}
+    <div class="nas-scroll"><table class="list-wraps">
+      <thead><tr><th>Who</th><th class="col-where">Where</th><th>Result</th><th class="num">{#if f.groupSort == 'last'}<a href="/logins?{groupByRepeats}">Repeats</a>{#else}Repeats ↓{/if}</th><th>{#if f.groupSort == 'last'}First – last ↓{#else}<a href="/logins?{groupByLast}">First – last</a>{/if}</th></tr></thead>
+      <tbody>
+      {#for g in p.groups}{#let l=g.latest}
+        <tr>
+          <td>{#if l.user}<a href="/logins?{#if query}{query}&amp;{/if}selected={l.id}#login">{l.user}</a>{#else}<span class="muted">no name</span>{/if}{#if !f.vs} <span class="muted">· {l.virtualServer}</span>{/if}{#if l.device}<div class="muted cert-sub mono u-nowrap">{l.device}</div>{/if}<div class="muted cert-sub where-under"><span class="mono">{l.nas}</span>{#if l.ssid} · SSID {l.ssid}{#else if l.nasPortId} · {l.nasPortId}{/if}</div></td>
+          <td class="col-where"><span class="mono">{l.nas}</span>{#if l.ssid} <span class="muted">· SSID {l.ssid}</span>{#else if l.nasPortId} <span class="muted">· {l.nasPortId}</span>{/if}</td>
+          <td>{#if l.accepted}<span class="badge ok">accept</span>{#else}<span class="badge bad badge-reason">{#if l.reason}{l.reasonShort}{#else}reject{/if}</span>{/if}</td>
+          <td class="num"><a href="/logins?{groupOff}{#if groupOff}&amp;{/if}{l.eachAttemptQuery}" title="These {g.count} attempts">× {g.count}</a></td>
+          <td class="mono">{g.rangeText}</td>
+        </tr>
+      {/let}{/for}
+      {#if p.groups.isEmpty}<tr><td colspan="5" class="muted">No logins match.</td></tr>{/if}
+      </tbody>
+    </table></div>
+    {#else}
+    <div class="nas-scroll"><table class="list-wraps">
+      <thead><tr><th>Time</th><th>Who</th><th class="col-where">Where</th><th>Result</th></tr></thead>
+      <tbody>
+      {#for l in p.logins}
+        <tr{#if chosen && chosen.id == l.id} class="selected"{/if}>
+          <td class="mono"><a href="/logins?{#if query}{query}&amp;{/if}selected={l.id}#login">{l.atText}</a></td>
+          <td>{#if l.user}<a href="/logins?{#if query}{query}&amp;{/if}selected={l.id}#login">{l.user}</a>{#else}<span class="muted">no name</span>{/if}{#if !f.vs} <span class="muted">· {l.virtualServer}</span>{/if}{#if l.commandCheck}<div class="muted cert-sub mono">{l.command}</div>{#else if l.device}<div class="muted cert-sub mono u-nowrap">{l.device}</div>{/if}<div class="muted cert-sub where-under"><span class="mono">{l.nas}</span>{#if l.ssid} · SSID {l.ssid}{#else if l.nasPortId} · {l.nasPortId}{/if}</div></td>
+          <td class="col-where"><span class="mono">{l.nas}</span>{#if l.ssid} <span class="muted">· SSID {l.ssid}</span>{#else if l.nasPortId} <span class="muted">· {l.nasPortId}</span>{/if}</td>
+          <td>{#if l.accepted}<span class="badge ok">accept</span>{#else}<span class="badge bad badge-reason">{#if l.reason}{l.reasonShort}{#else}reject{/if}</span>{#if p.repeats(l.id) > 1} <span class="muted">× {p.repeats(l.id)} in an hour</span>{/if}{/if}</td>
+        </tr>
+      {/for}
+      {#if p.logins.isEmpty}<tr><td colspan="4" class="muted">{#if f.customWithoutDates}Pick a start and an end for “Custom…”, then Show.{#else}No logins match{#if f.window == 'hour'} in the last hour{/if}.{/if}</td></tr>{/if}
+      </tbody>
+    </table></div>
+    {/if}
+    <div class="table-foot"><span class="spacer"></span>{#if f.before}<a class="btn small" href="/logins{#if query}?{query}{/if}">Newest</a>{/if}{#if p.more}<a class="btn small" href="/logins?{olderQuery}">Older →</a>{/if}</div>
+    <p class="note card-note">Don't see an expected attempt? A request from an address no NAS client has, or with a wrong shared secret or Message-Authenticator, is dropped before any decision (RFC 2865) and is not here: see <a href="/nas">NAS clients</a> and their unknown addresses.</p>
+  </section>
+
+  {#if chosen}
+  <aside class="card login-panel" id="login">
+    <header><h2>{#if chosen.user}{chosen.user}{#else}no name{/if}</h2>{#if chosen.accepted}<span class="badge ok">accept</span>{#else}<span class="badge bad badge-reason">{#if chosen.reason}{chosen.reason}{#else}reject{/if}</span>{/if}<a href="/logins{#if query}?{query}{/if}" class="close-x" aria-label="Close">✕</a></header>
+    <div class="body">
+      <dl class="facts">
+        <dt>When</dt><dd>{chosen.fullText}</dd>
+        {#if session}<dt>Session</dt><dd>{#if session.open}<a href="/sessions?selected={session.key}#session">online now →</a>{#else}<a href="/accounting?session={session.key}">ended {session.stoppedText} · {session.ending} →</a>{/if}</dd>{/if}
+        {#if !chosen.accepted}<dt>Reason</dt><dd><strong>{#if chosen.reason}{chosen.reason}{#else}rejected{/if}</strong>{#if chosen.hint}<div class="note">{chosen.hint}</div>{/if}</dd>{/if}
+        <dt>Kind</dt><dd>{#if chosen.commandCheck}TACACS+ authorization of a command{#else if chosen.tacacs}Network admin · TACACS+ login{#else}RADIUS{#if chosen.macLogin} · MAC authentication{/if}{/if}{#if chosen.method} · {chosen.method}{/if}{#if chosen.nasPortType} · {chosen.nasPortType}{/if}</dd>
+        {#if chosen.commandCheck}<dt>Command</dt><dd class="mono">{chosen.command}</dd>{/if}
+        <dt>Virtual server</dt><dd><a href="/vservers/{chosen.virtualServer}">{chosen.virtualServer}</a></dd>
+        {#if chosen.store}<dt>Decided by</dt><dd>store <span class="mono">{chosen.store}</span>{#if chosen.groups} · {#if chosen.groups.contains(',')}groups{#else}group{/if} <span class="mono">{chosen.groupsText}</span>{#else} · in no group{/if}</dd>{/if}
+        {#if chosen.tacacs}{#if chosen.accepted && !chosen.commandCheck}<dt>On the device</dt><dd>privilege level and commands as the TACACS+ rules give them: <a href="/tacacs">check them →</a></dd>{/if}{#else if chosen.replySummary}<dt>The device got</dt><dd>{chosen.replySummaryText}</dd>{#else if chosen.accepted}{#if chosen.store}<dt>The device got</dt><dd class="muted">no VLAN, Session-Timeout, Filter-Id or IP address</dd>{/if}{/if}
+        {#if chosen.oneTimeCode != null}<dt>One-time code</dt><dd>{#if chosen.oneTimeCode}given{#else}none: the password alone let them in{/if}</dd>{/if}
+        {#if chosen.serverId != null}<dt>Answered by</dt><dd>server {chosen.serverId}</dd>{/if}
+        <dt>NAS</dt><dd><a class="mono" href="/nas?q={chosen.nas}">{chosen.nas}</a></dd>
+        {#if chosen.where}<dt>Connected at</dt><dd>{#if chosen.nasPortId}port <span class="mono">{chosen.nasPortId}</span>{/if}{#if chosen.nasPortId && chosen.accessPoint} · {/if}{#if chosen.accessPoint}{chosen.stationWord} <span class="mono">{chosen.accessPoint}</span>{/if}{#if chosen.ssid} · SSID <span class="mono">{chosen.ssid}</span>{/if}</dd>{/if}
+        {#if chosen.device}<dt>Device</dt><dd><a class="mono" href="/logins?q={chosen.device}{windowQuery}">{chosen.device}</a> <span class="note">· its logins</span></dd>{/if}
+        {#if chosen.user}<dt>Before</dt><dd>{#if before.rejectsInHour == 0}no reject in the hour before{#else}{before.rejectsInHour} {#if before.rejectsInHour == 1}reject{#else}rejects{/if} in the hour before{/if} · {#if before.lastAccept}last accept {before.lastAcceptText}{#else}no accept before{/if} · <a href="/logins?q={chosen.user}&amp;window=7d">its logins →</a></dd>{/if}
+      </dl>
+      {#if admin && !chosen.tacacs}<div class="vs-buttons u-mt-12"><a class="btn small" href="/vservers/{chosen.virtualServer}/login-test?user={chosen.user}&amp;nas={chosen.nas}{#if chosen.device}&amp;calling={chosen.device}{/if}{#if chosen.calledStation}&amp;called={chosen.calledStation}{/if}&amp;back={hereEncoded}">Test this login →</a><span class="note">user, NAS, access point and device filled in; nothing is sent to a device</span></div>{/if}
+      {#if chosen.user}
+      <div class="u-bt u-mt-12">
+        <h3 class="u-fs-14 u-mt-12">Traces of {chosen.user}</h3>
+        {#if chosenTraces.isEmpty}<p class="note">None kept: a trace records a user's next logins step by step, from when it is started.</p>{#else}
+        <table>{#for k in chosenTraces}<tr><td class="mono u-cell"><a href="/logins/trace/{k.id}?back={hereEncoded}">{k.atText}</a></td><td class="u-cell">{#if k.accepted}<span class="badge ok">accept</span>{#else if k.ended}<span class="badge bad">{k.decisionWord}</span>{#else}<span class="badge warn">going on</span>{/if}</td><td class="u-cell">{#if k.tacacs}TACACS+ · {/if}{#if k.method}{k.method} · {/if}{#if k.rounds > 1}{k.rounds} rounds · {/if}{k.tookText}</td><td class="mono u-cell">{k.nas}</td></tr>{/for}</table>{/if}
+        {#if operator && !traces.problem}
+        <details class="trace-fold u-mt-8"><summary class="btn small">Trace next logins…</summary>
+        <form method="post" action="/logins/traces" class="vs-form u-mt-8">
+          {#csrf /}<input type="hidden" name="user" value="{chosen.user}"><input type="hidden" name="back" value="{hereRaw}">
+          <div class="u-row"><label>Trace the next logins for<select name="duration"><option value="15m">15 minutes</option><option value="1h">1 hour</option><option value="24h">24 hours</option></select></label>
+          <label>Why <span class="note">· for the audit log</span><input name="reason" maxlength="200" placeholder="ticket 4711" autocomplete="off"></label></div>
+          {#if stepUp}<label>Your password<input name="confirmPassword" type="password" autocomplete="current-password" required></label>
+          {#if needsCode}<label>Code from your app<input name="code" inputmode="numeric" autocomplete="one-time-code" required maxlength="11"></label>{/if}{/if}
+          <div class="vs-buttons"><button type="submit" class="btn small">Start the trace</button><span class="note">ends by itself; passwords and keys are never recorded</span></div>
+        </form></details>{/if}
+      </div>
+      {/if}
+      {#if chosen.serverId == null}<p class="note u-mt-12">This entry is from a RADIUS server that did not yet record which server answered or the method.</p>{#else if chosen.store}{#else if chosen.tacacs}{#else if chosen.reason == 'user not in any store'}{#else}<p class="note u-mt-12">No store named: a proxied realm, an abandoned EAP conversation, or a RADIUS server that does not yet record the store and groups.</p>{/if}
+    </div>
+  </aside>
+  {/if}
+</div>
+{/if}
+{/include}

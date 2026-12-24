@@ -1,0 +1,33 @@
+{#include layout}
+{#title}Delete {name}? · Virtual servers{/title}
+<div class="page-head">
+  <div><h1>Delete {name}?</h1><p>Its ports close on every RADIUS server, and everything on it stops.</p></div>
+  <div class="actions"><a class="btn" href="/vservers/{name}">Cancel</a></div>
+</div>
+<section class="card vs-danger narrow-card"><div class="body stack">
+  {#if impact.problem}<p class="notice warn">What it stops is not known: {impact.problem}</p>
+  {#else}
+  <ul>
+    <li>its ports close: {#for p in ports}<span class="mono">{p}</span>{#if p_hasNext}, {/if}{/for}{#if ports.isEmpty}none open{/if}</li>
+    <li>{#if impact.nasEntries.isEmpty}no NAS client belongs to it{#else}its NAS clients get no answer: {#for n in impact.nasEntries}<span class="mono">{n}</span>{#if n_hasNext}, {/if}{/for}{/if}</li>
+    <li>{impact.requestsText} reached it since this server started</li>
+    {#if v.catchAll}<li>its catch-all's shared secret is gone for good</li>{/if}
+    {#if v.ownAuthentication}<li>its own authentication settings go: {#if v.stores.isEmpty}no identity store{#else}identity store{#if v.stores.size > 1}s{/if} {#for s in v.stores}<span class="mono">{s}</span>{#if s_hasNext}, {/if}{/for}{/if}{#if v.auth && !v.auth.counters.isEmpty}; usage counter{#if v.auth.counters.size > 1}s{/if} {#for c in v.auth.counters}<span class="mono">{c}</span>{#if c_hasNext}, {/if}{/for}{/if}{#if v.auth && v.auth.rules}; its rules file{/if} <span class="note">· the stores' own data stays where it is</span></li>{/if}
+    {#if v.auth && v.ownAuthentication && !v.auth.pools.isEmpty}<li>its IP pool{#if v.auth.pools.size > 1}s go{#else} goes{/if}: {#for p in v.auth.pools}<a class="mono" href="/realms?selected=pool:{p}">{p}</a>{#if p_hasNext}, {/if}{/for} <span class="note">· addresses given from them are not taken back from the devices</span></li>{/if}
+    {#if v.proxy == 'own' && !v.realms.isEmpty}<li>its proxied realms: {#for r in v.realms}<span class="mono">{r}</span>{#if r_hasNext}, {/if}{/for}</li>{/if}
+    {#if v.hasApiToken}<li>its API token stops working</li>{/if}
+  </ul>
+  <p class="note">Its accounting records and authentication log stay, under <span class="mono">virtual_server = {name}</span>.</p>
+  {/if}
+  {#if problem}<p class="notice bad" role="alert">{problem}</p>{/if}
+  <form method="post" action="/vservers/{name}/delete" class="stack">
+    {#csrf /}
+    <input type="hidden" name="version" value="{v.version}">
+    <label><span>Type <span class="mono">{name}</span> to confirm</span><input class="mono" name="typed" required autocomplete="off" spellcheck="false" autofocus></label>
+    <label>Your password<input name="password" type="password" autocomplete="current-password" required></label>
+    {#if needsCode}<label>Code from your app<input name="code" inputmode="numeric" autocomplete="one-time-code" required maxlength="11" spellcheck="false"></label>{/if}
+    <div class="vs-buttons"><button type="submit" class="btn danger">Delete</button><a class="btn" href="/vservers/{name}">Cancel</a></div>
+  </form>
+  <p class="note">default and virtual servers of the configuration file can't be deleted here. Recorded in the audit log.</p>
+</div></section>
+{/include}

@@ -1,0 +1,20 @@
+{! The sign-in pages: one card in the middle, the console's colours (light and dark from the system). !}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{#insert title}Log in{/} · radiusward Admin Console</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/auth.css">
+  <script src="/static/bundle/app.js" defer></script>
+</head>
+<body>
+  <div class="auth-wrap">
+    <main class="auth{#insert wide}{/}">
+      <div class="brand"><svg viewBox="0 0 32 36" fill="none" aria-hidden="true"><path d="M16 2 29 9.5v16L16 34 3 25.5v-16L16 2Z" stroke="currentColor" stroke-width="2"/><path d="M10 24V12h7a4 4 0 0 1 0 8h-7m7 0 5 5" stroke="currentColor" stroke-width="2.4" stroke-linecap="square"/></svg> radiusward</div>
+{#insert}{/}
+    </main>
+  </div>
+</body>
+</html>

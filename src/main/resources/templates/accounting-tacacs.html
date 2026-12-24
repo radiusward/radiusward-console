@@ -1,0 +1,79 @@
+{#include layout}
+{#title}TACACS+ commands · Accounting{/title}
+<div class="page-head">
+  <div><h1>Accounting</h1>{#include accounting-tabs current='tacacs' vs=f.vs /}</div>
+  {#if !p.off}<div class="actions"><a class="btn" href="/accounting/tacacs/export{#if query}?{query}{/if}" download>Export CSV</a></div>{/if}
+</div>
+{#if !p.off}
+<p class="status-strip">{#if sinks && !sinks.problem && !sinks.sinks.isEmpty}{#if sinks.anyHoldsBack}<span class="badge bad">a required sink is behind</span>{#else if sinks.allCaughtUp}<span class="badge ok">all records stored</span>{#else}<span class="badge warn">behind</span>{#for k in sinks.sinks}{#if !k.caughtUp} <span class="mono">{k.name}</span> {k.stateText}{/if}{/for}{/if} · {/if}{#if today}Commands today <a href="/accounting/tacacs{#if f.vs}?vs={f.vs}{/if}"><b>{today.ran.grouped}</b></a> · Denied <a href="/logins?kind=commands{#if f.vs}&amp;vs={f.vs}{/if}"><b>{today.denied.grouped}</b></a> · Logins <a href="/logins?kind=tacacs{#if f.vs}&amp;vs={f.vs}{/if}"><b>{today.logins.grouped}</b></a>{#if today.rejectedLogins > 0} <span class="muted">({today.rejectedLogins.grouped} rejected)</span>{/if}{#else}<span class="muted">today's counts need the authentication log in PostgreSQL</span>{/if}{#if f.vs} · <span class="muted">{f.vs}</span>{/if}</p>
+{/if}
+{#if p.off}
+<section class="card"><div class="body"><p>The console reads accounting from the RADIUS servers' PostgreSQL, read-only: set <span class="mono">RADIUSWARD_ACCOUNTING_DB_URL</span> when installing it (Settings → Connections shows whether it answers).</p></div></section>
+{#else}
+<div class="split cert-split{#if chosen} cert-open{/if}">
+<section class="card">
+  <form class="filters" method="get" action="/accounting/tacacs">
+    <input type="search" name="q" value="{f.q}" placeholder="User, command or address" aria-label="Search records">
+    <select name="vs" aria-label="Virtual server"><option value="">All virtual servers</option>{#for v in virtualServers}<option value="{v}"{#if f.vs == v} selected{/if}>{v}</option>{/for}</select>
+    <select name="device" aria-label="Device"><option value="">Every device</option>{#for d in devices}<option value="{d}"{#if f.device == d} selected{/if}>{d}</option>{/for}</select>
+    <select name="record" aria-label="Record type"><option value="">One row per command</option><option value="all"{#if f.record == 'all'} selected{/if}>Every record</option><option value="start"{#if f.record == 'start'} selected{/if}>start</option><option value="stop"{#if f.record == 'stop'} selected{/if}>stop</option><option value="watchdog"{#if f.record == 'watchdog'} selected{/if}>watchdog</option><option value="update"{#if f.record == 'update'} selected{/if}>update</option></select>
+    <select name="window" aria-label="Time range"><option value="today">Today</option><option value="7d"{#if f.window == '7d'} selected{/if}>7 days</option><option value="30d"{#if f.window == '30d'} selected{/if}>30 days</option><option value="all"{#if f.window == 'all'} selected{/if}>Everything kept</option><option value="custom"{#if f.window == 'custom'} selected{/if}>Custom…</option></select>
+    <span data-shown-when="window=custom"><input type="datetime-local" name="from" value="{fromText}" aria-label="From"> <input type="datetime-local" name="to" value="{toText}" aria-label="To"></span>
+    {#if f.changesOnly}<input type="hidden" name="changes" value="true">{/if}
+    <button type="submit" class="btn small">Show</button>{#if query} <a class="btn small" href="/accounting/tacacs">Clear</a>{/if}
+  </form>
+  <div class="chips"><span class="muted u-fs-12">Quick:</span><a class="chip{#if f.changesOnly} on{/if}" href="/accounting/tacacs{#if changesToggle}?{changesToggle}{/if}" title="every command but show, ping, traceroute, terminal, exit and the like">Changes only</a></div>
+  <div class="list-bar">{#if p.total >= 0}<b>{p.total.grouped}</b> {#if f.record}records{#else}commands{/if}{#else}{p.rows.size} shown{/if} · {#if f.window == 'today'}today{#else if f.window == '7d'}the last 7 days{#else if f.window == '30d'}the last 30 days{#else if f.window == 'all'}everything kept{#else}the chosen time{/if}{#if f.changesOnly} · changes only{/if}, newest first{#if f.before} · older ones{/if}</div>
+  {#if p.problem}<div class="body"><p class="notice warn">{p.problem}</p></div>{/if}
+  <div class="nas-scroll"><table>
+    <thead><tr><th>Stored</th><th>User</th><th>Device</th><th class="col-from">From</th><th class="num">Priv</th><th>Command</th><th>{#if f.record}Record{#else}Ran{/if}</th><th class="col-task">Task</th></tr></thead>
+    <tbody>
+    {#for r in p.rows}
+      <tr{#if chosen && chosen.row.position == r.position} class="selected"{/if}>
+        <td><a class="mono" title="{r.dayTimeText}" href="/accounting/tacacs?{#if here}{here}&amp;{/if}selected={r.position}">{r.atText}</a></td>
+        <td>{#if r.user}<a href="/accounting/tacacs?q={r.user}{#if f.window != 'today'}&amp;window={f.window}{/if}">{r.user}</a>{#else}<span class="muted">no name</span>{/if}</td>
+        <td><span class="mono">{r.device}</span>{#if addresses.get(r.device)}<div class="muted cert-sub mono">{addresses.get(r.device)}</div>{/if}{#if !f.vs}<div class="muted cert-sub">{r.virtualServer}</div>{/if}</td>
+        <td class="col-from"><span class="mono u-fs-12">{r.from}</span></td>
+        <td class="num">{r.privilege}</td>
+        <td class="wrap">{#if r.changes}<span class="badge warn" title="changes the device">change</span> {/if}{#if r.commandLine}<span class="mono">{r.command}</span>{#else}<span class="muted">{r.command}</span>{/if}<div class="muted cert-sub mono user-mac u-nowrap">{r.from}</div></td>
+        <td>{#if f.record}{r.record}{#else if r.record == 'stop'}{#if r.elapsedText}{r.elapsedText}{#else}done{/if}{#else if r.record == 'start'}<span class="badge warn">running</span>{#else}{r.record}{/if}</td>
+        <td class="col-task">{#if r.task}<span class="mono">task {r.task}</span>{/if}</td>
+      </tr>
+    {/for}
+    {#if p.rows.isEmpty && !p.problem}<tr><td colspan="8" class="muted">No TACACS+ records match{#if f.window == 'today'} today{/if}.</td></tr>{/if}
+    </tbody>
+  </table></div>
+  <div class="table-foot">{#if f.window == 'today'}Today{#else if f.window == '7d'}The last 7 days{#else if f.window == '30d'}The last 30 days{#else if f.window == 'all'}Everything kept{#else}The chosen time{/if}, newest first{#if f.before} · older ones{/if}<span class="spacer"></span>{#if f.before}<a class="btn small" href="/accounting/tacacs{#if query}?{query}{/if}">Newest</a>{/if}{#if p.more}<a class="btn small" href="/accounting/tacacs?{olderQuery}">Older →</a>{/if}</div>
+  <p class="note card-note">Every record kept once, even when the device resent it · {#if kept.isEmpty}kept 90 days unless set otherwise{#else}kept {#for kp in kept}{kp.tacacsText}{#if kp_hasNext}, {/if}{/for}{/if} · the CSV export holds up to 10,000 records · commands the rules denied never ran, so devices send none for them: they are in the <a href="/logins?kind=commands&amp;result=rejected&amp;window=7d">Login log</a>.</p>
+</section>
+{#if chosen}
+<aside class="card">
+  <header><h2>{#if chosen.row.commandLine}<span class="mono">{chosen.row.command}</span>{#else}{chosen.row.command}{/if}</h2><span class="spacer"></span><a href="/accounting/tacacs{#if here}?{here}{/if}" class="close-x" aria-label="Close">✕</a></header>
+  <div class="body">
+    <dl class="facts">
+      <dt>Stored</dt><dd>{chosen.row.dayTimeText}</dd>
+      <dt>User</dt><dd>{#if chosen.row.user}<a href="/logins?q={chosen.row.user}&amp;kind=tacacs&amp;window=7d" title="Their logins">{chosen.row.user}</a>{#else}<span class="muted">no name</span>{/if} · privilege {chosen.row.privilege}</dd>
+      <dt>Device</dt><dd><span class="mono">{chosen.row.device}</span>{#if chosen.row.from} · from <span class="mono">{chosen.row.from}</span>{/if}{#if !f.vs} · {chosen.row.virtualServer}{/if}</dd>
+      <dt>Record</dt><dd>{chosen.row.record}{#if chosen.row.task} · task <span class="mono">{chosen.row.task}</span>{/if}</dd>
+      <dt>Logged in with</dt><dd>{chosen.type}, {chosen.service} · method {chosen.method}</dd>
+      {#if chosen.serviceArg}<dt>Service</dt><dd class="mono">{chosen.serviceArg}</dd>{/if}
+      <dt>Taken by</dt><dd>server {chosen.serverId}</dd>
+    </dl>
+  </div>
+  <div class="body u-bt">
+    <div class="u-row-center u-mb-8"><h2 class="u-fs-14 u-m-0">Arguments, as the device sent them</h2><span class="spacer u-flex-1"></span>{#if !chosen.arguments.isEmpty}<textarea id="tacacs-args" hidden readonly>{chosen.argumentsText}</textarea><button type="button" class="btn small" data-copy="tacacs-args">Copy</button>{/if}</div>
+    {#if chosen.arguments.isEmpty}<p class="note">None.</p>{#else}
+    <table>{#for a in chosen.arguments}<tr><td class="mono u-cell">{a.name}{#if a.optional} <span class="muted">(optional)</span>{/if}</td><td class="mono u-cell u-cell-wrap">{a.value}</td></tr>{/for}</table>{/if}
+  </div>
+  {#if !chosen.task.isEmpty}
+  <div class="body u-bt">
+    <h2 class="u-fs-14 u-m-0 u-mb-8">The task's other records</h2>
+    <table>{#for t in chosen.task}<tr><td class="mono u-cell"><a href="/accounting/tacacs?{#if here}{here}&amp;{/if}selected={t.position}">{t.atText}</a></td><td class="u-cell">{t.record}</td><td class="mono u-cell u-cell-wrap">{t.command}</td></tr>{/for}</table>
+    <p class="note u-mt-8">A task's start and stop share its task id: together they say how long a command or a shell ran.</p>
+  </div>
+  {/if}
+</aside>
+{/if}
+</div>
+{/if}
+{/include}

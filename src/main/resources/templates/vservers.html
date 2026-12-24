@@ -1,0 +1,14 @@
+{#include layout}
+{#title}Virtual servers{/title}
+<div class="page-head">
+  <div><h1>Virtual servers</h1><p>Separate RADIUS services in one cluster. The port a request arrives on decides which one answers it.</p></div>
+  {#if admin}<div class="actions"><a class="btn primary" href="/vservers/new">+ New virtual server</a></div>{/if}
+</div>
+{#if deleted}<p class="notice ok" role="status">{deleted} is deleted: its ports close on every RADIUS server.</p>{/if}
+<p class="note">Those marked <span class="badge">file</span> come from the servers' configuration file (<span class="mono">virtual-server.&lt;name&gt;.*</span>) and are read-only here; the others are kept in the servers' configuration database.</p>
+<section class="card">
+  <form class="filters" method="get" action="/vservers"><input type="search" name="q" value="{q}" placeholder="Search a name or port" aria-label="Search a name or port">{#if show}<input type="hidden" name="show" value="{show}">{/if}<button type="submit" class="btn small">Search</button>{#if q}<a class="btn small" href="/vservers{#if show}?show={show}{/if}">Show all</a>{/if}
+    <div class="chips">{#for c in showCounts.entrySet}<a class="chip{#if show == c.key} on{/if}" href="/vservers?{qOnly}{#if show != c.key}show={c.key}{/if}">{#switch c.key}{#case 'warnings'}Has warnings{#case 'sessions'}With sessions{#case 'file'}From the file{#else}Own settings{/switch} {c.value}{#if show == c.key} ✕{/if}</a>{/for}</div></form>
+  {#include vservers-table /}
+</section>
+{/include}

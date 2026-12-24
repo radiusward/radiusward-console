@@ -1,0 +1,13 @@
+Hello {a.greeting},
+
+someone asked to reset the password of {a.name} on {a.host} at {a.when} from {a.from}.
+
+Set a new password:
+{link}
+
+The link works once, until {a.until}. You'll still need your one-time code to log in, if you have one.
+
+Didn't ask? Ignore this e-mail: your password stays as it is. Tell an admin if it keeps happening.
+
+-- 
+radiusward console, {a.host}

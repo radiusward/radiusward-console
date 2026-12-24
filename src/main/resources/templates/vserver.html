@@ -1,0 +1,240 @@
+{#include layout}
+{#title}{name} · Virtual servers{/title}
+<div class="page-head">
+  <div><h1>{name} {#if v}{#if v.allListening}<span class="badge ok"><span class="dot"></span>listening</span>{#else}<span class="badge bad">not listening</span>{/if}{/if} {#if v && v.fromFile}<span class="badge" title="Its settings come from the servers' configuration file: read-only here; its NAS clients can be added here">file</span>{/if}</h1>
+    <p>Virtual server{#if v}{#if mainPorts} · <span class="mono">{mainPorts}</span>{/if} on {v.listensOn}{#if moreTransports > 0} · <a href="/vservers/{name}">+ {moreTransports} more</a>{/if}{/if}{#if lastChange}<br><span class="muted">Last changed {lastChange}</span>{/if} · <a href="/audit?vs={name}">History →</a></p></div>
+  <div class="actions"><a class="btn" href="/vservers">← All virtual servers</a>
+    {#if admin && v && v.fromDatabase && !v.hasHiddenSettings}<a class="btn" href="/vservers/{name}/edit">Edit</a><a class="btn danger" href="/vservers/{name}/delete">Delete…</a>{/if}</div>
+</div>
+{#if done}<p class="notice ok" role="status">{done}</p>{/if}
+{#if problem}<p class="notice bad" role="alert">{problem}</p>{/if}
+{#if !reading.ok}
+<section class="card"><div class="body"><p class="notice warn" role="alert">{reading.problem}</p></div></section>
+{#else}
+<p class="status-strip vs-summary">{#if acctLive && quiet}<span class="muted">No traffic: no session online, no login in the last hour, none ended today</span>{#else if acctLive}Online <a href="/sessions?vs={name}"><b>{acct.active.grouped}</b></a>
+  · Logins last hour {#if acct.logins && acct.logins.logins > 0}<a href="/logins?vs={name}"><b>{acct.logins.logins.grouped}</b></a> <span class="{#if acct.rejectedPercent >= 25}badge bad{#else}muted{/if}">{acct.rejectedPercent} % rejected</span>{#else}<span class="muted">none</span>{/if}
+  · Ended today {#if acct.endedToday > 0}<a href="/accounting/sessions?vs={name}"><b>{acct.endedToday.grouped}</b></a> <a class="{#if acct.idlePercent >= 10}badge bad{#else}muted{/if}" href="/accounting/sessions?vs={name}&amp;how=idle">{acct.idlePercent} % Stop lost</a>{#else}<span class="muted">none</span>{/if}
+  {#else}<span class="muted">{v.requestsText} since the server started</span>{/if}{#if certDays} · {#if certWhich}{certWhich} certificate{#else}Certificate{/if} <a class="badge {certDays.tone}" href="/certs?vs={name}" title="{certDays.cn}: the one of its certificates that expires first">{certDays.validText}</a>{/if}</p>
+<div class="seg vs-tabs" aria-label="Virtual server">{#for t in tabs}<a href="/vservers/{name}{t.path}"{#if t.key == tab} aria-current="true"{/if}>{t.label}{#if t.key == 'nas'}{#if nasListing && nasListing.ok} <span class="tab-count">{nasListing.entries.size}</span>{/if}{#if !idle.isEmpty} <span class="badge warn" title="Transports it listens on that none of its NAS clients may use yet">{idle.size} unused transport{#if idle.size != 1}s{/if}</span>{/if}{/if}{#if t.key == 'auth'} <span class="tab-mark">{#if v.isDefault}the file's{#else if v.ownAuthentication}own{#else}default's{/if}</span>{/if}</a>{/for}</div>
+{#if v.fromFile}<p class="note vs-under-tabs">Its own settings come from the servers' configuration file and are read-only here; NAS clients can still be added to it here, kept in the database.</p>
+{#else if v.hasHiddenSettings}<p class="note vs-under-tabs">It has settings the API does not show: change it with the admin tool.</p>{/if}
+{#if !v.applied}<p class="notice bad" role="alert">This RADIUS server stored the last change but could not apply it: {v.refused}</p>{/if}
+
+{#if tab == 'general' || tab == 'nas'}{#include vserver-idle /}{/if}
+{#if tab == 'general'}
+<div class="vs-grid">
+  <section class="card"><header><h2>Service</h2></header><div class="body"><dl class="facts">
+    <dt>Ports</dt><dd class="vs-ports">
+      {#for p in v.current}<div><span class="mono">{p.label}</span> {p.carries} {#if v.closing(p)}<span class="badge warn" title="Taken out of its settings: the RADIUS servers close it within seconds">closing</span>{#else}<span class="badge ok">listening</span>{/if}</div>{/for}
+      {#for p in v.failed}<div><span class="mono">{p.label}</span> {p.carries} <span class="badge bad">not listening</span> <span class="note">{p.error}</span></div>{/for}
+      {#for p in v.draining}<div><span class="mono">{p.label}</span> <span class="badge warn">old port, still open</span>
+        <span class="note">{#if p.tcp}{p.connections} connections{#else}{p.requests} requests{/if} since the move</span>
+        {#if admin}<a class="btn small" href="/vservers/{name}/ports/{p.port}/close">Close {p.label}…</a>{/if}</div>{/for}
+      <span class="note">on {v.listensOn}</span></dd>
+    {#if !v.servers.isEmpty}<dt>RADIUS servers</dt><dd><div class="note">as each last reported, every few seconds</div>{#for s in v.servers}<div>server {s.server}{#if s.specificAddress} <span class="mono">{s.specificAddress}</span>{/if} · <span class="mono">{s.label}</span> {#if s.stale}<span class="badge">not reporting</span>{#else if s.state == 'listening' && v.closingPort(s.port)}<span class="badge warn" title="Taken out of its settings: closing within seconds">closing</span>{#else if s.state == 'listening'}<span class="badge ok">listening</span>{#else}<span class="badge bad">{s.state}</span> <span class="note">{s.error}</span>{/if}</div>{/for}</dd>{/if}
+    <dt>NAS clients</dt><dd>{#if v.catchAll}a catch-all for <span class="mono">{v.settings.get('catch-all.address')}</span> · {v.nas.size} in all{#else}{v.nas.size}{/if}{#if nasListing && nasListing.ok && nasListing.activityKnown}{#if nasListing.silent > 0} <a class="badge bad" href="/nas?vs={name}&activity=silent">{nasListing.silent} silent for over an hour</a>{/if}{#if nasListing.neverHeard > 0} <a class="badge warn" href="/nas?vs={name}&activity=never">{nasListing.neverHeard} never heard from</a>{/if}{#if nasListing.silent == 0 && nasListing.neverHeard == 0} <span class="badge ok">all heard from in the last hour</span>{/if}{/if} · <a href="/vservers/{name}/nas">NAS clients →</a></dd>
+    {#if v.catchAll}<dt>Shared secret</dt><dd>{#include vserver-catch-all-secret /}</dd>{/if}
+    <dt>Unknown addresses</dt><dd>{#if v.unknownNas > 0}<span class="badge warn">{v.unknownNas} packets</span> from addresses that are no NAS client of {name}{#else}none so far{/if}</dd>
+    <dt>Authentication</dt><dd>{#if v.ownAuthentication}its own settings: {#else if v.isDefault}the servers' settings: {#else}default's settings: {/if}{#for s in v.stores}<span class="mono">{s}</span>{#if s_hasNext}, {/if}{/for}{#if v.auth && v.auth.detailed} · {v.auth.methodsText} · EAP {v.auth.eapText}{/if} · <a href="/vservers/{name}/auth">Authentication →</a></dd>
+    <dt>Accounting</dt><dd>the cluster's sinks, each record named <span class="mono">virtual_server = {name}</span> · <a href="/vservers/{name}/acct">Accounting →</a></dd>
+  </dl></div></section>
+  <section class="card"><header><h2>Reaching it</h2></header><div class="body"><dl class="facts">
+    <dt>Firewall</dt><dd class="vs-rules">{firewall}</dd>
+    <dt>Kubernetes</dt><dd>{#include vserver-kubernetes /}</dd>
+    <dt>On the device</dt><dd>{#if transports.size > 3}<details class="vs-device"><summary>{transports.size} transports: what to set on each</summary>{/if}{#for t in transports}<div class="vs-reach"><b>{t.label}</b>: {#if t.key == 'udp'}{#if v.authPort >= 0}authentication port {v.authPort}, {/if}accounting port {v.accountingPort}, and its NAS client's secret{#else if t.key == 'radsec' || t.key == 'dtls'}port {t.portsText}, TLS; its certificate signed by {#if t.trustedCas}<span class="mono">{t.trustedCas}</span>{#else}the servers' RadSec CA (radsec.ca){/if}; shared secret <span class="mono">{#if t.key == 'radsec'}radsec</span> unless its entry sets one (RFC 6614){#else}radius/dtls</span> unless its entry sets one (RFC 7360){/if}{#else if t.key == 'tcp'}ports {t.portsText}, and its NAS client's secret{#else if t.key == 'tacacs-tls'}port {t.portsText}, TLS; its certificate signed by {#if t.trustedCas}<span class="mono">{t.trustedCas}</span>{#else}the servers' TACACS+ CA (tacacs.tls.ca){/if}{#else}port {t.portsText}, and its NAS client's TACACS+ key{/if}</div>{/for}{#if transports.size > 3}</details>{/if}<span class="note">at the RADIUS servers' address</span></dd>
+    {#if !presented.isEmpty}<dt>Certificates</dt><dd>{#for c in presented}<div class="vs-reach"><b>{c.transports}</b>: {#if c.certificate && c.certificate.leaf}<a href="/certs?selected={c.certificate.selectKey}">{c.certificate.leaf.cn}</a> <span class="badge {c.certificate.leaf.tone}">{c.certificate.leaf.validText}</span>{#else}<span class="muted">none loaded</span>{/if}{#if c.ca} · trusts <a href="/certs?selected={c.ca.selectKey}">{c.ca.title}</a>{/if}{#if c.defaults} <span class="note">· default's</span>{/if}</div>{/for}</dd>{/if}
+  </dl>
+  <details class="vs-snippets"><summary>Firewall rule and a test</summary><div class="vs-code-list">{#include vserver-snippets /}</div></details></div></section>
+</div>
+<section class="card"><header><h2>Access</h2></header><div class="body"><dl class="facts">
+  <dt>Traces</dt><dd>of its NAS clients only · <a href="/logins?vs={name}">Login log →</a></dd>
+  <dt>API token</dt><dd>{#if v.isDefault}the cluster's own (<span class="mono">config.api.token</span>): every virtual server{#else if v.fromDatabase}{#if v.hasApiToken}set: CoA, Disconnect and traces of {name} only, its own settings to read{#if v.tokenPreviousUntilText} <span class="badge warn">the previous one accepted until {v.tokenPreviousUntilText}</span>{/if}{#else}none: only the cluster's token reaches it{/if}{#if admin} · <a href="/vservers/{name}/api-token">{#if v.hasApiToken}Rotate…{#else}Make one…{/if}</a>{#if v.tokenPreviousUntilText} · <a href="/vservers/{name}/api-token/end-overlap">End the overlap…</a>{/if}{/if}{#else}<span class="muted">set in the configuration file, if at all (<span class="mono">virtual-server.{name}.api.token</span>): the console does not see it; it changes at a reload</span>{/if}<div class="note">not the NAS clients' shared secret</div></dd>
+</dl></div></section>
+{/if}
+
+{#if tab == 'nas'}
+{#if v.catchAll}
+<section class="card"><header><h2>Catch-all</h2>{#if admin && v.fromDatabase}<span class="spacer"></span><a class="btn small" href="/vservers/{name}/edit">Change…</a>{/if}</header><div class="body"><dl class="facts">
+  <dt>Accepts from</dt><dd><span class="mono">{v.settings.get('catch-all.address')}</span> <span class="muted">· only these addresses; anything else is dropped{#if !unknowns.isEmpty} (below){/if}</span></dd>
+  <dt>Each device is</dt><dd>{#switch v.settings.get('catch-all.identity')}{#case 'nas-identifier'}its <span class="mono">NAS-Identifier</span>{#case 'nas-ip-address'}its <span class="mono">NAS-IP-Address</span>{#case 'called-station-id'}its MAC in <span class="mono">Called-Station-Id</span>{#else}{#if catchAllByMac}its MAC in <span class="mono">Called-Station-Id</span>{#else}its address: devices behind one NAT address are one device <span class="note">· set the catch-all's identity to <span class="mono">called-station-id</span> to tell access points apart</span>{/if}{/switch}{#if catchAllByMac}<div class="note">any MAC format, made 12 hex digits; the <span class="mono">:SSID</span> after it dropped. An access point that sends a different BSSID per radio counts as one device per BSSID</div>{/if}</dd>
+  <dt>Shared secret</dt><dd>{#include vserver-catch-all-secret /}</dd>
+  <dt>Message-Authenticator</dt><dd><span class="badge ok">required on logins</span> always, for a catch-all · on accounting: checked when present, as many devices leave it out there</dd>
+  {#if catchAllByMac}<dt>APs not registered</dt><dd>{#if v.settings.get('catch-all.unknown') == 'refuse'}<span class="badge ok">refused</span> only the access points registered below are answered{#else}<span class="badge warn">answered</span> and listed below as new, to register or block{/if}</dd>{/if}
+  {#if v.settings.get('catch-all.vendor')}<dt>Vendor</dt><dd>{v.settings.get('catch-all.vendor')}</dd>{/if}
+</dl></div></section>
+{/if}
+{#for l in apLists}{#include vserver-access-points /}{/for}
+<section class="card"><header><h2>NAS clients</h2><span class="spacer"></span><a class="btn small" href="/nas?vs={name}">In the NAS clients list →</a>
+  {#if admin && nasListing && nasListing.ok}<a class="btn primary" href="/vservers/{name}/nas/new">+ Add NAS client</a>{/if}</header>
+  {#if !nasListing || !nasListing.ok}
+  <div class="body"><p class="notice warn" role="alert">{#if nasListing}{nasListing.problem}{#else}Not known.{/if}</p>
+    {#if !v.nas.isEmpty}<p class="note">Its NAS clients by name: {#for n in v.nas}<span class="mono">{n}</span>{#if n_hasNext}, {/if}{/for}.</p>{/if}</div>
+  {#else if nasListing.entries.isEmpty}
+  <div class="body"><p class="note">No NAS client belongs to {name}: nothing can ask it yet.{#if admin} Add each switch, controller or VPN gateway with its address; each gets its own secret, shown once after adding.{/if}</p></div>
+  {#else}
+  {#if filter}
+  <form class="filters" method="get" action="/vservers/{name}/nas">
+    <input type="search" name="q" value="{filter.q}" placeholder="Name or address" aria-label="Search by name or address">
+    {#if filter.activity}<input type="hidden" name="activity" value="{filter.activity}">{/if}
+    {#if nasListing.activityKnown}<div class="seg" role="group" aria-label="Activity">
+      <a href="/vservers/{name}/nas{allQuery}"{#if !filter.activity} aria-current="true"{/if}>All {nasListing.entries.size}</a>
+      <a href="/vservers/{name}/nas?activity=silent{filterQuery}"{#if filter.activity == 'silent'} aria-current="true"{/if}>Silent {nasListing.silent}</a>
+      <a href="/vservers/{name}/nas?activity=never{filterQuery}"{#if filter.activity == 'never'} aria-current="true"{/if}>Never heard from {nasListing.neverHeard}</a></div>{/if}
+    <button type="submit" class="btn small">Search</button>
+  </form>
+  {/if}
+  <table class="vs-nas list-wraps">
+    <thead><tr><th>Name</th><th>Address</th><th>Transports</th><th class="col-fold">Recognised by</th><th class="col-fold">Vendor</th><th>Last request</th><th class="col-fold">Kept in</th><th></th></tr></thead>
+    <tbody>
+    {#for e in (shown ?: nasListing.entries)}
+      <tr>
+        <td><a class="mono" href="/nas?selected={e.name}&amp;vs={name}">{e.name}</a><div class="muted cert-sub nas-under">{e.recognisedBy}{#if e.vendorText} · {e.vendorText}{/if} · {e.keptIn}</div></td>
+        <td class="mono wrap">{#if e.address}{e.address}{#else}<span class="muted">any, by certificate</span>{/if}</td>
+        <td class="wrap">{e.transports}</td>
+        <td class="wrap col-fold">{e.recognisedBy}</td>
+        <td class="col-fold">{e.vendorText}</td>
+        <td>{#if !e.activity.known}<span class="muted">not counted</span>{#else if e.activity.never}<span class="badge warn">never heard from</span>{#else if e.activity.silent}<span class="badge bad">silent · {e.activity.lastSeenText}</span>{#else}{e.activity.lastSeenText}{/if}</td>
+        <td class="wrap col-fold"><span class="badge">{e.keptIn}</span>{#if !e.applied} <span class="badge bad" title="{e.refused}">not applied</span>{/if}{#if e.catchAll}<div class="note">changed with the virtual server itself, with Edit on its <a href="/vservers/{name}">General tab</a></div>{/if}</td>
+        <td class="vs-row-actions">{#if admin && e.fromDatabase}<a class="btn small" href="/vservers/{name}/nas/{e.name}/edit">Edit</a> <a class="btn small danger" href="/vservers/{name}/nas/{e.name}/delete">Delete…</a>{/if}</td>
+      </tr>
+      {#if !e.applied}<tr><td colspan="8" class="wrap"><span class="note">{e.name} is stored but not applied: {e.refused}</span></td></tr>{/if}
+    {/for}
+    {#if filter && shown.isEmpty}<tr><td colspan="8" class="muted">None of {name}'s NAS clients matches. <a href="/vservers/{name}/nas">Show all</a></td></tr>{/if}
+    </tbody>
+  </table>
+  {/if}
+  <div class="table-foot">{name}'s NAS clients are looked up among its own only: the same address may be a NAS client of another virtual server, with another secret.{#if v.catchAll} An entry with an address of its own is matched before the catch-all's range, with its own secret.{/if} Silent: no request for over an hour. Entries from the configuration file are changed there.</div>
+</section>
+{#if !unknowns.isEmpty}
+<section class="card"><header><h2>Dropped: from no NAS client of {name}</h2><span class="spacer"></span><span class="muted">nothing answered</span></header>
+  <table class="list-wraps ap-list">
+    <thead><tr><th>From</th><th class="num">Requests</th><th>Looks like</th><th>Last</th><th></th></tr></thead>
+    <tbody>
+    {#for u in unknowns}
+      <tr><td class="mono">{u.address}</td><td class="num">{u.requests}</td>
+        <td>{u.kind}{#if u.nasIdentifier} · NAS-Identifier <span class="mono">{u.nasIdentifier}</span>{/if}</td><td>{u.lastSeenText}</td>
+        <td class="vs-row-actions">{#if admin}<a class="btn small" href="/vservers/{name}/nas/new?address={u.address}{#if u.suggestedName}&amp;entry={u.suggestedName}{/if}">+ Add as NAS client</a>{#if v.catchAll && v.fromDatabase} <a class="btn small" href="/vservers/{name}/edit">Widen the catch-all…</a>{/if}{/if}</td></tr>
+    {/for}
+    </tbody>
+  </table>
+  <div class="table-foot">Counted by each RADIUS server since it started{#if v.catchAll}: for a catch-all, often its site's NAT moved to a new address{/if}. Requests with a wrong secret or without a Message-Authenticator are dropped too; they are counted for all virtual servers together, on the Overview.</div>
+</section>
+{/if}
+{/if}
+
+{#if tab == 'auth'}
+{#let a=v.auth}
+<div>
+<section class="card"><header><h2>Who may log in</h2>{#if !v.ownAuthentication && !v.isDefault} <span class="badge">default&#39;s settings</span>{/if}<span class="spacer"></span>{#if admin}<a class="btn small" href="/vservers/{name}/login-test">Test a login…</a>{/if}{#if admin && v.fromDatabase && !v.hasHiddenSettings}{#if v.ownAuthentication}<a class="btn small" href="/vservers/{name}/auth/edit">Edit</a>{#else}<a class="btn small" href="/vservers/{name}/auth/edit?own=true">Use settings of its own</a>{/if}{/if}</header><div class="body"><dl class="facts">
+  <dt>Settings</dt><dd>{#if v.ownAuthentication}its own: it decides with those only, never with default's, so only users in its own stores can log in here{#else if !v.isDefault}<b>default's</b>: it has none of its own, so everything below is default's, as default runs it now — default's users can log in here, and a change to default changes it too. <a href="/vservers/default/auth">default's Authentication →</a>{#if admin && v.fromDatabase && !v.hasHiddenSettings} · or give it <a href="/vservers/{name}/auth/edit?own=true">settings of its own</a>{/if}{#else if v.isDefault}<span class="mono">auth.*</span> of the configuration file, also used by every virtual server without settings of its own{#if !usingDefault.isEmpty}: {#for u in usingDefault}<a href="/vservers/{u}/auth">{u}</a>{#if u_hasNext}, {/if}{/for} — a change here changes them too{/if}{/if}</dd>
+  <dt>Identity stores</dt><dd>{#if a.stores.isEmpty}none: every login is rejected{#else}<span class="hint" title="Asked in this order; the first that knows the user decides: a wrong password there is a reject, and the next store is not asked (no lockouts there). A store that cannot be reached, with no later one knowing the user: no answer, so the NAS asks its next RADIUS server — never a reject">?</span>
+    {#for s in a.stores}<div><span class="mono">{s.name}</span>{#if s.typeText} · {s.typeText}{/if}{#if s.path} <span class="mono">{s.path}</span>{/if}{#if a.detailed} · {s.methods}{/if}{#if s.verifier} · passwords checked by <span class="mono">{s.verifier}</span>{/if}</div>{/for}{/if}</dd>
+  {#if a.detailed}
+  <dt>Methods</dt><dd>{a.methodsText} <span class="hint" title="MAC authentication is PAP with the device's MAC as user name: a store that knows its devices answers it">?</span></dd>
+  <dt>EAP</dt><dd>{#if a.eap && !a.eap.methods.isEmpty}{a.eap.detailText}{#if a.eap.tlsText} <span class="note">· {a.eap.tlsText}</span>{/if}{#else}{a.eapText}{/if}{#if a.eap && a.eap.methods.size > 1} <span class="hint" title="preferred first">?</span>{/if}{#if a.md5Only} <span class="hint" title="MD5 makes no encryption keys: Wi-Fi 802.1X from access points needs PEAP, TTLS or TLS">?</span>{/if}</dd>
+  {#if a.eap && a.eap.certificate}<dt>Server certificate</dt><dd>{#if eapPresented && eapPresented.certificate && eapPresented.certificate.leaf}<a href="/certs?selected={eapPresented.certificate.selectKey}">{eapPresented.certificate.leaf.cn}</a> <span class="badge {eapPresented.certificate.leaf.tone}">{eapPresented.certificate.leaf.validText}</span>{#else}<span class="mono">{a.eap.certificateText}</span>{/if} <span class="hint" title="what phones and laptops check in EAP-TLS, PEAP, TTLS and TEAP">?</span></dd>{/if}
+  {#if a.eap && !a.eap.trustedCas.isEmpty}<dt>Trusted client CAs</dt><dd>{#if eapPresented && eapPresented.ca}<a href="/certs?selected={eapPresented.ca.selectKey}">{eapPresented.ca.title}</a>{#if eapPresented.ca.first && eapPresented.ca.first.tone != 'ok'} <span class="badge {eapPresented.ca.first.tone}">{eapPresented.ca.first.validText}</span>{/if}{#if eapPresented.ca.revocationText} <span class="note">· revocation: {eapPresented.ca.revocationText}{#if eapPresented.ca.failText}, {#if eapPresented.ca.hardFail}hard-fail{#else}soft-fail{/if}{/if}</span>{/if}{#else}<span class="mono">{a.eap.trustedCasText}</span>{/if} <span class="hint" title="a user's certificate in EAP-TLS must be signed by one">?</span></dd>{/if}
+  <dt>One-time codes</dt><dd>{a.totpText} <span class="hint" title="for users who have a code secret in their store">?</span></dd>
+  <dt>Reject delay</dt><dd>{a.rejectDelayText} <span class="hint" title="how long every reject waits for its answer, against guessing; a guest network wants 0 s, so a new device's MAC check reaches the portal at once">?</span></dd>
+  {/if}
+  {#if nasListing && nasListing.ok && !nasListing.entries.isEmpty}<dt>Message-Authenticator</dt><dd>{#if nasListing.withoutMessageAuthenticator.isEmpty}required on logins from all {nasListing.entries.size} of its NAS clients <span class="badge ok">✓</span> <span class="hint" title="the BlastRADIUS protection">?</span>{#else}<span class="badge warn">not required</span> from {#for n in nasListing.withoutMessageAuthenticator}<a class="mono" href="/vservers/{name}/nas/{n}/edit">{n}</a>{#if n_hasNext}, {/if}{/for} <span class="hint" title="logins from them could be forged (BlastRADIUS); require it once the device sends it">?</span>{/if}</dd>{/if}
+  <dt>Proxied realms</dt><dd>{#if v.proxy == 'own'}its own{#else if v.proxy == 'default'}default's{#else}none: it answers every login itself{/if}{#if !v.realms.isEmpty}: {#for r in v.realms}<a class="mono" href="/realms?selected=realm:{r}">{r}</a>{#if realmTrouble.get(r)} <span class="badge bad">{realmTrouble.get(r)}</span>{/if}{#if r_hasNext}, {/if}{/for}{/if}{#if v.ownAuthentication && v.proxy == 'default'}<div class="note">forwarding is set apart from the settings above: users of these realms are sent to their home servers before its own stores are asked; proxying of its own replaces default's</div>{/if}</dd>
+</dl>
+{#if !a.detailed}<p class="note">The RADIUS servers report only the stores' names: they run an older version.</p>{/if}
+</div></section>
+
+</div>
+
+{#if defaultAuth}
+<section class="card"><header><h2>Compared with default</h2></header><div class="body">
+  <p class="note">Rows that differ are marked.</p>
+  <table class="vs-compare"><thead><tr><th>Setting</th><th>{name}</th><th>default</th></tr></thead><tbody>
+    <tr{#if a.storesDetail != defaultAuth.storesDetail} class="vs-diff"{/if}><td>Identity stores</td><td>{#for s in a.stores}<div><span class="mono">{s.name}</span> · {s.typeText}{#if s.path} <span class="mono">{s.path}</span>{/if}</div>{/for}</td><td>{#for s in defaultAuth.stores}<div><span class="mono">{s.name}</span> · {s.typeText}{#if s.path} <span class="mono">{s.path}</span>{/if}</div>{/for}</td></tr>
+    <tr{#if a.methodsText != defaultAuth.methodsText} class="vs-diff"{/if}><td>Methods</td><td>{a.methodsText}</td><td>{defaultAuth.methodsText}</td></tr>
+    <tr{#if a.eapText != defaultAuth.eapText} class="vs-diff"{/if}><td>EAP</td><td>{a.eapText}</td><td>{defaultAuth.eapText}</td></tr>
+    <tr{#if a.certificateText != defaultAuth.certificateText} class="vs-diff"{/if}><td>Server certificate</td><td>{#if eapPresented && eapPresented.certificate && eapPresented.certificate.leaf}<a href="/certs?selected={eapPresented.certificate.selectKey}">{eapPresented.certificate.leaf.cn}</a> <span class="badge {eapPresented.certificate.leaf.tone}">{eapPresented.certificate.leaf.validText}</span>{#else if a.eap && a.eap.certificate}<span class="mono">{a.eap.certificateText}</span>{#else}—{/if}</td><td>{#if defaultEap && defaultEap.certificate && defaultEap.certificate.leaf}<a href="/certs?selected={defaultEap.certificate.selectKey}">{defaultEap.certificate.leaf.cn}</a> <span class="badge {defaultEap.certificate.leaf.tone}">{defaultEap.certificate.leaf.validText}</span>{#else if defaultAuth.eap && defaultAuth.eap.certificate}<span class="mono">{defaultAuth.eap.certificateText}</span>{#else}—{/if}</td></tr>
+    <tr{#if a.casText != defaultAuth.casText} class="vs-diff"{/if}><td>Trusted client CAs</td><td>{#if eapPresented && eapPresented.ca}<a href="/certs?selected={eapPresented.ca.selectKey}">{eapPresented.ca.title}</a>{#else if a.eap && !a.eap.trustedCas.isEmpty}<span class="mono">{a.eap.trustedCasText}</span>{#else}—{/if}</td><td>{#if defaultEap && defaultEap.ca}<a href="/certs?selected={defaultEap.ca.selectKey}">{defaultEap.ca.title}</a>{#else if defaultAuth.eap && !defaultAuth.eap.trustedCas.isEmpty}<span class="mono">{defaultAuth.eap.trustedCasText}</span>{#else}—{/if}</td></tr>
+    <tr{#if a.totpText != defaultAuth.totpText} class="vs-diff"{/if}><td>One-time codes</td><td>{a.totpText}</td><td>{defaultAuth.totpText}</td></tr>
+    <tr{#if a.rejectDelayText != defaultAuth.rejectDelayText} class="vs-diff"{/if}><td>Reject delay</td><td>{a.rejectDelayText}</td><td>{defaultAuth.rejectDelayText}</td></tr>
+    <tr{#if a.pools != defaultAuth.pools} class="vs-diff"{/if}><td>IP pools</td><td>{#if a.pools.isEmpty}—{#else}{#for p in a.pools}<a class="mono" href="/realms?selected=pool:{p}">{p}</a>{#if poolInfo.get(p)} <span class="note">· {poolInfo.get(p)}</span>{/if}{#if p_hasNext}<br>{/if}{/for}{/if}</td><td>{#if defaultAuth.pools.isEmpty}—{#else}{#for p in defaultAuth.pools}<a class="mono" href="/realms?selected=pool:{p}">{p}</a>{#if p_hasNext}, {/if}{/for}{/if}</td></tr>
+    <tr{#if v.realms != defaultRealms} class="vs-diff"{/if}><td>Proxy realms</td><td class="mono">{#if v.realms.isEmpty}—{#else}{#for r in v.realms}{r}{#if r_hasNext}, {/if}{/for}{/if}{#if v.proxy == 'default'} <span class="hint" title="(default's)">?</span>{/if}</td><td class="mono">{#if defaultRealms.isEmpty}—{#else}{#for r in defaultRealms}{r}{#if r_hasNext}, {/if}{/for}{/if}</td></tr>
+  </tbody></table>
+</div></section>
+{/if}
+{#if !v.fromDatabase}<p class="note">{name} comes from the servers' configuration file: its authentication is set there.</p>{/if}
+{/let}
+{/if}
+
+{#if tab == 'authz'}
+{#let a=v.auth}
+<section class="card"><header><h2>What each group got</h2><span class="muted">seen in its logins of the last {givenDays} days</span><span class="spacer"></span>{#if admin}<a class="btn small" href="/vservers/{name}/login-test">Test a login…</a>{/if}</header>
+  {#if given.isEmpty}<div class="body"><p class="notice warn u-m-0">{#if acctLive}No login of {name} was accepted in the last {givenDays} days, so there is nothing to show yet.{#else}This needs the RADIUS servers' PostgreSQL, where their authentication log is.{/if}
+    The groups and their values live in the identity stores, which the console cannot list: this table is built from what accepted logins were sent back.{#if admin} Test a login shows what one user would get now.{/if}</p></div>
+  {#else}
+  <table class="list-wraps">
+    <thead><tr><th>Group or user</th><th>VLAN</th><th>Session time</th><th>Speed</th><th>Filter</th><th>IP address</th><th class="num">Users</th><th>Last</th></tr></thead>
+    <tbody>
+    {#for g in given}
+      <tr><td>{#if g.onePerson}<a class="mono" href="/vservers/{name}/authz?user={g.user}">{g.user}</a> <span class="muted">· {#if g.groups}{g.groups}{#else}in no group{/if}</span>{#else if g.groups}<span class="mono">{g.groups}</span>{#else}<span class="muted">in no group</span>{/if}</td>
+        <td>{#if g.vlan}{g.vlan}{#else}<span class="muted">none</span>{/if}</td>
+        <td>{#if g.sessionText}{g.sessionText}{#else}<span class="muted">none</span>{/if}</td>
+        <td>{#if g.speed}{g.speed}{#else}<span class="muted" title="No speed attribute sent: the NAS's own limit, if it has one">none sent</span>{/if}</td>
+        <td>{#if g.filter}<span class="mono">{g.filter}</span>{#else}<span class="muted">none</span>{/if}</td>
+        <td>{#if g.pooled}from a pool{#else}<span class="muted">from the NAS</span>{/if}</td>
+        <td class="num"><a href="/logins?{g.loginsQuery(name)}">{g.users.grouped}</a></td>
+        <td class="u-nowrap">{g.lastText}</td></tr>
+    {/for}
+    </tbody>
+  </table>
+  <div class="table-foot">What the accepted logins were sent back, as the authentication log records it: VLAN, Session-Timeout, the speed (WISPr, Huawei, MikroTik), Filter-Id and the address. Devices at once is a limit in the identity store, never in the reply, so it is not here. A group that no one logged into is not here; a group on two rows has users whose own settings change a value.</div>
+  {/if}
+</section>
+<section class="card"><header><h2>What one user got</h2></header><div class="body">
+  <form class="filters u-bb-0 u-p-0" method="get" action="/vservers/{name}/authz"><input type="search" name="user" value="{lookUser}" placeholder="User name" aria-label="User name"><button type="submit" class="btn small">Show</button><span class="muted">their last accepted login on {name}, as it was sent back</span></form>
+  {#if lookUser}{#if userGiven}{#let g=userGiven.given}<dl class="facts u-mt-8">
+    <dt>Last accepted</dt><dd>{userGiven.atText}{#if userGiven.nas} from <span class="mono">{userGiven.nas}</span>{/if} · <a href="/logins?user={lookUser}&amp;vs={name}&amp;window=30d">their logins →</a></dd>
+    <dt>Groups</dt><dd>{#if g.groups}<span class="mono">{g.groups}</span>{#else}<span class="muted">none</span>{/if}</dd>
+    <dt>Sent back</dt><dd>{#if g.vlan}VLAN {g.vlan}{/if}{#if g.vlan && g.sessionText} · {/if}{#if g.sessionText}Session-Timeout {g.sessionText}{/if}{#if g.speed}{#if g.vlan || g.sessionText} · {/if}Speed {g.speed}{/if}{#if g.filter}{#if g.vlan || g.sessionText || g.speed} · {/if}Filter-Id <span class="mono">{g.filter}</span>{/if}{#if userGiven.address}{#if g.vlan || g.sessionText || g.filter || g.speed} · {/if}IP <span class="mono">{userGiven.address}</span>{/if}{#if !g.vlan && !g.sessionText && !g.filter && !g.speed && !userGiven.address}<span class="muted">none of VLAN, Session-Timeout, a speed, Filter-Id or an address</span>{/if}</dd>
+  </dl>{/let}{#else}<p class="note u-mt-8">No accepted login of <span class="mono">{lookUser}</span> on {name} in the last {userDays} days.{#if admin} <a href="/vservers/{name}/login-test?user={lookUser}">Test a login as {lookUser} →</a>{/if}</p>{/if}{/if}
+</div></section>
+<section class="card"><header><h2>Where it comes from</h2>{#if !v.ownAuthentication && !v.isDefault} <span class="badge">default&#39;s settings</span>{/if}<span class="spacer"></span>{#if admin && v.ownAuthentication && v.fromDatabase && !a.pools.isEmpty}<a class="btn small" href="/realms?vs={name}">Edit pools…</a>{/if}{#if admin && v.ownAuthentication && v.fromDatabase && !v.hasHiddenSettings}<a class="btn small" href="/vservers/{name}/authz/edit">Edit counters and rules</a>{/if}</header><div class="body"><dl class="facts">
+  <dt>Reply attributes</dt><dd>from the identity stores, per user and per group: {#for s in a.stores}<span class="mono">{s.name}</span>{#if s.typeText} <span class="muted">({s.typeText})</span>{/if}{#if s_hasNext}, {/if}{/for}{#if a.stores.isEmpty}<span class="muted">no store</span>{/if}</dd>
+  {#if a.detailed || !a.pools.isEmpty}<dt>IP pools</dt><dd>{#if a.pools.isEmpty}none: the NAS assigns addresses{#else}{#for p in a.pools}<div><a class="mono" href="/realms?selected=pool:{p}">{p}</a>{#if poolInfo.get(p)} · {poolInfo.get(p)}{/if}</div>{/for}{/if}</dd>{/if}
+  <dt>Usage counters</dt><dd>{#if !a.detailed}<span class="muted">not reported by these servers</span>{#else if a.counters.isEmpty}none{#else}{#for c in a.counters}<span class="mono">{c}</span>{#if c_hasNext}, {/if}{/for} <span class="hint" title="Time or data limits per user">?</span>{/if}{#if admin && v.ownAuthentication && v.fromDatabase && !v.hasHiddenSettings} · <a href="/vservers/{name}/authz/edit">Edit…</a>{/if}</dd>
+  <dt>Rules</dt><dd>{#if !a.detailed}<span class="muted">not reported by these servers</span>{#else if a.rules}a rules file decides who may log in, where and when{#else}none{/if}{#if admin && v.ownAuthentication && v.fromDatabase && !v.hasHiddenSettings} · <a href="/vservers/{name}/authz/edit#rules">Edit…</a>{/if}</dd>
+  <dt>Devices at once</dt><dd>Simultaneous-Use per user, from the identity stores{#if !v.isDefault}, counted in {name} only{/if} <span class="hint" title="A further device is refused, never disconnected for it; a session whose Stop was lost counts until its NAS client's idle timeout">?</span></dd>
+  {#if a.timeZone}<dt>Time zone</dt><dd><span class="mono">{a.timeZone}</span> <span class="hint" title="For rules and limits by time of day">?</span></dd>{/if}
+</dl>
+<p class="note">{#if v.ownAuthentication}{#if v.fromDatabase}IP pools are changed on <a href="/realms?vs={v.name}">Realms and pools</a>; usage counters and the rules file with Edit counters and rules{#else}Pools, usage counters and rules are set in the servers' configuration, among its own settings{/if}; none of default's apply here{#else}Pools, usage counters and rules are default's, set in the servers' configuration{/if}.</p></div></section>
+{/let}
+{/if}
+
+{#if tab == 'acct'}
+<section class="card"><header><h2>{name}'s accounting</h2></header><div class="body">
+  {#if acct && acct.off}<p class="note">Live counts need the RADIUS servers' PostgreSQL: set <span class="mono">RADIUSWARD_ACCOUNTING_DB_URL</span> when installing the console.</p>{/if}
+  {#if acct && acct.problem}<p class="notice warn">{acct.problem}</p>{/if}
+  <dl class="facts">
+  <dt>Online</dt><dd>{#if acctLive}<b>{acct.active.grouped}</b> sessions · {/if}<a href="/sessions?vs={name}">Active sessions →</a> <span class="hint" title="Its own: the same user name on another virtual server is another person">?</span></dd>
+  {#if acctLive}<dt>Ended today</dt><dd>{#if acct.endedToday == 0}none yet{#else}<b>{acct.endedToday.grouped}</b> · {acct.stopShare} % by a Stop, <a class="{#if acct.idlePercent >= 10}badge bad{#else}{/if}" href="/accounting/sessions?vs={name}&amp;how=idle">{acct.idlePercent} % Stop lost</a>, {acct.restartShare} % by a NAS restart{/if} · <a href="/accounting/sessions?vs={name}">Ended sessions →</a></dd>{/if}
+  <dt>Stop lost after</dt><dd>no update for the cluster's <span class="mono">service.idle.timeout</span> (2 h unless set){#if !ownIdle.isEmpty}; NAS clients with their own: {#for o in ownIdle}<span class="mono">{o}</span>{#if o_hasNext}, {/if}{/for}{/if} · <a href="/vservers/{name}/nas">set per NAS client →</a></dd>
+  <dt>Logins</dt><dd>{#if acct && acct.logins}<b>{acct.logins.logins.grouped}</b> in the last hour{#if acct.logins.logins > 0}, {acct.rejectedPercent} % rejected{/if} · {/if}<a href="/logins?vs={name}">Login log →</a></dd>
+  <dt>TACACS+ commands</dt><dd><a href="/accounting/tacacs?vs={name}">TACACS+ commands →</a></dd>
+  {#if acct && !acct.off && !acct.problem}<dt>PostgreSQL</dt><dd>{#if acct.newestText}newest record {acct.newestText}{#else}<span class="muted">no record of {name} yet</span>{/if} <span class="note">· as the console reads it</span></dd>{/if}
+  {#if v.ratesText}<dt>Requests</dt><dd>{v.ratesText} <span class="note">· now, over every RADIUS server{#if v.ratesText.contains('RadSec') || v.ratesText.contains('DTLS')}; RadSec and DTLS carry both authentication and accounting{/if}</span></dd>{/if}
+  {#if acctNas > 0}<dt>Message-Authenticator</dt><dd>{#if acctMaRequired == acctNas}required on {#if acctNas == 1}its NAS client{#else}all {acctNas} NAS clients{/if}{#else if acctMaRequired == 0}optional on {#if acctNas == 1}its NAS client{#else}all {acctNas} NAS clients{/if}{#else}required on {acctMaRequired} of {acctNas} NAS clients{/if} <span class="note">· on Accounting-Requests</span> · <a href="/vservers/{name}/nas">NAS clients →</a></dd>{/if}
+  </dl>
+</div></section>
+<details class="card vs-how"><summary>How accounting works in this cluster</summary><div class="body"><dl class="facts">
+  <dt>Sinks</dt><dd>the cluster's, shared by every virtual server <span class="note">· set in the cluster's configuration, not per virtual server</span>
+    {#if sinks}{#if sinks.problem}<div class="note">{sinks.problem}</div>{#else}{#for k in sinks.sinks}<div><span class="mono">{k.name}</span> <span class="badge {k.tone}">{k.stateText}</span>{#if k.required} <span class="note">· required</span>{/if}</div>{/for}{#if sinks.sinks.isEmpty}<div class="note">none: the cluster exports to no sink</div>{/if}{/if}{/if}</dd>
+  {#if sinks && sinks.anyHoldsBack}<dt></dt><dd><p class="notice warn u-m-0">A required sink is behind. Should it stay more than its <span class="mono">maxLag</span> behind (4 h unless set), the cluster stops answering Accounting-Requests until it catches up, on purpose: the NAS clients resend meanwhile.</p></dd>{/if}
+  {#if sinks}{#for kp in sinks.kept}<dt>Kept in <span class="mono">{kp.sink}</span></dt><dd>accounting records {kp.eventsText}, closed sessions {kp.sessionsText}, TACACS+ records {kp.tacacsText} <span class="note">· the PostgreSQL sink's settings</span></dd>{/for}{#if sinks.keptProblem}<dt>Kept</dt><dd class="note">{sinks.keptProblem}</dd>{/if}{/if}
+  <dt>Its name in records</dt><dd><span class="mono">virtual_server = {name}</span> in the PostgreSQL sink's sessions and events, in the file and Kafka sinks' JSON{#if v.isDefault} (left out there for default){/if}, and in the authentication log</dd>
+  <dt>Answering the {#if acctByMac}APs{#else}NAS clients{/if}</dt><dd>an Accounting-Response once the cluster has committed the record; the sinks catch up from the log. Only a sink marked <span class="mono">required</span> more than its <span class="mono">maxLag</span> behind (4 h unless set) stops new answers, on purpose: the {#if acctByMac}APs{#else}NAS clients{/if} then resend until it catches up.</dd>
+  <dt>Accounting-On/Off</dt><dd>{#if acctByMac}closes only the sessions of the device that sent it, told apart by its MAC (Called-Station-Id): one AP restarting behind a shared address ends no other AP's sessions{#else}closes the sessions of the NAS client that sent it{/if}</dd>
+</dl>
+<p class="note">How far behind a sink is: the log the cluster has committed that it has not written yet. The same in seconds is the exporter's metric <span class="mono">radiusward_export_lag_seconds</span>. Kafka and file sinks keep nothing of their own: the topic's and the files' retention are theirs.</p>
+</div></details>
+{/if}
+{/if}
+{/include}

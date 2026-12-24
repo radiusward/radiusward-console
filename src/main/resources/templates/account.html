@@ -1,0 +1,102 @@
+{#include layout}
+{#title}My account{/title}
+<div class="page-head">
+  <div><h1>My account</h1><p>Your password, your name and where you are logged in.</p></div>
+</div>
+{#if notice}<p class="notice ok" role="status">{notice}</p>{/if}
+<div class="account-grid">
+  <section class="card">
+    <header><h2>{account.name}</h2><span class="badge accent">{account.role}</span></header>
+    <div class="body stack">
+      <dl class="facts">
+        <dt>Name</dt><dd><span class="mono">{account.name}</span> <span class="muted">· fixed</span></dd>
+        <dt>Created</dt><dd>{created}</dd>
+        <dt>Last login</dt><dd>{lastLogin}</dd>
+        <dt>E-mail</dt><dd>{#if email}{email}{#else}<span class="muted">none</span>{/if}
+          <span class="muted">· set by an admin{#if resetByEmail}{#if email}; a forgotten password can be reset through it{#else}; with
+          one, a forgotten password could be reset by e-mail{/if}{/if}</span></dd>
+      </dl>
+      <form class="stack" method="post" action="/account/name">
+        {#csrf /}
+        <label>Full name <input name="fullName" value="{account.fullName}" maxlength="200" autocomplete="name"></label>
+        <div class="row"><button class="btn small" type="submit">Save name</button>
+          <span class="note">Shown in lists and the audit log; an admin can change it too.</span></div>
+      </form>
+    </div>
+  </section>
+
+  <section class="card">
+    <header><h2>Password</h2></header>
+    <form class="body stack" method="post" action="/account/password">
+      {#csrf /}
+      <input type="hidden" name="username" autocomplete="username" value="{account.name}">
+      {#if passwordError}<p class="notice bad" role="alert">{passwordError}</p>{/if}
+      <label>Current password <input name="current" type="password" autocomplete="current-password" required></label>
+      <label>New password <input name="password" type="password" autocomplete="new-password" required minlength="12"></label>
+      <label>Again <input name="again" type="password" autocomplete="new-password" required minlength="12"></label>
+      <div class="row"><button class="btn primary" type="submit">Change password</button></div>
+      <p class="note">At least 12 characters; a long phrase is easiest to remember. Your other sessions end; this one stays.</p>
+    </form>
+  </section>
+
+  <section class="card wide">
+    <header><h2>Time zone</h2></header>
+    <form class="body stack" method="post" action="/account/time-zone">
+      {#csrf /}
+      <p>Times are shown in <b>{zoneNow}</b>. They are stored in UTC; only showing them changes.</p>
+      <label>Show times in
+        <select name="zone">
+          <option value=""{#if chosenZone == ''} selected{/if}>My browser's time zone ({browserZone})</option>
+          {#for z in zones}<option value="{z}"{#if z == chosenZone} selected{/if}>{z}</option>{/for}
+        </select></label>
+      <div class="row"><button class="btn small" type="submit">Save time zone</button>
+        <span class="note">Exports (CSV) are always in UTC.</span></div>
+    </form>
+  </section>
+
+  <section class="card wide">
+    <header><h2>One-time code</h2>{#if code}<span class="badge ok">on</span>{#else}<span class="badge">off</span>{/if}</header>
+    <div class="body stack">
+      {#if codeError}<p class="notice bad" role="alert">{codeError}</p>{/if}
+      {#if code}
+      <p>{code}. Logins ask for the 6-digit code from your authenticator app after the password.</p>
+      <div class="row">
+        <a class="btn" href="/account/code">Move to a new phone…</a>
+        <form class="row" method="post" action="/account/recovery-codes">{#csrf /}
+          <input name="current" type="password" autocomplete="current-password" required placeholder="Current password" aria-label="Current password">
+          <button class="btn" type="submit">New recovery codes</button></form>
+      </div>
+      <p class="note">New recovery codes replace the old ones. Lost your phone and your codes? An admin can reset your code.</p>
+      {#else}
+      <p>{#if codeRequired}Your role needs a one-time code; you will set it up at your next login.{#else}A 6-digit code from an
+        authenticator app after the password makes a stolen password useless on its own. Optional for your role.{/if}</p>
+      <div class="row"><a class="btn primary" href="/account/code">Set up a one-time code…</a></div>
+      {/if}
+    </div>
+  </section>
+
+  <section class="card wide">
+    <header><h2>Where you are logged in</h2><span class="spacer"></span>
+      {#if others > 0}
+      <form method="post" action="/account/sessions/end-others">{#csrf /}<button class="btn small danger" type="submit">Log out other sessions</button></form>
+      {/if}
+    </header>
+    {#if sessionError}<div class="body"><p class="notice bad" role="alert">{sessionError}</p></div>{/if}
+    <table>
+      <thead><tr><th>Browser</th><th>Address</th><th>Last used</th><th></th></tr></thead>
+      <tbody>
+        {#for s in sessions}
+        <tr>
+          <td>{s.browser}</td>
+          <td class="mono">{s.address}</td>
+          <td>{s.lastUsed}</td>
+          <td class="num">{#if s.current}<span class="badge ok">This session</span>{#else}
+            <form method="post" action="/account/sessions/{s.id}/end">{#csrf /}<button class="btn small danger" type="submit">End</button></form>{/if}</td>
+        </tr>
+        {/for}
+      </tbody>
+    </table>
+    <div class="table-foot"><span>Logging out ends a session on every console at once, even for a copied cookie.</span></div>
+  </section>
+</div>
+{/include}

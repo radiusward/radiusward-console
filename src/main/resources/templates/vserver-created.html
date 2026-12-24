@@ -1,0 +1,36 @@
+{#include layout}
+{#title}{name} is created · Virtual servers{/title}
+<div class="page-head">
+  <div><h1>{name} is ready</h1><p>{#if secret}Copy the secret now: it is shown only here. Then allow its ports on the firewall.{#else}Allow its ports on the firewall, then add its NAS clients.{/if}</p></div>
+  <div class="actions"><a class="btn primary" href="/vservers/{name}">Open {name}</a></div>
+</div>
+{#if !reading.ok}
+<section class="card"><div class="body"><p class="notice warn" role="alert">{reading.problem}</p></div></section>
+{#else}
+<div class="vs-grid">
+  {#if secret}
+  <section class="card"><header><h2>Shared secret of the catch-all</h2><span class="spacer"></span><span class="badge warn">shown once</span></header><div class="body stack">
+    <div class="secret"><input id="vs-secret" aria-label="The new shared secret" value="{secret}" readonly><button type="button" class="btn" data-copy="vs-secret">Copy</button></div>
+    <p class="note">Enter it on the APs or their controller. It is kept sealed on the servers and is not shown again: lost it? Rotate it on {name}'s General page; the old one keeps working for the overlap you choose.</p>
+  </div></section>
+  {#else if v.catchAll}
+  <section class="card"><header><h2>Shared secret of the catch-all</h2></header><div class="body">
+    <p class="note">Shown once, right after it was made, and not again (opened twice, or later than a few minutes). Lost it? <a href="/vservers/{name}/rotate">Rotate it</a>: a new secret, shown once, while the old one keeps working for the overlap you choose.</p>
+  </div></section>
+  {/if}
+  <section class="card"><header><h2>Ports</h2></header><div class="body"><dl class="facts">
+    <dt>This server</dt><dd class="vs-ports">{#for p in v.ports}<div><span class="mono">{p.label}</span> {p.carries} {#if p.listening}<span class="badge ok">listening</span>{#else if p.failed}<span class="badge bad">not listening</span> <span class="note">{p.error}</span>{#else}<span class="badge">{p.state}</span>{/if}</div>{/for}</dd>
+    {#if !v.servers.isEmpty}<dt>RADIUS servers</dt><dd>{#for s in v.servers}<div>server {s.server} · <span class="mono">{s.label}</span> {#if s.stale}<span class="badge">not reporting</span>{#else if s.state == 'listening'}<span class="badge ok">listening</span>{#else}<span class="badge bad">{s.state}</span> <span class="note">{s.error}</span>{/if}</div>{/for}</dd>{/if}
+    <dt>Kubernetes</dt><dd>{#include vserver-kubernetes /}</dd>
+    {#if !v.applied}<dt>Applied</dt><dd><span class="badge bad">no</span> {v.refused}</dd>{/if}
+  </dl></div></section>
+</div>
+<section class="card"><header><h2>Firewall rule and a test{#if secret} (with its secret){/if}</h2><span class="muted vs-readonly">— always on the virtual server's General tab too</span></header><div class="body vs-code-list">
+  {#include vserver-snippets /}
+</div></section>
+{#let admin=true}{#include vserver-idle /}{/let}
+<section class="card vs-attention"><header><h2>Next: who may log in</h2></header><div class="body stack">
+  <p>{name} uses the servers' identity stores, EAP and rules (default's) until it has settings of its own; choose them on its <a href="/vservers/{name}/auth">Authentication tab</a>, with "Use settings of its own".</p>
+</div></section>
+{/if}
+{/include}

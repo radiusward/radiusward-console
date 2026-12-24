@@ -1,0 +1,165 @@
+{#include layout}
+{#title}{#if creating}New virtual server{#else}Edit {name}{/if} · Virtual servers{/title}
+<div class="page-head">
+  {#if creating}
+  <div><h1>New virtual server</h1><p>A RADIUS service on ports of its own, with its own NAS clients and secrets. Until it gets settings of its own it uses default's identity stores, EAP, rules and pools, so default's users can log in on it.</p>
+    <p class="note vs-terms"><b>RADIUS servers</b>: the radiusward processes that receive the devices' requests; every one of them runs every virtual server. <b>Virtual server</b>: one RADIUS service on its own ports, with its own NAS clients; <span class="mono">default</span> is the first. <b>NAS clients</b>: the devices that send requests to it.</p></div>
+  <div class="actions"><a class="btn" href="/vservers">Cancel</a></div>
+  {#else}
+  <div><h1>Edit {name}</h1><p>Saved together; the servers apply it within seconds. Changing a catch-all's addresses asks for your password, as it lets other devices send to it; other changes do not.</p></div>
+  <div class="actions"><a class="btn" href="/vservers/{name}">Cancel</a></div>
+  {/if}
+</div>
+{#if problem || !summary.isEmpty}<div class="notice bad vs-summary" role="alert">
+  <b>{#if creating}Not created{#else}Not saved{/if}{#if !summary.isEmpty}: {summary.size} {#if summary.size == 1}thing{#else}things{/if} to fix below{/if}.</b>
+  {#if problem}<p>{problem}</p>{/if}
+  {#if !summary.isEmpty}<ul>{#for line in summary}<li>{line}</li>{/for}</ul>{/if}
+</div>{/if}
+<div class="form-sections">
+<nav class="section-nav" aria-label="Sections of the form"><a href="#vs-name">Name and address</a><a href="#transports">Transports</a><a href="#certificates">Certificates</a><a href="#nas-clients">NAS clients</a></nav>
+<section class="card"><form method="post" action="{#if creating}/vservers/new{#else}/vservers/{name}/edit{/if}" class="body vs-form">
+  {! htmx 4 sends nothing for a trigger on the form element itself: the panel follows from a wrapper inside it !}
+  <div hx-post="{#if creating}/vservers/new/preview{#else}/vservers/{name}/edit/preview{/if}" hx-trigger="change, input delay:600ms" hx-sync="this:replace" hx-target="#vs-preview" hx-swap="outerHTML">
+  <span id="vs-name" class="section-anchor"></span>
+  {#csrf /}
+  {#if !creating}<input type="hidden" name="version" value="{version}">{/if}
+  {#if creating}
+  <label>Name<input class="mono" name="name" value="{f.name}" pattern="[a-z0-9][a-z0-9\-]\{0,30}" maxlength="31" required{#if !problem && summary.isEmpty} autofocus{/if} spellcheck="false" autocomplete="off">
+    <span class="note">lowercase letters, digits and -, up to 31 · it appears as <span class="mono">virtual_server = &lt;name&gt;</span> in accounting records and logs, so it can't be changed later</span>
+    {#if problems.get('name')}<span class="field-problem">{problems.get('name')}</span>{/if}</label>
+  {#else}
+  <label>Name<input class="mono" value="{name}" disabled><span class="note">fixed: it appears as <span class="mono">virtual_server = {name}</span> in accounting records and logs</span></label>
+  {/if}
+  <label>Listens on<select name="host">
+      <option value=""{#if !f.host} selected{/if}>{#if defaultHost}the same address as the virtual server default ({defaultHost}){#else}the same address as the virtual server default{/if}</option>
+      <option value="0.0.0.0"{#if f.host == '0.0.0.0'} selected{/if}>all addresses</option>
+      {#if f.host && f.host != '0.0.0.0'}<option value="{f.host}" selected>{f.host}</option>{/if}
+    </select>
+    {#if defaultLoopback}<span class="notice warn" data-loopback-for=""{#if f.host} hidden{/if}>{defaultLoopback} is a loopback address: only programs on the RADIUS servers themselves reach it, no NAS. Fine for a test; for real NAS clients choose all addresses.</span>{/if}
+    {#if hostLoopback}<span class="notice warn" data-loopback-for="{f.host}">{hostLoopback} is a loopback address: only programs on the RADIUS servers themselves reach it, no NAS.</span>{/if}
+    {#if problems.get('host')}<span class="field-problem">{problems.get('host')}</span>{/if}</label>
+
+  <fieldset id="transports"><legend>Transports and their ports <span class="note">· each virtual server needs ports of its own, so free ones are filled in (the usual 1812/1813 are default's): tick a transport to use it, change a port only if you need to. A number may be used once on UDP and once on TCP, as RadSec and DTLS share 2083; a port already in use, or the same number twice on one of them, is refused</span></legend>
+    {#if problems.get('transports')}<span class="field-problem">{problems.get('transports')}</span>{/if}
+    <div class="vs-transports">
+      <label class="inline"><input type="checkbox" name="udp" value="on" data-enables="authPort accountingPort"{#if f.accountingPort} checked{/if}> RADIUS over UDP <span class="muted">most switches, controllers and APs</span></label>
+      <label class="port">authentication<input class="mono" name="authPort" type="number" min="1" max="65535" value="{ports.get('authPort')}"{#if !transports.auth} disabled data-off title="The RADIUS servers do no authentication (server.auth.enabled is off): accounting only"{/if}></label>
+      <label class="port">accounting<input class="mono" name="accountingPort" type="number" min="1" max="65535" value="{ports.get('accountingPort')}" required></label>
+      {#if problems.get('authPort')}<span class="field-problem" data-for="authPort">authentication: {problems.get('authPort')}</span>{/if}
+      {#if problems.get('accountingPort')}<span class="field-problem" data-for="accountingPort">{problems.get('accountingPort')}</span>{/if}
+      <span class="note vs-row-note">Authentication may stay empty for accounting only. Untick UDP when all its devices come over the transports below: it then has no UDP ports at all.</span>
+
+      <label class="inline"><input type="checkbox" name="radsec" value="on" data-enables="radsecPort"{#if f.radsecPort} checked{/if}{#if !transports.radsec} disabled{/if}> RadSec <span class="muted">RADIUS over TLS</span>{#if !transports.radsec}<span class="vs-off">not enabled on the RADIUS servers</span>{/if}</label>
+      <label class="port">port<input class="mono" name="radsecPort" type="number" min="1" max="65535" value="{ports.get('radsecPort')}"></label><span></span>
+      {#if problems.get('radsecPort')}<span class="field-problem" data-for="radsecPort">{problems.get('radsecPort')}</span>{/if}
+      <span class="note vs-row-note">Encrypted, each device known by its certificate. Its certificate and CA: under Certificates below.</span>
+
+      <label class="inline"><input type="checkbox" name="dtls" value="on" data-enables="dtlsPort"{#if f.dtlsPort} checked{/if}{#if !transports.dtls} disabled{/if}> RADIUS over DTLS <span class="muted">RADIUS over UDP with TLS</span>{#if !transports.dtls}<span class="vs-off">not enabled on the RADIUS servers</span>{/if}</label>
+      <label class="port">port<input class="mono" name="dtlsPort" type="number" min="1" max="65535" value="{ports.get('dtlsPort')}"></label><span></span>
+      {#if problems.get('dtlsPort')}<span class="field-problem" data-for="dtlsPort">{problems.get('dtlsPort')}</span>{/if}
+      <span class="note vs-row-note">As RadSec, over UDP, with the same certificate and CA.</span>
+
+      <label class="inline"><input type="checkbox" name="tcp" value="on" data-enables="tcpAuthPort tcpAccountingPort"{#if f.tcpAuthPort || f.tcpAccountingPort} checked{/if}{#if !transports.tcp} disabled{/if}> RADIUS over TCP{#if !transports.tcp}<span class="vs-off">not enabled on the RADIUS servers</span>{/if}</label>
+      <label class="port">authentication<input class="mono" name="tcpAuthPort" type="number" min="1" max="65535" value="{ports.get('tcpAuthPort')}"></label>
+      <label class="port">accounting<input class="mono" name="tcpAccountingPort" type="number" min="1" max="65535" value="{ports.get('tcpAccountingPort')}"></label>
+      {#if problems.get('tcpAuthPort')}<span class="field-problem" data-for="tcpAuthPort">{problems.get('tcpAuthPort')}</span>{/if}
+      {#if problems.get('tcpAccountingPort')}<span class="field-problem" data-for="tcpAccountingPort">{problems.get('tcpAccountingPort')}</span>{/if}
+      <span class="note vs-row-note">Not encrypted, like UDP: prefer RadSec where the devices can.</span>
+
+      <label class="inline"><input type="checkbox" name="tacacsTls" value="on" data-enables="tacacsTlsPort"{#if f.tacacsTlsPort} checked{/if}{#if !transports.tacacs} disabled{/if}> TACACS+ over TLS <span class="muted">admins logging in to devices</span>{#if !transports.tacacs}<span class="vs-off">not enabled on the RADIUS servers</span>{/if}</label>
+      <label class="port">port<input class="mono" name="tacacsTlsPort" type="number" min="1" max="65535" value="{ports.get('tacacsTlsPort')}"></label><span></span>
+      {#if problems.get('tacacsTlsPort')}<span class="field-problem" data-for="tacacsTlsPort">{problems.get('tacacsTlsPort')}</span>{/if}
+      <span class="note vs-row-note">Encrypted; its certificate and CA: under Certificates below.</span>
+
+      <label class="inline"><input type="checkbox" name="tacacsPlain" value="on" data-enables="tacacsPlainPort"{#if f.tacacsPlainPort} checked{/if}{#if !transports.tacacs} disabled{/if}> TACACS+, plain <span class="muted">with a key, for devices without TLS</span>{#if !transports.tacacs}<span class="vs-off">not enabled on the RADIUS servers</span>{/if}</label>
+      <label class="port">port<input class="mono" name="tacacsPlainPort" type="number" min="1" max="65535" value="{ports.get('tacacsPlainPort')}"></label><span></span>
+      {#if problems.get('tacacsPlainPort')}<span class="field-problem" data-for="tacacsPlainPort">{problems.get('tacacsPlainPort')}</span>{/if}
+      <span class="note vs-row-note">Only obfuscated with the key: passwords and commands are readable to anyone who has it. Prefer TLS.</span>
+    </div>
+  </fieldset>
+
+  <fieldset id="certificates"><legend>Certificates <span class="note">· what RadSec, DTLS and TACACS+ over TLS show to devices, and whose certificates they accept</span></legend>
+    <div class="vs-cols-2">
+    {#for p in pickers}
+      <label>{p.label}<select name="{p.field}">{#for o in p.options}<option value="{o.value}"{#if o.selected} selected{/if}>{o.text}</option>{/for}</select>
+        <span class="note">{p.note}</span>
+        {#if problems.get(p.field)}<span class="field-problem">{problems.get(p.field)}</span>{/if}</label>
+    {/for}
+    </div>
+    <div class="vs-cols-2">
+      <label>RadSec and DTLS: revocation<select name="radsecRevocation"><option value=""{#if f.radsecRevocation == ''} selected{/if}>not checked</option><option value="ocsp"{#if f.radsecRevocation == 'ocsp'} selected{/if}>OCSP</option><option value="crl"{#if f.radsecRevocation == 'crl'} selected{/if}>CRL files</option></select>
+        <span class="note">whether a device's certificate was revoked; with a trusted CA of its own</span>
+        {#if problems.get('radsecRevocation')}<span class="field-problem">{problems.get('radsecRevocation')}</span>{/if}</label>
+      <div class="stack">
+        <label data-shown-when="radsecRevocation=ocsp">OCSP responder <span class="note">(optional)</span><input class="mono" name="radsecOcspUrl" value="{f.radsecOcspUrl}" placeholder="http://ocsp.example.org" spellcheck="false">
+          <span class="note">empty: each certificate's own responder</span></label>
+        <label data-shown-when="radsecRevocation=crl">CRL files<input class="mono" name="radsecCrl" value="{f.radsecCrl}" placeholder="/etc/radiusward/tls/devices.crl" spellcheck="false">
+          <span class="note">full paths on every RADIUS server, comma-separated</span>
+          {#if problems.get('radsecCrl')}<span class="field-problem">{problems.get('radsecCrl')}</span>{/if}</label>
+        <label class="inline" data-shown-when="radsecRevocation=ocsp|crl"><input type="checkbox" name="radsecSoftFail" value="true"{#if f.radsecSoftFail} checked{/if}> let logins go on when it cannot be checked (soft-fail)</label>
+      </div>
+    </div>
+    <div class="vs-cols-2">
+      <label>TACACS+ over TLS: revocation<select name="tacacsRevocation"><option value=""{#if f.tacacsRevocation == ''} selected{/if}>not checked</option><option value="ocsp"{#if f.tacacsRevocation == 'ocsp'} selected{/if}>OCSP</option><option value="crl"{#if f.tacacsRevocation == 'crl'} selected{/if}>CRL files</option></select>
+        <span class="note">whether a device's certificate was revoked; with a trusted CA of its own</span>
+        {#if problems.get('tacacsRevocation')}<span class="field-problem">{problems.get('tacacsRevocation')}</span>{/if}</label>
+      <div class="stack">
+        <label data-shown-when="tacacsRevocation=ocsp">OCSP responder <span class="note">(optional)</span><input class="mono" name="tacacsOcspUrl" value="{f.tacacsOcspUrl}" placeholder="http://ocsp.example.org" spellcheck="false">
+          <span class="note">empty: each certificate's own responder</span></label>
+        <label data-shown-when="tacacsRevocation=crl">CRL files<input class="mono" name="tacacsCrl" value="{f.tacacsCrl}" placeholder="/etc/radiusward/tls/devices.crl" spellcheck="false">
+          <span class="note">full paths on every RADIUS server, comma-separated</span>
+          {#if problems.get('tacacsCrl')}<span class="field-problem">{problems.get('tacacsCrl')}</span>{/if}</label>
+        <label class="inline" data-shown-when="tacacsRevocation=ocsp|crl"><input type="checkbox" name="tacacsSoftFail" value="true"{#if f.tacacsSoftFail} checked{/if}> let logins go on when it cannot be checked (soft-fail)</label>
+      </div>
+    </div>
+    <span class="note">A certificate of its own goes with a trusted CA of its own; default's for both otherwise. <a href="/certs">Certificates →</a> to add or renew them; a renewal reaches every virtual server that uses it.</span>
+  </fieldset>
+
+  <fieldset id="nas-clients"><legend>NAS clients <span class="note">· the devices that send requests to it</span></legend>
+    <div class="vs-choices" role="radiogroup" aria-label="NAS client mode">
+      <label><input type="radio" name="nasMode" value="individual"{#if !f.catchAll} checked{/if}><span><b>Individual NAS clients</b><br><span class="note">for switches, controllers, VPN gateways and devices on RadSec, DTLS, RADIUS over TCP or TACACS+: add each one on the NAS clients tab{#if creating} after creating{/if}, with its own address or certificate and its own secret</span></span></label>
+      <label><input type="radio" name="nasMode" value="catch-all"{#if f.catchAll} checked{/if}><span><b>A catch-all for access points behind NAT</b><br><span class="note">RADIUS over UDP: one entry and one secret for many APs, each recognised by an attribute it sends. APs that speak RadSec are safer still: each one known by its own certificate, from any address, added as an individual NAS client</span></span></label>
+    </div>
+    <fieldset class="vs-indent" data-enabled-by="nasMode=catch-all">
+      <label>Accepts from (required)<input class="mono" name="catchAllAddress" value="{f.catchAllAddress}" spellcheck="false">
+        <span class="note">the sites' public address or network, such as 198.51.100.0/28; never 0.0.0.0/0 for a catch-all over UDP</span>
+        {#if problems.get('catchAllAddress')}<span class="field-problem">{problems.get('catchAllAddress')}</span>{/if}</label>
+      <label>Identify each AP by<select name="catchAllIdentity">
+          <option value="called-station-id"{#if f.catchAllIdentity == 'called-station-id' || !f.catchAllIdentity} selected{/if}>its MAC address (Called-Station-Id)</option>
+          <option value="nas-identifier"{#if f.catchAllIdentity == 'nas-identifier'} selected{/if}>its NAS-Identifier</option>
+        </select>{#if problems.get('catchAllIdentity')}<span class="field-problem">{problems.get('catchAllIdentity')}</span>{/if}</label>
+      <input type="hidden" name="catchAllVendor" value="{f.catchAllVendor}">
+      <label>APs not registered<select name="catchAllUnknown">
+          <option value=""{#if !f.catchAllUnknown} selected{/if}>answered, and listed as new on the NAS clients tab</option>
+          <option value="refuse"{#if f.catchAllUnknown == 'refuse'} selected{/if}>refused: only the APs registered there are answered</option>
+        </select><span class="note">refuse once every AP of the site is registered; a blocked AP is refused either way</span>
+        {#if problems.get('catchAllUnknown')}<span class="field-problem">{problems.get('catchAllUnknown')}</span>{/if}</label>
+      <label class="inline"><input type="checkbox" checked disabled> Message-Authenticator required <span class="muted">· always, for a catch-all</span></label>
+      {#if !creating && hadCatchAll}<span class="note">Individual NAS clients only removes the catch-all and its shared secret: its APs get no answer.</span>{/if}
+    </fieldset>
+  </fieldset>
+
+  <div class="vs-info">
+    {#if creating}After Create: individual NAS clients are added on its NAS clients tab; a catch-all's shared secret is shown once, with the firewall rule and a test command.
+    {#else}Adding a catch-all makes its shared secret, shown once after saving.{/if}
+    The servers open the ports within seconds, without a restart.
+    {#if !creating}Changing a port moves the NAS clients: the old one keeps answering until you close it on General, once its traffic stops.{/if}
+  </div>
+
+  {#if confirm}
+  <div class="vs-indent">
+    <span class="note">This lets more devices reach {name}: confirm it's you.</span>
+    <label>Your password<input name="password" type="password" autocomplete="current-password" required autofocus>
+      {#if problems.get('password')}<span class="field-problem">{problems.get('password')}</span>{/if}</label>
+    {#if needsCode}<label>Code from your app<input name="code" inputmode="numeric" autocomplete="one-time-code" required maxlength="11" spellcheck="false"></label>{/if}
+  </div>
+  {/if}
+  </div>
+  <div class="save-bar">
+  <details class="vs-preview-strip"><summary><b>You will get</b> <span data-preview-strip>{pvStrip}</span> <span class="muted">· show</span></summary><div data-preview-copy></div></details>
+  <div class="vs-buttons"><button type="submit" class="btn primary">{#if confirm}Confirm and save{#else if creating}Create{#else}Save changes{/if}</button><a class="btn" href="{#if creating}/vservers{#else}/vservers/{name}{/if}">Cancel</a></div>
+  </div>
+</form></section>
+<aside class="card vs-preview" aria-label="What you will get"><header><h2>What you will get</h2></header><div class="body">{#include vserver-preview /}</div></aside>
+</div>
+{/include}

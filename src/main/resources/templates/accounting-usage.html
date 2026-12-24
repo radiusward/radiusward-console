@@ -1,0 +1,38 @@
+{#include layout}
+{#title}Usage per user · Accounting{/title}
+<div class="page-head">
+  <div><h1>Accounting</h1>{#include accounting-tabs current='usage' vs=f.vs /}</div>
+  {#if !p.off}<div class="actions"><a class="btn" href="/accounting/usage/export{#if query}?{query}{/if}" download>Export CSV</a><a class="btn" href="/accounting/usage/export?{#if query}{query}&amp;{/if}anonymise=true" download>Export anonymised</a></div>{/if}
+</div>
+{#if p.off}
+<section class="card"><div class="body"><p>The console reads accounting from the RADIUS servers' PostgreSQL, read-only: set <span class="mono">RADIUSWARD_ACCOUNTING_DB_URL</span> when installing it (Settings → Connections shows whether it answers), with the PostgreSQL sink exporting the cluster's accounting there.</p></div></section>
+{#else}
+<section class="card">
+  <form class="filters" method="get" action="/accounting/usage">
+    <input type="search" name="q" value="{f.q}" placeholder="User" aria-label="Search users">
+    <select name="month" aria-label="Month">{#for m in months}<option value="{m[0]}"{#if shown == m[0]} selected{/if}>{m[1]}</option>{/for}<option value="custom"{#if shown == 'custom'} selected{/if}>Custom…</option></select>
+    <span data-shown-when="month=custom"><input type="date" name="from" value="{fromText}" aria-label="From day"> <input type="date" name="to" value="{toText}" aria-label="To day, included"></span>
+    {#if !p.groups.isEmpty || f.group}<select name="group" aria-label="Group"><option value="">Every group</option>{#for g in p.groups}<option value="{g}"{#if f.group == g} selected{/if}>{g}</option>{/for}{#if f.group && !p.groups.contains(f.group)}<option value="{f.group}" selected>{f.group}</option>{/if}</select>{/if}
+    <select name="vs" aria-label="Virtual server"><option value="">All virtual servers</option>{#for v in virtualServers}<option value="{v}"{#if f.vs == v} selected{/if}>{v}</option>{/for}</select>
+    {#if f.sort != 'data'}<input type="hidden" name="sort" value="{f.sort}">{/if}
+    <button type="submit" class="btn small">Show</button>{#if query} <a class="btn small" href="/accounting/usage">Clear</a>{/if}
+  </form>
+  {#if p.problem}<div class="body"><p class="notice warn">{p.problem}</p></div>{/if}
+  <div class="list-bar">{#if p.users.isEmpty}0{#else}{first.grouped}–{last.grouped}{/if} of <b>{#if p.total}{p.total.users.grouped}{#else}{p.users.size}{/if}</b> users · {shownText}<span class="spacer"></span>{#if newerQuery != null}<a class="btn small" href="/accounting/usage{#if newerQuery}?{newerQuery}{/if}">← Previous</a>{/if}{#if p.more}<a class="btn small" href="/accounting/usage?{olderQuery}">Next →</a>{/if}</div>
+  <div class="nas-scroll"><table>
+    <thead><tr><th>{#if f.sort == 'user'}User ↓{#else}<a href="/accounting/usage?{#if sortQuery}{sortQuery}&amp;{/if}sort=user">User</a>{/if}</th>{#if !p.groups.isEmpty}<th>Group</th>{/if}<th class="num">{#if f.sort == 'sessions'}Sessions ↓{#else}<a href="/accounting/usage?{#if sortQuery}{sortQuery}&amp;{/if}sort=sessions">Sessions</a>{/if}</th><th class="num">{#if f.sort == 'online'}Online ↓{#else}<a href="/accounting/usage?{#if sortQuery}{sortQuery}&amp;{/if}sort=online">Online</a>{/if}</th><th class="num">{#if f.sort == 'down'}Down ↓{#else}<a href="/accounting/usage?{#if sortQuery}{sortQuery}&amp;{/if}sort=down">Down</a>{/if}</th><th class="num">{#if f.sort == 'up'}Up ↓{#else}<a href="/accounting/usage?{#if sortQuery}{sortQuery}&amp;{/if}sort=up">Up</a>{/if}</th></tr></thead>
+    {#if p.total && !p.users.isEmpty}<tbody class="totals"><tr><td><b>All {p.total.users.grouped} users</b></td>{#if !p.groups.isEmpty}<td></td>{/if}<td class="num"><b>{p.total.sessions.grouped}</b></td><td class="num"><b>{p.total.asRow.onlineText}</b></td><td class="num"><b>{p.total.asRow.downText}</b></td><td class="num"><b>{p.total.asRow.upText}</b></td></tr></tbody>{/if}
+    <tbody>
+    {#for u in p.users}
+      <tr><td><a href="/accounting/sessions?q={u.user}&amp;window=7d{#if u.virtualServer}&amp;vs={u.virtualServer}{/if}">{u.user}</a>{#if !f.vs}<div class="muted cert-sub">{u.virtualServer}</div>{/if}</td>
+        {#if !p.groups.isEmpty}<td>{#if u.groups}<span class="mono">{u.groupsText}</span>{#else}<span class="muted">—</span>{/if}</td>{/if}
+        <td class="num">{u.sessions}</td><td class="num">{u.onlineText}</td><td class="num">{u.downText}</td><td class="num">{u.upText}</td></tr>
+    {/for}
+    {#if p.users.isEmpty && !p.problem}{#if f.page > 0 && p.total && p.total.users > 0}<tr><td colspan="6" class="muted">No more users: {shownText} has {p.total.users.grouped}. {#if lastPageQuery != null}<a href="/accounting/usage{#if lastPageQuery}?{lastPageQuery}{/if}">Go to the last page</a>{/if}</td></tr>{#else}<tr><td colspan="6" class="muted">No sessions started in {shownText}{#if f.group} by a user in {f.group}{/if}.</td></tr>{/if}{/if}
+    </tbody>
+  </table></div>
+  <div class="table-foot">{shownText}: the sums of the sessions that started in it, ended or still open, {#if f.sort == 'online'}longest online{#else if f.sort == 'sessions'}most sessions{#else if f.sort == 'user'}by name{#else if f.sort == 'down'}most downloaded{#else if f.sort == 'up'}most uploaded{#else}most data{/if} first{#if f.sort != 'data'} · <a href="/accounting/usage{#if sortQuery}?{sortQuery}{/if}">most data first</a>{/if}<span class="spacer"></span>{#if newerQuery != null}<a class="btn small" href="/accounting/usage{#if newerQuery}?{newerQuery}{/if}">← Previous</a>{/if}{#if p.more}<a class="btn small" href="/accounting/usage?{olderQuery}">Next →</a>{/if}</div>
+  <p class="note card-note">A session is counted whole in the period it started.{#if !p.groups.isEmpty} <b>Group</b>: the groups of the user's latest accepted login in the period, from the authentication log; the group filter keeps the users who were in it at an accepted login in the period.{/if} The same name on two virtual servers is two people, so each has a row. <b>Export anonymised</b> replaces each name with a stable code (<span class="mono">user-</span> and 12 hex digits of its SHA-256), for billing or statistics that must not name anyone.</p>
+</section>
+{/if}
+{/include}

@@ -1,0 +1,21 @@
+{#include layout}
+{#title}{title} · Realms and pools{/title}
+<div class="page-head">
+  <div><h1>{title}</h1>{#if what}{#if warn}<p class="notice warn">{what}</p>{#else}<p>{what}</p>{/if}{/if}</div>
+  <div class="actions"><a class="btn" href="{cancel}">Cancel</a></div>
+</div>
+<section class="card{#if password} vs-danger narrow-card{/if}">
+  <form class="body vs-form" method="post" action="{action}">
+    {#csrf /}
+    {#for h in fields}<input type="hidden" name="{h.name}" value="{h.value}">{/for}
+    {#if !points.isEmpty}<ul>{#for t in points}<li>{t}</li>{/for}</ul>{/if}
+    {#if problem}<p class="notice bad" role="alert">{problem}</p>{/if}
+    {#if password}
+    <label>Your password<input name="password" type="password" autocomplete="current-password" required autofocus></label>
+    {#if needsCode}<label>Code from your app<input name="code" inputmode="numeric" autocomplete="one-time-code" required maxlength="11" spellcheck="false"></label>{/if}
+    {/if}
+    <p class="note">Recorded in the audit log.</p>
+    <div class="vs-buttons"><button type="submit" class="btn danger">{button}</button><a class="btn" href="{cancel}">Cancel</a></div>
+  </form>
+</section>
+{/include}

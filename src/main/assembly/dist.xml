@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Copyright 2026 The radiusward Authors. SPDX-License-Identifier: Apache-2.0 -->
+<!-- radiusward-console-<version>.tar.gz: the single jar, the command, the systemd unit and settings (README: Install). -->
+<assembly xmlns="http://maven.apache.org/ASSEMBLY/2.2.0"
+          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+          xsi:schemaLocation="http://maven.apache.org/ASSEMBLY/2.2.0 https://maven.apache.org/xsd/assembly-2.2.0.xsd">
+    <id>dist</id>
+    <formats>
+        <format>tar.gz</format>
+    </formats>
+    <baseDirectory>radiusward-console-${project.version}</baseDirectory>
+    <files>
+        <file>
+            <source>${project.build.directory}/radiusward-console.jar</source>
+            <fileMode>0644</fileMode>
+        </file>
+        <file>
+            <source>src/main/dist/radiusward-console</source>
+            <outputDirectory>bin</outputDirectory>
+            <fileMode>0755</fileMode>
+        </file>
+        <file>
+            <source>deploy/systemd/radiusward-console.service</source>
+            <outputDirectory>systemd</outputDirectory>
+            <fileMode>0644</fileMode>
+        </file>
+        <file>
+            <source>deploy/systemd/console.env</source>
+            <outputDirectory>systemd</outputDirectory>
+            <fileMode>0644</fileMode>
+        </file>
+        <file>
+            <source>README.md</source>
+            <fileMode>0644</fileMode>
+        </file>
+        <file>
+            <source>LICENSE</source>
+            <fileMode>0644</fileMode>
+        </file>
+    </files>
+</assembly>

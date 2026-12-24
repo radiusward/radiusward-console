@@ -1,0 +1,29 @@
+<div id="vservers-table" hx-get="/vservers/table{qParam}" hx-trigger="every 10s" hx-swap="outerHTML">
+{#if reading.ok}
+  <table class="list-wraps">
+    <thead><tr><th>Virtual server</th><th>Status</th><th>Ports</th><th class="num">Online</th><th>Logins, last hour</th><th>NAS clients</th><th class="col-changed">Last changed</th></tr></thead>
+    <tbody>
+    {#for v in shown}
+      {#let h=health.get(v.name)}
+      <tr>
+        <td><a href="/vservers/{v.name}">{v.name}</a> {#if v.fromFile}<span class="badge" title="From the servers' configuration file: read-only here">file</span>{/if}{#if changed.get(v.name)}<div class="note changed-under">changed {changed.get(v.name)}</div>{/if}</td>
+        <td><div class="vs-status">{#if v.allListening}<span class="badge ok"><span class="dot"></span>listening</span>{#else}<span class="badge bad">not listening</span>{/if}
+          {#if !v.draining.isEmpty} <span class="badge warn" title="Ports it moved away from that still answer until closed">{v.draining.size} old port{#if v.draining.size != 1}s{/if} open</span>{/if}
+          {#if unused.get(v.name)} <a class="badge warn" href="/vservers/{v.name}" title="Transports it listens on that no NAS client may use yet">{unused.get(v.name)} unused</a>{/if}
+          {#if v.unknownNas > 0} <span class="badge warn" title="Packets from addresses that are no NAS client of this virtual server: a NAS sending to the wrong port?">{v.unknownNas.grouped} from unknown addresses</span>{/if}</div></td>
+        <td class="u-nowrap">{#if v.accountingPort >= 0}<span class="mono">{#if v.authPort >= 0}{v.authPort}{#else}—{/if} / {v.accountingPort}</span>{#else}<span class="muted">no UDP</span>{/if}{#if v.otherPorts} <span class="muted" title="{v.otherPorts}">+ {v.otherPortCount}</span>{/if}{#if !oneHost}<div class="note">on {v.listensOn}</div>{/if}</td>
+        <td class="num">{#if h && h.online > 0}<a href="/sessions?vs={v.name}">{h.online.grouped}</a>{#else}<span class="muted">0</span>{/if}</td>
+        <td>{#if h && h.loginsHour > 0}<a href="/logins?vs={v.name}">{h.loginsHour.grouped}</a> <span class="{#if h.rejectsHigh}badge bad{#else}muted{/if}">{h.rejectedText}</span>{#else}<span class="muted">none</span>{/if}</td>
+        <td>{v.nasSummary}</td>
+        <td class="muted col-changed">{#if changed.get(v.name)}<a href="/audit?vs={v.name}">{changed.get(v.name)}</a>{#else}—{/if}</td>
+      </tr>
+      {/let}
+    {/for}
+    {#if shown.isEmpty}<tr><td colspan="7" class="muted">No virtual server matches. <a href="/vservers">Show all</a></td></tr>{/if}
+    </tbody>
+  </table>
+  <div class="table-foot">{shown.size} of {reading.servers.size} virtual server{#if reading.servers.size != 1}s{/if}{#if oneHost} · all on {oneHost}{/if} · read from the RADIUS server at <span class="mono">{serverUrl}</span> every 10 seconds; online and logins from its PostgreSQL</div>
+{#else}
+  <div class="body"><p class="notice warn" role="alert">{reading.problem}</p></div>
+{/if}
+</div>

@@ -1,0 +1,19 @@
+{#include layout}
+{#title}Add NAS client{/title}
+<div class="page-head">
+  <div><h1>Add NAS client</h1><p>A NAS client belongs to one virtual server: the device sends to its ports, and its identity stores decide the logins. Choose it first; the form then offers its transports only.</p></div>
+  <div class="actions"><a class="btn" href="/nas">Cancel</a></div>
+  <span data-nav-section="/nas" hidden></span>
+</div>
+{#if problem}<p class="notice bad" role="alert">{problem}</p>{/if}
+<section class="card">{#if all > 8 || q}<form class="filters" method="get" action="/nas/new"><input type="search" name="q" value="{q}" placeholder="Search a virtual server" aria-label="Search a virtual server" autofocus><button type="submit" class="btn small">Search</button>{#if q}<a class="btn small" href="/nas/new">Show all</a>{/if}</form>{/if}
+<table class="nas-table list-wraps">
+  <thead><tr><th>Virtual server</th><th>Listens on</th><th>NAS clients</th><th></th></tr></thead>
+  <tbody>{#for v in virtualServers}
+    <tr><td><b>{v.name}</b>{#if v.catchAll} <span class="badge">catch-all</span>{/if}</td>
+      <td>{#if v.accountingPort >= 0}<span class="mono">{#if v.authPort >= 0}{v.authPort}{#else}—{/if} / {v.accountingPort}</span> <span class="note">UDP authentication / accounting</span>{#else}<span class="muted">no UDP</span>{/if}{#if v.otherPorts}<div class="note">+ {v.otherPorts}</div>{/if}</td>
+      <td>{v.nas.size}</td>
+      <td class="u-nowrap"><a class="btn small primary" href="/vservers/{v.name}/nas/new?from=nas">Add to {v.name}</a></td></tr>
+  {/for}{#if virtualServers.isEmpty}<tr><td colspan="4" class="muted">No virtual server matches. <a href="/nas/new">Show all</a></td></tr>{/if}</tbody>
+</table></section>
+{/include}

@@ -1,0 +1,8 @@
+<div id="pool-preview" class="stack" aria-live="polite">
+  <p><b>{w.count}</b>{#if w.span}<br><span class="mono">{w.span}</span>{/if}</p>
+  <p class="muted">{w.who}</p>
+  {#if !w.bad.isEmpty || !w.good.isEmpty}<ul class="cert-compare">
+    {#for b in w.bad}<li><span class="badge bad">✗</span> {b}</li>{/for}
+    {#for g in w.good}<li><span class="badge ok">✓</span> {g}</li>{/for}
+  </ul>{/if}
+</div>

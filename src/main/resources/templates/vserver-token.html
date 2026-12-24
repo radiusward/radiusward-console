@@ -1,0 +1,46 @@
+{#include layout}
+{#title}{#if mode == 'rotated'}New API token{#else if mode == 'end'}End the token's overlap{#else}{#if v.hasApiToken}Rotate the API token{#else}Make an API token{/if}{/if} · {name}{/title}
+<div class="page-head">
+  <div><h1>{#if mode == 'rotated'}New API token for {name}{#else if mode == 'end'}End the overlap of {name}'s API token?{#else}{#if v.hasApiToken}Rotate {name}'s API token{#else}An API token for {name}{/if}{/if}</h1>
+    <p>{#if mode == 'rotated'}Copy it now: it is shown only here.{#else if mode == 'end'}From now on only the new API token is accepted.{#else}A bearer token that reaches <b>{name}</b> only, on the RADIUS servers' management port: CoA and Disconnect of its users, traces of its NAS clients, its own settings to read. It is <b>not</b> the NAS clients' shared secret, which is rotated on the General tab. Shown once.{/if}</p></div>
+  <div class="actions"><a class="btn" href="/vservers/{name}/acct">{#if mode == 'rotated'}Done{#else}Cancel{/if}</a></div>
+</div>
+{#if problem}<p class="notice bad" role="alert">{problem}</p>{/if}
+{#if mode == 'rotated'}
+<div class="vs-grid">
+  {#if token}
+  <section class="card"><header><h2>New API token</h2><span class="spacer"></span><span class="badge warn">shown once</span></header><div class="body stack">
+    <div class="secret"><input id="vs-token" aria-label="The new API token" value="{token}" readonly><button type="button" class="btn" data-copy="vs-token">Copy</button></div>
+    <p class="note">Give it to the tool that uses it, as <span class="mono">Authorization: Bearer …</span>. It works on every RADIUS server within seconds, without a restart.</p>
+  </div></section>
+  {#else}
+  <section class="card"><header><h2>New API token</h2></header><div class="body"><p class="note">Shown once, right after it was made, and not again. Lost it? Once the overlap has ended, rotate again.</p></div></section>
+  {/if}
+  <section class="card"><header><h2>Overlap</h2></header><div class="body stack"><dl class="facts">
+    <dt>Both accepted</dt><dd>{#if until}until {until}, then only the new one{#else}no: only the new one from now on{/if}</dd>
+  </dl>
+  {#if until}<p class="note">Leaked token? End the overlap now: whatever still uses the old one gets 401 until it is given the new one.</p>
+  <div class="vs-buttons"><a class="btn primary" href="/vservers/{name}/acct">Done</a><a class="btn danger" href="/vservers/{name}/api-token/end-overlap">End overlap now…</a></div>{/if}
+  </div></section>
+</div>
+{#else}
+<section class="card{#if mode == 'end'} vs-danger{/if}"><form method="post" action="/vservers/{name}/api-token{#if mode == 'end'}/end-overlap{/if}" class="body vs-form">
+  {#csrf /}
+  {#if mode == 'end'}
+  <p>Whatever still uses the previous token gets 401 until it is given the new one.</p>
+  {#else}
+  {#if v.hasApiToken}
+  <label>The old token keeps working for<select name="overlap">
+      <option value="24h" selected>24 hours</option>
+      <option value="7d">7 days</option>
+      <option value="0s">no overlap: only the new one from now on</option>
+    </select><span class="note">long enough to give every tool the new one; a leaked token wants no overlap</span></label>
+  {#else}<input type="hidden" name="overlap" value="0s"><p class="note">{name} has none yet: this makes its first.</p>{/if}
+  {/if}
+  <label>Your password<input name="password" type="password" autocomplete="current-password" required autofocus></label>
+  {#if needsCode}<label>Code from your app<input name="code" inputmode="numeric" autocomplete="one-time-code" required maxlength="11" spellcheck="false"></label>{/if}
+  <div class="vs-buttons"><button type="submit" class="btn {#if mode == 'end'}danger{#else}primary{/if}">{#if mode == 'end'}End the overlap{#else if v.hasApiToken}Rotate{#else}Make it{/if}</button><a class="btn" href="/vservers/{name}/acct">Cancel</a></div>
+  <p class="note">Recorded in the audit log.</p>
+</form></section>
+{/if}
+{/include}

@@ -1,0 +1,58 @@
+{#include layout}
+{#title}Test a login · {name} · Virtual servers{/title}
+{#if back}<span data-nav-section="/logins" hidden></span>{/if}
+<div class="page-head">
+  <div><h1>Test a login</h1><p>How {name} would decide it. Nothing is sent to a device, nobody is logged in, no address is leased.</p></div>
+  <div class="actions">{#if back}<a class="btn" href="{back}">← Login log</a>{/if}<a class="btn" href="/vservers/{name}/auth" title="Its identity stores and rules">Virtual server: {name}</a></div>
+</div>
+<div class="action-layout">
+<section class="card"><form method="post" action="/vservers/{name}/login-test" class="body vs-form">
+  {#csrf /}{#if back}<input type="hidden" name="back" value="{back}">{/if}
+  <label>User<input class="mono" name="user" value="{user}" required autocomplete="off" spellcheck="false"{#if !result} autofocus{/if}></label>
+  <label>Password<input name="password" type="password" autocomplete="new-password">
+    <span class="note">sent as PAP; not stored, not logged</span></label>
+  <label>NAS client<select name="nas">
+      <option value=""{#if !nas} selected{/if}>a stand-in with default settings</option>
+      {#for e in entries}<option value="{e}"{#if nas == e} selected{/if}>{e}</option>{/for}
+    </select><span class="note">its vendor and settings shape the reply, as from that device</span></label>
+  <label>Access point and SSID · optional<input class="mono" name="calledStationId" value="{called}" spellcheck="false" placeholder="00-11-22-33-44-55:Harbour">
+    <span class="note">rules may look at the SSID</span></label>
+  <label>Device (MAC) · optional<input class="mono" name="callingStationId" value="{calling}" spellcheck="false" placeholder="84-63-B0-E4-B2-BA"></label>
+  <div class="vs-buttons"><button type="submit" class="btn primary">Test</button>
+    <span class="note">PAP only for now; EAP methods need several round trips with a device.</span></div>
+</form></section>
+<aside class="card action-aside">
+  <header><h2>{#if back}The login tested{#else}What is sent{/if}</h2></header>
+  <div class="body"><dl class="facts">
+    <dt>Virtual server</dt><dd>{name}</dd>
+    <dt>User</dt><dd class="mono">{#if user}{user}{#else}<span class="muted">—</span>{/if}</dd>
+    <dt>NAS client</dt><dd class="mono">{#if nas}{nas}{#else}<span class="muted">a stand-in</span>{/if}</dd>
+    <dt>Access point and SSID</dt><dd class="mono">{#if called}{called}{#else}<span class="muted">—</span>{/if}</dd>
+    <dt>Device</dt><dd class="mono">{#if calling}{calling}{#else}<span class="muted">—</span>{/if}</dd>
+  </dl>{#if back}<p class="note">Filled in from the Login log. A test asks as PAP, whatever method the real login used.</p>{/if}</div>
+</aside>
+</div>
+{#if result}
+{#if result.problem}
+<p class="notice bad" role="alert">{result.problem}</p>
+{#else}
+<section class="card vs-login-result {#if result.accepted}ok{#else if result.challenged}warn{#else}bad{/if}"><div class="body">
+  <p class="vs-verdict">{#if result.accepted}<span class="badge ok">Would be accepted</span>{#else if result.challenged}<span class="badge warn">Would ask for more</span> <span class="note">such as a one-time code: the device would show a prompt</span>{#else if result.decision == 'no answer'}<span class="badge bad">Would get no answer</span>{#else}<span class="badge bad">Would be rejected</span>{/if}
+    {#if result.why} <span>{result.why}</span>{/if}</p>
+</div></section>
+<section class="card"><header><h2>How it was decided</h2></header><div class="body">
+  <table class="vs-compare"><tbody>
+    {#for s in result.howDecided}<tr><td>{s}</td></tr>{/for}
+    {#if result.howDecided.isEmpty}<tr><td class="muted">no steps reported</td></tr>{/if}
+  </tbody></table>
+  <p class="note">The request as sent: <span class="mono">{result.request}</span></p>
+</div></section>
+{#if result.accepted}
+<section class="card"><header><h2>If accepted, the network would get</h2></header><div class="body">
+  {#if result.reply.isEmpty}<p class="muted">no attributes: the NAS decides the rest</p>{#else}
+  <table class="vs-compare"><thead><tr><th>Attribute</th></tr></thead><tbody>{#for r in result.reply}<tr><td class="mono">{r}</td></tr>{/for}</tbody></table>{/if}
+</div></section>
+{/if}
+{/if}
+{/if}
+{/include}

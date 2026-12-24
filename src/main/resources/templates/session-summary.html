@@ -1,0 +1,12 @@
+<aside class="card action-aside">
+  <header><h2>{#if s.user}{s.user}{#else}no name{/if}</h2><span class="badge ok"><span class="dot"></span>active</span></header>
+  <div class="body">
+    <dl class="facts">
+      <dt>Where</dt><dd><span class="mono">{s.nas}</span>{#if s.ssid} · SSID {s.ssid}{#else if s.nasPortId} · {s.nasPortId}{#else if s.kindText} · {s.kindText}{/if}</dd>
+      {#if s.ip || s.mac}<dt>Address</dt><dd class="mono">{#if s.ip}{s.ip}{/if}{#if s.ip && s.mac} · {/if}{#if s.mac}{s.mac}{/if}</dd>{/if}
+      <dt>Started</dt><dd>{s.startedText} <span class="muted">({s.durationText})</span></dd>
+      <dt>Traffic</dt><dd>{s.trafficText}</dd>
+      <dt>Given at login</dt><dd>{#if lastLogin && lastLogin.replySummary}{lastLogin.replySummary}{#else if lastLogin}nothing beyond the accept{#else}<span class="muted">not in the authentication log</span>{/if}</dd>
+    </dl>
+  </div>
+</aside>

@@ -1,0 +1,107 @@
+{#include layout}
+{#title}NAS clients{/title}
+<div class="page-head">
+  <div><h1>NAS clients</h1><p>The switches, access points, controllers and VPN gateways allowed to send requests to radiusward. Each belongs to one virtual server: its ports, its transports and its stores decide the device's logins. Those not marked are kept in the database and edited here; <span class="badge">file</span> ones are in the servers' configuration file.</p></div>
+  {#if admin}<div class="actions"><a class="btn primary" href="/nas/new{#if filter.vs}?vs={filter.vs}{/if}">+ Add NAS client</a></div>{/if}
+</div>
+{#if problem}<p class="notice bad" role="alert">{problem}</p>{/if}
+
+{#if notice}<p class="notice ok" role="status">{notice}</p>{/if}
+<p class="status-strip"><b>{counts.total}</b>&nbsp;NAS clients{#if filter.any} shown <span class="muted">of {total}</span>{/if}
+  · {counts.inDatabase} in the database · {counts.inFile} in the file{#if counts.catchAlls > 0} · {counts.catchAlls} catch-all{#if counts.catchAlls != 1}s{/if}{/if}
+  {#if counts.activityKnown} · {#if counts.silent.isEmpty}<span class="muted">none silent</span>{#else}<a class="badge bad" href="/nas?activity=silent">{counts.silent.size} silent for over an hour</a>{/if}
+  · {#if counts.never > 0}<a class="badge warn" href="/nas?activity=never">{counts.never} never heard from</a>{#else}<span class="muted">all heard from</span>{/if}{/if}
+  · {#if counts.unknownPackets > 0}<a class="badge warn" href="#unknown">{counts.unknownPackets} requests from unknown addresses</a>{#else}<span class="muted">0 from unknown addresses</span>{/if}
+  · {#if counts.withoutMessageAuthenticator > 0}<a class="badge bad" href="#" title="Allowed on their logins: open to BlastRADIUS (CVE-2024-3596)">{counts.withoutMessageAuthenticator} without Message-Authenticator</a>{#else}<span class="muted">0 without Message-Authenticator</span>{/if}</p>
+{#if counts.notApplied > 0}<p class="notice bad" role="alert">{counts.notApplied} stored {#if counts.notApplied == 1}client is{#else}clients are{/if} not applied: the RADIUS servers refused {#if counts.notApplied == 1}it{#else}them{/if}. They are marked <span class="badge bad">not applied</span> below, with why.</p>{/if}
+
+<div class="split nas-split">
+  <section class="card">
+    <form class="filters" method="get" action="/nas">
+      <input type="search" name="q" value="{filter.q}" placeholder="Name or address" aria-label="Name or address">
+      <div class="chips">{#if counts.activityKnown}<a class="chip{#if filter.activity == 'silent'} on{/if}" href="/nas{#if filter.activity != 'silent'}?activity=silent{/if}">Silent {counts.silent.size}</a><a class="chip{#if filter.activity == 'never'} on{/if}" href="/nas{#if filter.activity != 'never'}?activity=never{/if}">Never heard from {counts.never}</a>{/if}<a class="chip{#if filter.source == 'file'} on{/if}" href="/nas{#if filter.source != 'file'}?source=file{/if}">From the file {counts.inFile}</a></div>
+      <details class="more-filters"{#if filter.vs || filter.vendor || filter.transport || (filter.source && filter.source != 'file')} open{/if}><summary>More filters</summary>
+      <select name="vs" aria-label="Virtual server"><option value="">Every virtual server</option>{#for v in virtualServers}<option value="{v}"{#if filter.vs == v} selected{/if}>{v}</option>{/for}</select>
+      <select name="vendor" aria-label="Vendor"><option value="">Every vendor</option>{#for v in vendors}<option value="{v}"{#if filter.vendor == v} selected{/if}>{v}</option>{/for}</select>
+      <select name="transport" aria-label="Transport"><option value="">Every transport</option>{#for t in transports}<option value="{t}"{#if filter.transport == t} selected{/if}>{t}</option>{/for}</select>
+      <select name="source" aria-label="Kept in"><option value="">Kept anywhere</option>
+        <option value="database"{#if filter.source == 'database'} selected{/if}>in the database</option>
+        <option value="file"{#if filter.source == 'file'} selected{/if}>in the file</option>
+        <option value="catch-all"{#if filter.source == 'catch-all'} selected{/if}>a virtual server's catch-all</option></select>
+      <select name="activity" aria-label="Activity"><option value="">Any activity</option>
+        <option value="silent"{#if filter.activity == 'silent'} selected{/if}>silent for over an hour</option>
+        <option value="never"{#if filter.activity == 'never'} selected{/if}>never heard from</option></select>
+      </details>
+      <button type="submit" class="btn small">Filter</button>{#if filter.any} <a class="btn small" href="/nas">Clear</a>{/if}
+    </form>
+    <div class="nas-scroll"><table class="nas-table">
+      <thead><tr><th>Name</th><th>Address</th><th>Last request</th></tr></thead>
+      <tbody>
+      {#for e in entries}
+        <tr{#if chosen && chosen.name == e.name} class="selected"{/if}>
+          <td><a href="/nas?selected={e.name}{filter.query}">{e.name}</a>{#if !e.fromDatabase} <span class="badge">{e.keptIn}</span>{/if}{#if !e.applied} <span class="badge bad" title="{e.refused}">not applied</span>{/if}<div class="muted sub"><a href="/vservers/{e.virtualServer}/nas">{e.virtualServer}</a> · {e.vendorText} · {#for t in e.transportList}{t}{#if t_hasNext}, {/if}{/for}</div></td>
+          <td class="mono wrap">{#if e.address}{e.address}{#else}<span class="muted">{#if e.recognised}{e.recognised}{#else}any address{/if}</span>{/if}</td>
+          <td{#if e.activity.rejectedShare} title="{e.activity.rejectedShare} of its logins rejected"{/if}>{#if !e.activity.known}<span class="muted">not counted</span>{#else if e.activity.never}<span class="badge warn">never</span>{#else if e.activity.silent}<span class="badge bad" title="silent for over an hour">{e.activity.lastSeenText}</span>{#else}{e.activity.lastSeenText}{/if}{#if e.activity.known && !e.activity.never}<div class="muted sub">{e.activity.requests.grouped} requests</div>{/if}</td>
+        </tr>
+      {/for}
+      {#if entries.isEmpty}<tr><td colspan="3" class="muted">{#if filter.any}No NAS client matches these filters. <a href="/nas">Show them all</a>.{#else}No NAS clients yet.{/if}</td></tr>{/if}
+      </tbody>
+    </table></div>
+    {#if filter.any && !entries.isEmpty}<p class="note u-pad-x16-b12">{entries.size} of {total}.</p>{/if}
+  </section>
+
+  {#if chosen}
+  <aside class="card">
+    <header><h2>{chosen.name}</h2><span class="badge">{chosen.keptIn}</span><a href="/nas?{filter.query}" class="close-x" aria-label="Close">✕</a></header>
+    <div class="body">
+      {#if !chosen.applied}<p class="notice bad">Stored, but the RADIUS servers did not apply it: {chosen.refused}</p>{/if}
+      <dl class="facts">
+        <dt>Virtual server</dt><dd><a href="/vservers/{chosen.virtualServer}/nas">{chosen.virtualServer}</a> <span class="note">· its ports and stores answer this device</span></dd>
+        <dt>Address</dt><dd>{#if chosen.address}<span class="mono">{chosen.address}</span>{#else}any address{/if}</dd>
+        <dt>Recognised by</dt><dd>{chosen.recognisedBy}</dd>
+        <dt>Vendor</dt><dd>{chosen.vendorText} <span class="note">· {#if chosen.vendorText == 'default vendor'}standard attributes only{#else}replies may carry its attributes{/if}</span></dd>
+        <dt>Transports</dt><dd>{#for t in chosen.transportList}<span class="badge">{t}</span> {/for}{#if chosen.transportList.isEmpty}<span class="muted">none</span>{/if}</dd>
+        <dt>Secrets</dt><dd>{#if chosen.secrets.isEmpty}<span class="muted">none of its own{#if !chosen.address}: known by its certificate{/if}</span>{#else}{#for s in chosen.secretWords}{s}{#if s_hasNext}, {/if}{/for} <span class="note">· set, never shown</span>{#if chosen.rotating}<div class="note">A rotation is under way: devices still on the previous secret are accepted{#if rotationUntil} until {rotationUntil}{/if} while they move to the new one.{#if chosen.catchAll} End it sooner on {chosen.virtualServer}'s <a href="/vservers/{chosen.virtualServer}">General tab</a>.{/if}</div>{/if}{/if}</dd>
+        {#if chosen.radius}<dt>Message-Authenticator</dt><dd>{#if chosen.messageAuthenticatorOnLogins}required on logins{#else}<span class="badge bad">optional on logins</span>{/if} · {#if chosen.messageAuthenticatorOnAccounting}required{#else}optional{/if} on accounting</dd>{/if}
+        {#if chosen.settings.get('idle.timeout')}<dt>Stale session timeout</dt><dd>{chosen.settings.get('idle.timeout')} <span class="note">· a session without accounting this long is closed (a lost Accounting-Stop)</span></dd>{/if}
+        {#if chosen.settings.get('auth.stores')}<dt>Identity stores</dt><dd class="mono">{chosen.settings.get('auth.stores')}</dd>{/if}
+      </dl>
+      {#if chosen.activity.known}
+      <h3 class="vs-sub">Since the RADIUS servers started</h3>
+      <dl class="facts">
+        <dt>Logins</dt><dd>{chosen.activity.access.grouped}{#if chosen.activity.rejectedShare} · {chosen.activity.rejectedShare} rejected{/if}</dd>
+        <dt>Accounting</dt><dd>{chosen.activity.accounting.grouped} records</dd>
+        <dt>Last request</dt><dd>{#if chosen.activity.never}none since the servers started{#else}{chosen.activity.lastSeenText}{#if chosen.activity.lastFrom} from <span class="mono">{chosen.activity.lastFrom}</span>{/if}{/if}</dd>
+      </dl>
+      {/if}
+      <h3 class="vs-sub">Its traffic and history</h3>
+      <p class="row small-text"><a href="/logins?nas={chosen.name}&amp;window=7d">Its logins →</a> · <a href="/sessions?nas={chosen.name}">Its sessions online →</a> · <a href="/accounting/sessions?nas={chosen.name}&amp;window=7d">Its accounting →</a> · <a href="/audit?object={chosen.name}">History of changes →</a></p>
+      {#if chosen.editable}
+        {#if admin}<div class="vs-buttons"><a class="btn" href="/vservers/{chosen.virtualServer}/nas/{chosen.name}/edit?from=nas">Edit</a><a class="btn" href="/vservers/{chosen.virtualServer}/nas/{chosen.name}/delete?from=nas">Delete…</a></div>{/if}
+      {#else if chosen.catchAll}
+        <p class="note">The catch-all of {chosen.virtualServer}: changed with the virtual server itself, with Edit on its <a href="/vservers/{chosen.virtualServer}">General tab</a>.</p>
+      {#else}
+        <p class="note">Defined in the RADIUS servers' configuration file (<span class="mono">nas.{chosen.name}.*</span>): change it there and reload. Clients kept in the database are edited here.</p>
+      {/if}
+    </div>
+  </aside>
+  {/if}
+</div>
+<section class="card u-mt-16" id="unknown"><header><h2>Requests from unknown addresses</h2><span class="spacer"></span><span class="muted">refused, nothing answered</span></header>
+  {#if unknowns.problem}<div class="body"><p class="note">{unknowns.problem}</p></div>{#else}
+  <table class="nas-table list-wraps ap-list">
+    <thead><tr><th>Address</th><th>Virtual server</th><th class="num">Requests</th><th>Looks like</th><th>Last</th><th></th></tr></thead>
+    <tbody>
+    {#for u in unknowns.senders}
+      <tr><td class="mono">{u.address}</td><td><a href="/vservers/{u.virtualServer}/nas">{u.virtualServer}</a></td><td class="num">{u.requests}</td>
+        <td>{u.kind}{#if u.nasIdentifier} · NAS-Identifier <span class="mono">{u.nasIdentifier}</span>{#else} · no NAS-Identifier{/if}</td>
+        <td>{u.lastSeenText}</td>
+        <td class="vs-row-actions">{#if admin}<a class="btn small" href="/vservers/{u.virtualServer}/nas/new?from=nas&amp;address={u.address}{#if u.suggestedName}&amp;entry={u.suggestedName}{/if}">+ Add as NAS client</a>{/if}</td></tr>
+    {/for}
+    {#if unknowns.senders.isEmpty}<tr><td colspan="6" class="muted">None since the RADIUS servers started.</td></tr>{/if}
+    </tbody>
+  </table>
+  <div class="body"><p class="note">Unknown addresses get no answer at all (RFC 2865). A new switch shows up here before anyone registers it.{#if unknowns.ipv6 > 0} {unknowns.ipv6} requests came from IPv6 addresses: counted, not listed.{/if} Counted by each RADIUS server since it started.</p></div>
+  {/if}
+</section>
+{/include}

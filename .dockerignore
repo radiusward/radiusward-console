@@ -1,0 +1,5 @@
+# only what deploy/docker/Dockerfile copies
+*
+!target/quarkus-app/
+!src/main/dist/radiusward-console
+!LICENSE

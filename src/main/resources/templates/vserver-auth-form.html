@@ -1,0 +1,148 @@
+{#include layout}
+{#title}Who may log in · {name} · Virtual servers{/title}
+<div class="page-head">
+  <div><h1>Who may log in on {name}</h1><p>Default's settings let default's users log in here too. Settings of its own decide with its own identity stores only. The servers apply a change within seconds, without a restart.</p></div>
+  <div class="actions"><a class="btn" href="/vservers/{name}/auth">Cancel</a></div>
+</div>
+{#if problem || !summary.isEmpty}<div class="notice bad vs-summary" role="alert">
+  <b>Not saved{#if !summary.isEmpty}: {summary.size} {#if summary.size == 1}thing{#else}things{/if} to fix below{/if}.</b>
+  {#if problem}<p>{problem}</p>{/if}
+  {#if !summary.isEmpty}<ul>{#for line in summary}<li>{line}</li>{/for}</ul>{/if}
+</div>{/if}
+<div class="form-sections no-panel">
+<nav class="section-nav" aria-label="Sections of the form"><a href="#auth-settings">Settings</a><a href="#auth-stores">Identity stores</a><a href="#auth-eap">EAP</a><a href="#auth-codes">One-time codes</a></nav>
+<section class="card"><form method="post" action="/vservers/{name}/auth/edit" class="body vs-form">
+  {#csrf /}
+  {! htmx 4 sends nothing for a trigger on the form element itself: what changes follows from a wrapper inside it !}
+  <div hx-post="/vservers/{name}/auth/changes" hx-trigger="change, input delay:600ms" hx-sync="this:replace" hx-target="#auth-changes" hx-swap="outerHTML">
+  <input type="hidden" name="version" value="{v.version}">
+  <button type="submit" class="vs-default-submit" tabindex="-1" aria-hidden="true">Save</button>
+  {#if confirm}
+  <div class="notice warn vs-confirm" role="alert">
+    <b>One more step: confirm it's you.</b> <span>This changes who may log in on {name}; nothing is saved until you do. After this you won't be asked again for 5 minutes.</span>
+    <label>Your password<input name="confirmPassword" type="password" autocomplete="current-password" required autofocus>
+      {#if problems.get('confirmPassword')}<span class="field-problem">{problems.get('confirmPassword')}</span>{/if}</label>
+    {#if needsCode}<label>Code from your app<input name="code" inputmode="numeric" autocomplete="one-time-code" required maxlength="11" spellcheck="false"></label>{/if}
+  </div>
+  {/if}
+  <fieldset id="auth-settings"><legend>Decides logins with</legend>
+    <div class="vs-choices" role="radiogroup" aria-label="Authentication settings">
+      <label><input type="radio" name="settings" value="default"{#if !f.own} checked{/if}><span><b>Default's settings</b><br><span class="note">default's identity stores, EAP and rules: default's users log in here too.{#if !others.isEmpty} Its own other settings are removed: {#for k in others}{k}{#if k_hasNext}, {/if}{/for}.{/if}</span></span></label>
+      <label><input type="radio" name="settings" value="own"{#if f.own} checked{/if}><span><b>Settings of its own</b><br><span class="note">its own identity stores below, and nothing of default's: only users in its own stores can log in here</span></span></label>
+    </div>
+  </fieldset>
+
+  {#if fresh}<p class="vs-info">Started from default's settings as the RADIUS servers report them: its stores' names and types, EAP, codes and reject delay. A users file's path is filled in; URLs and passwords are not shown to the console: fill them in.</p>{/if}
+  <fieldset id="auth-stores" class="vs-indent" data-enabled-by="settings=own">
+    <legend>Identity stores <span class="note">· asked in this order; the first that knows the user decides</span></legend>
+    {#if problems.get('stores')}<span class="field-problem">{problems.get('stores')}</span>{/if}
+    {#for s in f.stores}
+    {#let p=storeProblems.get(s_index)}
+    <div class="vs-store">
+      <div class="vs-store-head">
+        <label>Name<input class="mono" name="store{s_index}.name" value="{s.name}" spellcheck="false" placeholder="{#if s_index == 0}users{#else}empty: not used{/if}">
+          {#if p.get('name')}<span class="field-problem">{p.get('name')}</span>{/if}</label>
+        <label>Type<select name="store{s_index}.type">
+            <option value="file"{#if s.type == 'file'} selected{/if}>users file</option>
+            <option value="sql"{#if s.type == 'sql'} selected{/if}>SQL database (radcheck)</option>
+            <option value="ldap"{#if s.type == 'ldap'} selected{/if}>LDAP / Active Directory</option>
+          </select>{#if p.get('type')}<span class="field-problem">{p.get('type')}</span>{/if}</label>
+      </div>
+      <div data-shown-when="store{s_index}.type=file">
+        <label>Users file<input class="mono" name="store{s_index}.path" value="{s.path}" spellcheck="false" placeholder="path on the RADIUS servers">
+          <span class="note">the full path, such as /etc/radiusward/users, of a file on every RADIUS server; read again when it changes</span>
+          {#if p.get('path')}<span class="field-problem">{p.get('path')}</span>{/if}</label>
+      </div>
+      <div data-shown-when="store{s_index}.type=sql|ldap">
+        <label>URL<input class="mono" name="store{s_index}.url" value="{s.url}" spellcheck="false">
+          <span class="note">such as jdbc:postgresql://db/radius, or ldaps://dc1.corp.example</span>
+          {#if p.get('url')}<span class="field-problem">{p.get('url')}</span>{/if}</label>
+      </div>
+      <div data-shown-when="store{s_index}.type=sql">
+        <label>Database user<input class="mono" name="store{s_index}.user" value="{s.user}" spellcheck="false" autocomplete="off"></label>
+      </div>
+      <div data-shown-when="store{s_index}.type=ldap">
+        <label>Base DN <span class="note">such as DC=corp,DC=example</span><input class="mono" name="store{s_index}.baseDn" value="{s.baseDn}" spellcheck="false">
+          {#if p.get('baseDn')}<span class="field-problem">{p.get('baseDn')}</span>{/if}</label>
+        <label>Service account (bind DN)<input class="mono" name="store{s_index}.bindDn" value="{s.bindDn}" spellcheck="false"></label>
+        <label>User filter <span class="note">(optional)</span><input class="mono" name="store{s_index}.userFilter" value="{s.userFilter}" spellcheck="false"></label>
+      </div>
+      <div data-shown-when="store{s_index}.type=sql|ldap">
+        <label>Password<input name="store{s_index}.password" type="password" autocomplete="new-password" placeholder="{#if s.hasPassword}kept: type a new one to change it{/if}">
+          <span class="note">sealed by the RADIUS servers and never shown again{#if s.hasPassword}; empty keeps the one it has{/if}</span>
+          {#if p.get('password')}<span class="field-problem">{p.get('password')}</span>{/if}</label>
+        <input type="hidden" name="store{s_index}.hasPassword" value="{s.hasPassword}">
+      </div>
+      <div class="vs-store-check"><button type="button" class="btn small" hx-post="/vservers/{name}/auth/store-check?store={s_index}" hx-target="#store-check-{s_index}" hx-swap="innerHTML">Check it</button>
+        <span id="store-check-{s_index}" role="status" aria-live="polite"><span class="note">opens the store with the values above and asks it once; nothing is saved</span></span></div>
+      <div class="vs-store-methods"><span class="note">Login methods:</span> PAP always
+        <label class="inline"><input type="checkbox" name="store{s_index}.chap" value="on"{#if s.chap} checked{/if}> CHAP</label>
+        <label class="inline"><input type="checkbox" name="store{s_index}.mschap" value="on"{#if s.mschap} checked{/if}> MS-CHAP</label>
+        <span class="note">· need passwords stored in clear (or NT hashes for MS-CHAP)</span></div>
+    </div>
+    {/let}
+    {/for}
+    <button type="submit" class="btn small" name="action" value="add" formnovalidate>+ Add a store</button>
+  </fieldset>
+
+  <fieldset id="auth-eap" class="vs-indent" data-enabled-by="settings=own">
+    <legend>EAP <span class="note">· 802.1X logins</span></legend>
+    {#if problems.get('eap')}<span class="field-problem">{problems.get('eap')}</span>{/if}
+    <div class="vs-eap">{#for m in eapOptions}<label class="inline"><input type="checkbox" name="eap.{m}" value="on"{#if f.eapMethods.contains(m)} checked{/if}> {m.toUpperCase}</label>{/for}</div>
+    <span class="note">TLS, PEAP, TTLS and TEAP present a server certificate. MD5 makes no encryption keys, so Wi-Fi 802.1X from access points needs PEAP, TTLS or TLS. <a href="/certs">Certificates →</a> to add or renew one; a renewal reaches every virtual server that uses it.</span>
+    {#let cert=eapPickers.get(0) ca=eapPickers.get(1)}
+    <label>{cert.label}<select name="{cert.field}">{#for o in cert.options}<option value="{o.value}"{#if o.selected} selected{/if}>{o.text}</option>{/for}</select>
+      <span class="note">{cert.note}</span>
+      {#if problems.get('eapCertificate')}<span class="field-problem">{problems.get('eapCertificate')}</span>{/if}</label>
+    <div class="vs-indent stack" data-shown-when="eapSource=file">
+      <label>Its file<input class="mono" name="eapCertificateFile" value="{f.eapCertificateFile}" spellcheck="false" placeholder="/etc/radiusward/tls/radius.pem"></label>
+      <label>Its key file<input class="mono" name="eapKey" value="{f.eapKey}" spellcheck="false" placeholder="/etc/radiusward/tls/radius.key">
+        {#if problems.get('eapKey')}<span class="field-problem">{problems.get('eapKey')}</span>{/if}</label>
+      <span class="note">full paths, the same on every RADIUS server</span>
+    </div>
+    <label>{ca.label}<select name="{ca.field}">{#for o in ca.options}<option value="{o.value}"{#if o.selected} selected{/if}>{o.text}</option>{/for}</select>
+      <span class="note">{ca.note}</span>
+      {#if problems.get('eapCa')}<span class="field-problem">{problems.get('eapCa')}</span>{/if}</label>
+    <div class="vs-indent" data-shown-when="eapCaSource=file">
+      <label>Its file<input class="mono" name="eapCaFile" value="{f.eapCaFile}" spellcheck="false" placeholder="/etc/radiusward/tls/users-ca.pem"></label>
+    </div>
+    <div class="vs-cols-2">
+      <label>Revocation of users' certificates<select name="eapRevocation"><option value=""{#if f.eapRevocation.mode == ''} selected{/if}>not checked</option><option value="ocsp"{#if f.eapRevocation.mode == 'ocsp'} selected{/if}>OCSP</option><option value="crl"{#if f.eapRevocation.mode == 'crl'} selected{/if}>CRL files</option></select>
+        <span class="note">EAP-TLS: whether a user's certificate was revoked</span>
+        {#if problems.get('eapRevocation')}<span class="field-problem">{problems.get('eapRevocation')}</span>{/if}</label>
+      <div class="stack">
+        <label data-shown-when="eapRevocation=ocsp">OCSP responder <span class="note">(optional)</span><input class="mono" name="eapOcspUrl" value="{f.eapRevocation.ocspUrl}" placeholder="http://ocsp.example.org" spellcheck="false">
+          <span class="note">empty: each certificate's own responder</span></label>
+        <label data-shown-when="eapRevocation=crl">CRL files<input class="mono" name="eapCrl" value="{f.eapRevocation.crl}" placeholder="/etc/radiusward/tls/users.crl" spellcheck="false">
+          <span class="note">full paths on every RADIUS server, comma-separated</span>
+          {#if problems.get('eapCrl')}<span class="field-problem">{problems.get('eapCrl')}</span>{/if}</label>
+        <label class="inline" data-shown-when="eapRevocation=ocsp|crl"><input type="checkbox" name="eapSoftFail" value="true"{#if f.eapRevocation.softFail} checked{/if}> let logins go on when it cannot be checked (soft-fail)</label>
+      </div>
+    </div>
+    {/let}
+  </fieldset>
+
+  <fieldset id="auth-codes" class="vs-indent" data-enabled-by="settings=own">
+    <legend>One-time codes and the reject delay</legend>
+    <label>One-time codes<select name="totpMode">
+        <option value="challenge"{#if f.totpMode != 'append'} selected{/if}>asked after the password</option>
+        <option value="append"{#if f.totpMode == 'append'} selected{/if}>typed after the password, in the same field</option>
+      </select><span class="note">for users who have a code secret in their store</span></label>
+    <label>Digits<select name="totpDigits">
+        <option value="6"{#if f.totpDigits != '8'} selected{/if}>6</option>
+        <option value="8"{#if f.totpDigits == '8'} selected{/if}>8</option>
+      </select></label>
+    <label>Reject delay<select name="rejectDelay">{#for d in delays}<option value="{d}"{#if f.rejectDelay == d} selected{/if}>{#if d == '0s'}none{#else}{d}{/if}</option>{/for}</select>
+      <span class="note">how long a wrong password waits for its answer, against guessing</span></label>
+    {#if !others.isEmpty}<p class="note">Kept as they are: {#for k in others}<span class="mono">{k}</span>{#if k_hasNext}, {/if}{/for}.</p>{/if}
+  </fieldset>
+
+  </div>
+  <div class="save-bar">
+    {#include vserver-auth-changes /}
+    <div class="vs-buttons"><button type="submit" class="btn primary">{#if confirm}Confirm and save{#else}Save{/if}</button><a class="btn" href="/vservers/{name}/auth">Cancel</a>
+      <span class="note">Saving asks for your password, unless you confirmed it in the last 5 minutes.</span></div>
+  </div>
+</form></section>
+</div>
+{/include}

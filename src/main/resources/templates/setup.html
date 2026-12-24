@@ -1,0 +1,18 @@
+{#include auth-layout}
+{#title}Set up{/title}
+{#wide} wide{/wide}
+      <h1>Set up the Admin Console</h1>
+      <p class="muted">There is no admin yet. Enter the setup token from the file <code>setup-token</code> in the console's
+        data directory (the log at start says where), then choose the first admin's name and password.</p>
+      {#if error == 'WRONG_TOKEN'}<p class="alert" role="alert">That setup token does not work. Read it again from the file; a restart makes a new one.</p>{/if}
+      {#if error == 'BAD_NAME'}<p class="alert" role="alert">A name is 1 to 64 characters: lower case a–z, 0–9, dot, dash or underscore.</p>{/if}
+      {#if error == 'BAD_PASSWORD'}<p class="alert" role="alert">The passwords differ, or are shorter than 12 characters.</p>{/if}
+      <form method="post" action="/setup"><input type="hidden" name="{inject:formToken.parameterName}" value="{inject:formToken.token}">
+        <label>Setup token <input name="token" autocomplete="off" required spellcheck="false"></label>
+        <label>Admin name <input name="name" autocomplete="username" required pattern="[a-z0-9._\-]+" maxlength="64" value="{name}"></label>
+        <label>Full name <input name="fullName" autocomplete="name" value="{fullName}"></label>
+        <label>Password <input name="password" type="password" autocomplete="new-password" required minlength="12"></label>
+        <label>Again <input name="again" type="password" autocomplete="new-password" required minlength="12"></label>
+        <button class="btn primary" type="submit">Create the admin</button>
+      </form>
+{/include}

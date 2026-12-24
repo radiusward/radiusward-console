@@ -1,0 +1,37 @@
+<aside class="card" id="cert-check">
+  <header><h2>What was read</h2></header>
+  <div class="body stack">
+    {#if !check}
+    <p class="muted">Paste {#if kind == 'ca'}the CA certificates{#else}the certificate and its key{/if}: what the RADIUS servers read shows here before you save.</p>
+    <p class="note">Refused before saving: {#if kind == 'ca'}a certificate that is not a CA, or an expired one.{#else}a key that does not match, a chain out of order, no Server Authentication use, or an expired certificate. Warned, not refused: no DNS name in the SAN, the certificate without its intermediate, more than 398 days, expiry within 30 days.{/if}</p>
+    {#else if check.problem}
+    <p class="notice bad">{check.problem}</p>
+    {#else}
+    {#if check.first}
+    <dl class="facts">
+      <dt>Subject</dt><dd class="mono">{check.first.subject}</dd>
+      {#if kind != 'ca'}<dt>Names (SAN)</dt><dd class="mono">{#if check.first.dnsName}{check.first.namesText} <span class="badge ok">✓</span>{#else}<span class="badge warn">no DNS name</span>{/if}</dd>{/if}
+      <dt>{#if kind == 'ca'}Certificates{#else}Chain{/if}</dt><dd>{check.chainText}</dd>
+      <dt>Key</dt><dd>{check.first.keyText}</dd>
+      {#if kind != 'ca'}<dt>Use</dt><dd>{check.first.usesText}</dd>{/if}
+      <dt>Valid</dt><dd>{check.first.from} → {check.first.until} · {check.first.validityDays} days</dd>
+      <dt>SHA-256</dt><dd class="mono cert-sha">{check.first.sha256}</dd>
+    </dl>
+    {/if}
+    {#for r in check.refusals}<p class="notice bad">{#if r.message.startsWith('certificate') || r.message.startsWith('the ')}{r.message.substring(0, 1).toUpperCase}{r.message.substring(1)}{#else if r.field == 'key'}The private key {r.message}{#else if r.field == 'pem'}{#if kind == 'ca'}The CA certificate {#else}The certificate {/if}{r.message}{#else}{r.message}{/if}</p>{/for}
+    {#if compare}<h3>Compared with the current one</h3>
+    <ul class="cert-compare">
+      {#if kind == 'ca'}
+      <li>{#if compare.sameSubject}<span class="badge ok">the same CA</span> renewed: the device certificates it signed stay accepted{#else}<span class="badge warn">another CA</span> {compare.issuerNow} → {compare.issuerNew}: device certificates signed by the old one are no longer accepted{/if}</li>
+      {#else}
+      <li>{#if compare.sameNames}<span class="badge ok">same names</span>{#else}<span class="badge warn">other names</span> devices that check the name may refuse it{/if}</li>
+      <li>{#if compare.sameCa}<span class="badge ok">same CA</span> devices keep trusting it{#else}<span class="badge warn">another CA</span> {compare.issuerNow} → {compare.issuerNew}: many devices ask or refuse{/if}</li>
+      {/if}
+      <li>expires {compare.untilNow} → <b>{compare.untilNew}</b>{#if compare.earlier} <span class="badge warn">earlier than now</span>{/if}</li>
+      <li>{#if compare.usedBy.isEmpty}not in use{#else if kind == 'ca'}trusted by {#for u in compare.usedBy}<a href="/vservers/{u.virtualServer}">{u.virtualServer}</a> for {u.text}{#if u_hasNext}; {/if}{/for}: the servers check devices against the new one within a minute{#else}used by {#for u in compare.usedBy}<a href="/vservers/{u.virtualServer}">{u.virtualServer}</a> for {u.text}{#if u_hasNext}; {/if}{/for}: its devices get the new one within a minute{/if}</li>
+    </ul>{/if}
+    {#for w in check.warnings}<p class="notice warn">{w}</p>{/for}
+    {#if check.storable}<p class="notice ok">Ready to {#if compare && kind == 'ca'}replace{#else if compare}renew{#else if kind == 'ca'}add{#else}save{/if}{#if kind != 'ca' && check.first}: devices that trust {#if check.endsAtRoot}its root{#else}{check.first.issuerCn}{#if check.certificates.size > 1} or its issuer{/if}{/if} accept it{/if}.</p>{/if}
+    {/if}
+  </div>
+</aside>

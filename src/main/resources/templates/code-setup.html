@@ -1,0 +1,23 @@
+{#include auth-layout}
+{#title}Set up your code{/title}
+{#wide} wide{/wide}
+      <h1>Set up your one-time code</h1>
+      <p class="muted">Your role logs in with a password and a 6-digit code from an authenticator app (for example
+        Google Authenticator, Microsoft Authenticator or 1Password). Scan the code with the app, then type the code it shows.</p>
+      {#if error}<p class="alert" role="alert">{error}</p>{/if}
+      <div class="qr" data-otpauth="{uri}" role="img" aria-label="QR code for your authenticator app"></div>
+      <p class="note">Can't scan? Enter this key in the app (time-based): <code>{secretGrouped}</code></p>
+      <form method="post" action="{action}">
+        {#csrf /}
+        <input type="hidden" name="secret" value="{secret}">
+        <input type="hidden" name="username" autocomplete="username" value="{name}">
+        {#if needCurrent??}
+        <label>Your current password <input name="current" type="password" autocomplete="current-password" required></label>
+        {/if}
+        <label>Code from the app <input name="code" inputmode="numeric" autocomplete="one-time-code" required maxlength="6"
+          pattern="[0-9]{'{'}6{'}'}" spellcheck="false" autofocus></label>
+        <button class="btn primary" type="submit">Turn on the code</button>
+      </form>
+      {#if cancel??}<a class="btn" href="{cancel}">Cancel</a>{#else}
+      <form method="post" action="/logout">{#csrf /}<button class="btn" type="submit">Log out</button></form>{/if}
+{/include}

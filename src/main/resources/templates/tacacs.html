@@ -1,0 +1,163 @@
+{#include layout}
+{#title}TACACS+{/title}
+<div class="page-head">
+  <div><h1>TACACS+</h1><p>Who may log in to which switch or router, with what privilege, and which commands they may run. A rule gives a shell its privilege and time limits, which Cisco IOS and NX-OS, Arista and Aruba take; Junos users (<span class="mono">local-user-name</span>) and firewall roles are not given yet. The rules come from the rules file (<span class="mono">tacacs.rules</span>) on the RADIUS servers, one for every virtual server: read-only here. To change them, edit that file on every server; each reads it again within seconds, and keeps its rules if the new file does not parse.</p></div>
+  <div class="actions">{#if admin && p.anyRules}<a class="btn" href="/tacacs/rules-file" download title="admins only: the file names privileged users and core devices; recorded in the audit log">Download rules file</a>{/if}<a class="btn" href="/tacacs{#if vs}?vs={vs}{/if}">Refresh</a></div>
+</div>
+<form class="filters cert-filters" method="get" action="/tacacs">
+  <select name="vs" aria-label="Virtual server"><option value="">Every virtual server</option>{#for v in virtualServers}<option value="{v}"{#if vs == v} selected{/if}>{v}</option>{/for}</select>
+  <button type="submit" class="btn small">Filter</button>{#if vs} <a class="btn small" href="/tacacs">Clear</a>{/if}
+</form>
+{#if !tacacsOn}
+<section class="card"><div class="body"><h2>TACACS+ is not on for {vs}</h2><p>It has no TACACS+ port: its devices use RADIUS only. Turn it on in <a href="/vservers/{vs}/edit">Edit {vs}</a> (TACACS+ over TLS or plain), or see <a href="/tacacs">every virtual server's</a>.</p><p class="note">TACACS+ scoped to a virtual server shows its NAS clients only; the rules file is one for every virtual server.</p></div></section>
+{#else if p.problem}
+<section class="card"><div class="body"><p class="notice warn">{p.problem}</p></div></section>
+{#else if !p.anyRules}
+<section class="card"><div class="body"><p>No RADIUS server runs TACACS+ command authorization: there is no rules file (<span class="mono">tacacs.rules</span>) to show. Logins over TACACS+ are decided by the identity stores; a command needs the rules file.</p></div></section>
+{#else}
+{#let ref=p.reference}
+{#for s in p.refusing}
+<p class="notice bad" role="alert"><b>{s.name} refused a change of the rules file</b> at {s.refusedText}: <span class="mono">{s.refused}</span>. It keeps running the rules it had; fix the file and it loads them within seconds.</p>
+{/for}
+{#if p.sameRules != null && !p.sameRules}
+<p class="notice bad" role="alert"><b>The servers run different rules files.</b> An admin may be let in by one server and refused by another: copy the same file to every server. The checksums below tell them apart.</p>
+{/if}
+{#if p.sameNas != null && !p.sameNas}
+<p class="notice warn">The servers have different NAS entries: a device may be known to one server and not to another.</p>
+{/if}
+<p class="status-strip"><span class="u-nowrap"><b>{ref.rules}</b>&nbsp;{#if ref.rules == 1}rule{#else}rules{/if}</span>, loaded <span class="u-nowrap">{ref.loadedText}</span> · {#if p.sameRules}<span class="muted">same on {p.serverNames} ✓</span>{#else if p.sameRules == null}<span class="muted">not compared</span>{#else}<span class="badge bad">differs between servers</span>{/if}{#if p.sameNas != null && !p.sameNas} · <span class="badge warn">NAS entries differ</span>{/if}
+  · <span class="u-nowrap"><b>{r.devices.size}</b>&nbsp;NAS client{#if r.devices.size != 1}s{/if} on TACACS+</span> <span class="muted">({r.tls} TLS{#if r.plain > 0}, {/if}</span>{#if r.plain > 0}<a href="/nas?transport=TACACS%2B+(plain){#if vs}&amp;vs={vs}{/if}"><b>{r.plain} plain</b></a>{/if}<span class="muted">)</span>{#if log.counts}
+  · <span class="u-nowrap"><b>{log.counts.logins}</b>&nbsp;admin login{#if log.counts.logins != 1}s{/if} today</span>{#if log.counts.rejectedLogins > 0} <span class="badge bad">{log.counts.rejectedLogins} rejected</span>{/if}{#if log.counts.withoutCode != null && log.counts.withoutCode > 0} <a href="/logins?kind=tacacs&amp;result=without-code&amp;window=today{#if vs}&amp;vs={vs}{/if}" class="badge warn">{log.counts.withoutCode} without a one-time code</a>{/if}
+  · <span class="u-nowrap"><a href="/accounting/tacacs{#if vs}?vs={vs}{/if}"><b>{log.counts.ran}</b>&nbsp;command{#if log.counts.ran != 1}s{/if} ran</a> today</span>{#if log.counts.denied > 0}, <a href="/logins?kind=commands&amp;result=rejected&amp;window=today{#if vs}&amp;vs={vs}{/if}" class="badge bad">{log.counts.denied} denied</a>{/if}{/if}</p>
+<nav class="seg u-section-nav" aria-label="On this page"><a href="#servers">On each server</a><a href="#rules">Rules</a><a href="#check">Check</a><a href="#recent">Recent commands</a></nav>
+<p class="note u-lead-note">Admins download the rules file: it names privileged users and core devices; viewers and operators see the rules here and check them, nothing more.</p>
+<section class="card" id="servers">
+  <header><h2>On each server</h2><span class="spacer"></span><span class="muted">checked {p.checkedText}</span></header>
+  <div class="nas-scroll"><table>
+    <thead><tr><th>Server</th><th>Rules file</th><th class="num">Rules</th><th>Checksum</th><th>Loaded</th><th class="num" title="Every NAS entry the server loaded, RADIUS and TACACS+ alike">NAS entries</th><th>State</th></tr></thead>
+    <tbody>
+    {#for s in p.servers}
+      <tr><td>{s.name}{#if s.self}<div class="muted cert-sub">answered this page</div>{/if}</td>
+        <td class="mono cert-wrap">{#if s.rulesFile}{s.path}{#else}<span class="muted">none</span>{/if}</td>
+        <td class="num">{#if s.rulesFile}{s.rules}{/if}</td>
+        <td class="mono" title="SHA-256 {s.sha256}">{s.shortSha}</td>
+        <td class="wrap">{s.loadedText}</td>
+        <td class="num">{s.nasEntries}</td>
+        <td class="wrap">{#if s.stale}<span class="badge warn">not heard from since {s.updatedText}</span>{#else if s.refused}<span class="badge bad">refused a change</span>{#else if ref && s.rulesFile && s.sha256 != ref.sha256}<span class="badge bad">another file</span>{#else}<span class="badge ok">in use</span>{/if}</td></tr>
+    {/for}
+    </tbody>
+  </table></div>
+  <p class="note card-note">A changed rules file is checked within seconds on every server; one that does not parse is refused there, and that server keeps the rules it runs. The checksum is the file's SHA-256: the same file gives the same one everywhere. A server not heard from for three minutes is shown, not compared. <b>NAS entries</b> counts every NAS entry the server loaded, RADIUS and TACACS+ alike, so it is more than the TACACS+ devices the rules name; the same count on every server means they know the same devices.</p>
+</section>
+{#for d in r.unreachable}
+<p class="notice warn"><b>{d.name}</b> is in no device group: only “anyone else” matches it, so nobody may log in to it. Add it to a group in the rules file.</p>
+{/for}
+{#if r.problem && r.problem != 'no token'}<p class="notice warn">{r.problem}</p>{/if}
+<div class="split cert-split cert-open">
+  <div class="stack">
+    <section class="card" id="rules">
+      <header><h2>Rules</h2><span class="spacer"></span><span class="muted">top to bottom: the first rule whose users and devices match decides</span></header>
+      <div class="nas-scroll"><table>
+        <thead><tr><th>Line</th><th>Users</th><th>Devices</th><th>Result</th></tr></thead>
+        <tbody>
+        {#for x in r.rules}
+          <tr{#if hitLine == x.line} class="selected" aria-current="true"{/if}><td class="muted">{x.line}</td><td class="mono cert-wrap">{x.users}</td><td class="mono cert-wrap">{#if x.devices == '*'}any{#else}{x.devices}{/if}</td>
+            <td>{#if x.permit}<span class="badge ok">permit</span>{#else}<span class="badge bad">deny</span>{/if}{#if hitLine == x.line} <span class="badge accent">this check</span>{/if}
+              {#if x.permit}<div class="muted cert-sub">{#if x.privLvl != null}privilege {x.privLvl} · {/if}commands <span class="mono">{x.commands}</span>{#if x.limits} · {x.limits}{/if}</div>{/if}
+              {#if matchedKnown}<div class="muted cert-sub">{#if matched.get(x.line)}last matched {matched.get(x.line)}{#else}not matched since {ref.loadedText}{/if}</div>{/if}</td></tr>
+        {/for}
+          <tr{#if hitLine == 0} class="selected" aria-current="true"{/if}><td class="muted">—</td><td class="muted">anyone else</td><td class="muted">any</td><td><span class="badge bad">deny</span>{#if hitLine == 0} <span class="badge accent">this check</span>{/if}</td></tr>
+        </tbody>
+      </table></div>
+      <p class="note card-note"><b>Users</b>: names, <span class="mono">group:</span> a group of the identity stores the device's virtual server uses, or <span class="mono">*</span>. A command is run if the rule's command set permits its whole line: <b>all</b> permits every command, <b>none</b> no command. <span class="mono">enable</span> to privilege 15 asks for the enable password: that of a user named <span class="mono">$enab15$</span> in the identity stores.</p>
+    </section>
+    <section class="card">
+      <header><h2>Device groups</h2></header>
+      <div class="nas-scroll"><table>
+        <thead><tr><th>Group</th><th>Members</th><th>TACACS+ NAS clients in it</th></tr></thead>
+        <tbody>
+        {#for g in r.groups}
+          <tr{#if hitGroups.contains(g.name)} class="selected"{/if}><td class="mono">{g.name}</td><td class="mono cert-wrap">{#for m in g.members}{m}{#if m_hasNext} {/if}{/for}</td><td>{#if g.devices.isEmpty}<span class="muted">none</span>{#else}{#for d in g.devices}<span class="mono">{d}</span>{#if addresses.get(d) && addresses.get(d).contains('/')} <span class="muted">· one entry for <span class="mono">{addresses.get(d)}</span>: every device in it</span>{/if}{#if d_hasNext}, {/if}{/for}<div class="muted cert-sub">{#if g.devices.size == 1}a single NAS client{#else}{g.devices.size} NAS clients{/if}</div>{/if}</td></tr>
+        {/for}
+        {#if !r.ungrouped.isEmpty}<tr><td class="muted">none</td><td class="muted">—</td><td>{#for d in r.ungrouped}<span class="mono">{d.name}</span>{#if d_hasNext}, {/if}{/for}<div class="muted cert-sub">in no group: only rules for any device reach {#if r.ungrouped.size == 1}it{#else}them{/if}</div></td></tr>{/if}
+        {#if r.groups.isEmpty}<tr><td colspan="3" class="muted">No device groups: rules name NAS entries or patterns directly.</td></tr>{/if}
+        </tbody>
+      </table></div>
+      <p class="note card-note">TACACS+ carries no device name: a device is the NAS client its address falls in, or its certificate names over TLS. A range covers every device in it, so a group names the entry, not each switch.</p>
+    </section>
+    <section class="card">
+      <header><h2>Command sets</h2>{#if r.sets.size > 1}<span class="spacer"></span><span class="seg">{#for c in r.sets}<a href="/tacacs?{#if vs}vs={vs}&amp;{/if}set={c.name}#command-sets"{#if r.set(shownSet).name == c.name} aria-current="true"{/if}>{c.name}</a>{/for}</span>{/if}</header>
+      <div class="body stack" id="command-sets">
+      {#let c=r.set(shownSet)}
+      {#if c}
+        <div><h3 class="mono">{c.name}</h3>
+          <table><tbody>{#for e in c.entries}<tr{#if hitSet == c.name && hitPatternLine == e.line} class="selected" aria-current="true"{/if}><td class="muted u-w-3em">{e.line}</td><td class="u-w-5em">{#if e.permit}<span class="badge ok">permit</span>{#else}<span class="badge bad">deny</span>{/if}{#if hitSet == c.name && hitPatternLine == e.line} <span class="badge accent">this check</span>{/if}</td><td class="mono cert-wrap">{e.pattern}{#if e.note}<div class="muted cert-sub">{e.note}</div>{/if}</td></tr>{/for}</tbody></table></div>
+      {/if}
+      {/let}
+      {#if r.sets.isEmpty}<p class="muted">No command sets: rules use <span class="mono">all</span> or <span class="mono">none</span>.</p>{/if}
+      <p class="note">Each pattern is a regular expression over the whole command line as the device sends it — expanded, so <span class="mono">sh int st</span> arrives as <span class="mono">show interfaces status</span>; the first that matches decides.</p>
+      </div>
+    </section>
+  </div>
+  <aside class="card" id="check">
+    <header><h2>Check who may do what</h2></header>
+    <form class="body vs-form" method="post" action="/tacacs/check#check">
+      {#csrf /}
+      {#if vs}<input type="hidden" name="vs" value="{vs}">{/if}
+      <label>User<input class="mono" name="user" value="{cUser}" required spellcheck="false" autocomplete="off">
+        {#if check && check.fieldProblems.get('user')}<span class="field-problem">{check.fieldProblems.get('user')}</span>{/if}</label>
+      <label>Their groups<input class="mono" name="groups" value="{cGroups}" spellcheck="false" autocomplete="off" placeholder="from the identity stores">
+        <span class="note">empty: looked up in the stores, as a login would; or type them, comma-separated</span></label>
+      <label>Device<select name="device">{#for d in r.devices}<option value="{d.name}"{#if cDevice == d.name} selected{/if}>{d.name}</option>{/for}</select>
+        {#if check && check.fieldProblems.get('device')}<span class="field-problem">{check.fieldProblems.get('device')}</span>{/if}</label>
+      <label>Command<input class="mono" name="command" value="{cCommand}" spellcheck="false" autocomplete="off" placeholder="e.g. configure terminal">
+        <span class="note">in full, as the device sends it; empty: starting a shell</span></label>
+      <div class="vs-buttons"><button type="submit" class="btn primary">Check</button></div>
+    </form>
+    {#if check}
+    <div class="body">
+      {#if check.problem}<p class="notice warn">{check.problem}</p>
+      {#else if check.fieldProblems.isEmpty}
+      <p class="notice {#if check.permitted}ok{#else}bad{/if}" id="check-result"><b>{#if check.permitted}Permitted{#else}Denied{/if}</b>{#if check.line == 0}: no rule matches, so “anyone else” denies it{#else if check.permitted} by the rule on line {check.line}{#if check.commandSet}; its command set <span class="mono">{check.commandSet}</span> permits the command{#if check.pattern} at <span class="mono">{check.pattern}</span>{#if r.patternLine(check.commandSet, check.pattern)} (line {r.patternLine(check.commandSet, check.pattern)}){/if}{/if}{/if}{#else if check.commandSet} — the rule on line {check.line} matches; its command set <span class="mono">{check.commandSet}</span> denies the command{#if check.pattern} at <span class="mono">{check.pattern}</span>{#if r.patternLine(check.commandSet, check.pattern)} (line {r.patternLine(check.commandSet, check.pattern)}){/if}{/if}{#else} by the rule on line {check.line}, which denies{/if}.{#if check.privLvl != null} A shell starts at privilege {check.privLvl}{#if check.timeout != null}, for at most {check.timeout} minutes{/if}.{/if}</p>
+      <ol class="check-path">
+        <li><span class="muted">User</span> <span class="mono">{cUser}</span>{#if check.unknownUser} — <b>not found in the identity stores</b>{#if check.groups.isEmpty}: no groups{/if}{#else}{#if check.knownIn}, from store <span class="mono">{check.knownIn}</span>{/if}{#if check.groups.isEmpty}, in no group{#else}, in {#for g in check.groups}<span class="mono">group:{g}</span>{#if g_hasNext}, {/if}{/for}{/if}{#if check.groupsFrom != 'stores'} <span class="muted">(as typed)</span>{/if}{/if}</li>
+        <li><span class="muted">Device</span> <span class="mono">{cDevice}</span>{#if hitGroups.isEmpty}, in no device group{#else}, in {#for g in hitGroups}device group <span class="mono">{g}</span>{#if g_hasNext}, {/if}{/for}{/if}</li>
+        <li><span class="muted">Rule</span> {#if check.line == 0}none matches: “anyone else” denies{#else}<a href="#rules">line {check.line}</a> matches{#if hitRule && hitRule.permit}{#if hitRule.privLvl != null} · privilege {hitRule.privLvl}{/if}{#if hitRule.limits} · {hitRule.limits}{/if}{#else if hitRule} · it denies{/if}{/if}</li>
+        {#if check.commandSet}<li><span class="muted">Command set</span> <span class="mono">{check.commandSet}</span>{#if hitPatternLine}, <a href="#command-sets">line {hitPatternLine}</a>{/if} {#if check.permitted}permits{#else}denies{/if} it{#if !check.pattern}: no pattern matches{/if}</li>{/if}
+      </ol>
+      <p class="note">The same decision as the RADIUS servers make, over the rules they run; nothing is changed.</p>
+      {/if}
+    </div>
+    {/if}
+  </aside>
+</div>
+<section class="card">
+  <header><h2>On the devices: one-time codes and a way back in</h2></header>
+  <div class="body stack">
+    <p><b>One-time codes:</b> an interactive (ASCII) login asks for the password, then for the code; a PAP login takes the code typed after the password, when the servers are set to (<span class="mono">auth.totp.mode = append</span>). Commands are never asked for a code.</p>
+    <p><b>A way back in:</b> <span class="mono">aaa authentication login default group tacacs+ local</span> uses the device's local users only when no TACACS+ server answers — a “deny” from radiusward is final, so the local account is for outages, not for getting round a rule.</p>
+  </div>
+</section>
+<section class="card" id="recent">
+  <header><h2>Recent commands</h2><span class="spacer"></span><a href="/accounting/tacacs{#if vs}?vs={vs}{/if}">What ran: Accounting →</a>&nbsp;·&nbsp;<a href="/logins?kind=commands&amp;result=rejected&amp;window=7d{#if vs}&amp;vs={vs}{/if}">What was denied: Login log →</a></header>
+  {#if log.off}
+  <div class="body"><p class="note">The console reads commands from the RADIUS servers' PostgreSQL, read-only: set <span class="mono">RADIUSWARD_ACCOUNTING_DB_URL</span> when installing it (Settings → Connections shows whether it answers).</p></div>
+  {#else}
+  {#if log.problem}<div class="body"><p class="notice warn">{log.problem}</p></div>{/if}
+  <div class="nas-scroll"><table>
+    <thead><tr><th>Time</th><th>User</th><th class="home-col">Device</th><th class="home-col">From</th><th class="num home-col">Priv</th><th>Command</th><th>Result</th></tr></thead>
+    <tbody>
+    {#for c in log.commands}
+      <tr><td class="mono">{c.atText}</td><td><span class="mono">{c.user}</span><div class="muted cert-sub home-under">on <span class="mono">{c.device}</span>{#if c.from} · from <span class="mono">{c.from}</span>{/if}{#if c.privilege != null} · privilege {c.privilege}{/if}</div></td><td class="home-col"><span class="mono">{c.device}</span>{#if addresses.get(c.device)}<div class="muted cert-sub mono">{addresses.get(c.device)}</div>{/if}</td><td class="mono muted wrap home-col">{c.from}</td>
+        <td class="num home-col">{#if c.privilege != null}{c.privilege}{#else}—{/if}</td><td class="mono wrap">{c.command}</td>
+        <td class="wrap">{#if c.ran}<span class="badge ok">ran</span>{#else}<span class="badge bad">denied</span>{#if c.reason}<div class="muted cert-sub">{c.reason}</div>{/if}{/if}</td></tr>
+    {/for}
+    {#if log.commands.isEmpty && !log.problem}<tr><td colspan="7" class="muted">No TACACS+ commands yet{#if vs} on {vs}{/if}.</td></tr>{/if}
+    </tbody>
+  </table></div>
+  <p class="note card-note">A denied command never runs, so the device sends no accounting for it: denials come from the authentication log, with the rule that decided.</p>
+  {/if}
+</section>
+{/let}
+{/if}
+{/include}

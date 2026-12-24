@@ -1,0 +1,9 @@
+<div id="vs-preview" class="vs-preview-body" data-strip="{pvStrip}">
+  <dl class="facts">
+    <dt>Ports</dt><dd>{#for t in pvTransports}<div><b>{t.label}</b> <span class="mono">{t.portsText}</span></div>{/for}{#if pvTransports.isEmpty}<span class="muted">none: tick a transport</span>{/if}<div class="note">on {pvHost}</div></dd>
+    <dt>Firewall</dt><dd>{#if pvFirewall}<pre class="vs-rules">{pvFirewall}</pre>{#else}<span class="muted">nothing to open yet</span>{/if}</dd>
+    <dt>NAS clients</dt><dd>{#if pvCatchAll}a catch-all for <span class="mono">{pvCatchAll}</span>: one shared secret, shown once after saving{#else if pvNasCount > 0}{pvNasCount} as before{#else}none yet: {#if pvCreating}added after creating{#else}add them on its NAS clients tab{/if}{/if}</dd>
+  </dl>
+  {#if !pvMissing.isEmpty}<ul class="vs-preview-notes">{#for m in pvMissing}<li>{m}</li>{/for}</ul>{/if}
+  {#if !pvProblems.isEmpty}<p class="notice bad u-m-0"><b>Not ready to save:</b></p><ul class="vs-preview-notes bad">{#for p in pvProblems}<li>{p}</li>{/for}</ul>{#else}<p class="note u-m-0">Ready to save.</p>{/if}
+</div>

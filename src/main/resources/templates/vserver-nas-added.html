@@ -1,0 +1,31 @@
+{#include layout}
+{#if navSection}<span data-nav-section="{navSection}" hidden></span>{/if}
+{#title}{e.name} · {name}{/title}
+<div class="page-head">
+  <div><h1>{#if changed == 'first'}{e.name} has {#if tacacsKey && !secret}its TACACS+ key{#else}its shared secret{/if} now{#else if changed}{e.name} has a new {#if secret && tacacsKey}shared secret and TACACS+ key{#else if tacacsKey}TACACS+ key{#else}shared secret{/if}{#else}{e.name} is ready{/if}</h1><p>{#if shown}{#if secret && tacacsKey}Copy the shared secret and the TACACS+ key now: they are{#else if tacacsKey}Copy the TACACS+ key now: it is{#else}Copy the shared secret now: it is{/if} shown only here. Then set {#if secret && tacacsKey}them{#else}it{/if} on the device.{#if changed == 'secret'} The old {#if secret && tacacsKey}ones{#else}one{/if} stopped working when you saved: {e.name} gets no answer until it has {#if secret && tacacsKey}these{#else}this one{/if}.{/if}{#else}Set it up on the device as below.{/if}</p></div>
+  <div class="actions"><a class="btn primary" href="{back}">NAS clients of {name}</a></div>
+</div>
+<div class="vs-grid">
+  {#if secret}
+  <section class="card"><header><h2>Shared secret</h2><span class="spacer"></span><span class="badge warn">shown once</span></header><div class="body stack">
+    <div class="secret"><input id="nas-secret" aria-label="The shared secret" value="{secret}" readonly><button type="button" class="btn" data-copy="nas-secret">Copy</button></div>
+    <p class="note">For RADIUS over UDP{#if e.settings.get('tcp') == 'true'} and TCP{/if} from its address.</p>
+  </div></section>
+  {/if}
+  {#if tacacsKey}
+  <section class="card"><header><h2>TACACS+ key</h2><span class="spacer"></span><span class="badge warn">shown once</span></header><div class="body stack">
+    <div class="secret"><input id="nas-tacacs-key" aria-label="The TACACS+ key" value="{tacacsKey}" readonly><button type="button" class="btn" data-copy="nas-tacacs-key">Copy</button></div>
+  </div></section>
+  {/if}
+  {#if !shown}
+  <section class="card"><header><h2>Secrets</h2></header><div class="body">
+    {#if hasSecrets}<p class="note">Shown once, right after they were made, and not again (opened twice, or later than a few minutes). To get a new one, edit {e.name} and make a new shared secret.</p>
+    {#else}<p class="note">No secret was made: {e.name} is known by its certificate. {#if e.settings.get('radsec') == 'true'}Over RadSec the shared secret is <span class="mono">radsec</span> (RFC 6614){/if}{#if e.settings.get('dtls') == 'true'}{#if e.settings.get('radsec') == 'true'}; over DTLS{#else}Over DTLS the shared secret is{/if} <span class="mono">radius/dtls</span> (RFC 7360){/if}.</p>{/if}
+  </div></section>
+  {/if}
+  <section class="card"><header><h2>On the device</h2></header><div class="body stack">
+    <p class="note">{#if e.vendor == 'cisco'}Cisco IOS-XE: paste{#else}Enter{/if} this on {e.name}{#if shown}, with {#if secret && tacacsKey}its secrets{#else if tacacsKey}its key{#else}its secret{/if} filled in{/if}.</p>
+    <div class="vs-code"><textarea id="nas-device" class="mono" rows="12" readonly aria-label="Configuration for the device">{deviceSnippet}</textarea><button type="button" class="btn small" data-copy="nas-device">Copy</button></div>
+  </div></section>
+</div>
+{/include}

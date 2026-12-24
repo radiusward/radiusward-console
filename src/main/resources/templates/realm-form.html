@@ -1,0 +1,74 @@
+{#include layout}
+{#title}{#if replacing}Realm {f.name}{#else}New realm{/if} · Realms and pools{/title}
+<div class="page-head">
+  <div><h1>{#if replacing}Realm <span class="mono">{f.name}</span>{#else}New realm{/if}</h1>
+    <p>Logins of the form <span class="mono">user@realm</span> on a virtual server of the database are forwarded to the realm's home servers, which decide them. Kept with the virtual server's settings; the RADIUS servers take it within seconds, without a restart. Realms of the configuration file are changed there.</p></div>
+  <div class="actions"><a class="btn" href="/realms{#if back}?vs={back}{/if}">Cancel</a></div>
+</div>
+{#if message}<p class="notice bad" role="alert">{message}</p>{/if}
+{#if problems.get('')}<p class="notice bad" role="alert">{problems.get('')}</p>{/if}
+{#if owners.isEmpty}
+<section class="card"><div class="body"><p class="note">No virtual server of the database: a realm made here belongs to one (Virtual servers, + New). default's realms are the configuration file's.</p></div></section>
+{#else}
+<section class="card">
+  <form class="body vs-form" method="post" action="/realms/{#if replacing}edit{#else}new{/if}">
+    {#csrf /}
+    {#if back}<input type="hidden" name="back" value="{back}">{/if}
+    {#if replacing}<input type="hidden" name="replacing" value="{replacing}">
+  <div class="stack" hx-post="/realms/changes" hx-trigger="change, input delay:400ms" hx-sync="this:replace" hx-target="#realms-changes" hx-swap="outerHTML">{/if}
+    <button type="submit" class="vs-default-submit" tabindex="-1" aria-hidden="true">Save</button>
+    {#if stepUp}
+    <div class="notice warn vs-confirm" role="alert">
+      <b>One more step: confirm it's you.</b> <span>{#if f.name == '*'}This forwards every other realm's logins, passwords included, to these home servers{#else if !f.stripVlans}This lets the home servers decide who logs in on {f.virtualServer} as <span class="mono">user@{f.name}</span>, and set our VLANs and filters on the NAS{#else}This lets the home servers decide who logs in on {f.virtualServer} as <span class="mono">user@{f.name}</span>{/if}; nothing is saved until you do. The shared secrets you typed are kept for this step. After this you won't be asked again for 5 minutes.</span>
+      <label>Your password<input name="confirmPassword" type="password" autocomplete="current-password" required autofocus>
+        {#if problems.get('confirmPassword')}<span class="field-problem">{problems.get('confirmPassword')}</span>{/if}</label>
+      {#if needsCode}<label>Code from your app<input name="code" inputmode="numeric" autocomplete="one-time-code" required maxlength="11" spellcheck="false"></label>{/if}
+      <div class="vs-buttons"><button type="submit" class="btn primary">Confirm and save</button></div>
+    </div>
+    {/if}
+    <label>Virtual server{#if replacing}<input type="hidden" name="virtualServer" value="{f.virtualServer}"><span class="mono">{f.virtualServer}</span>{#else}<select name="virtualServer" required>{#if owners.size > 1}<option value=""{#if !f.virtualServer} selected{/if}>Choose a virtual server…</option>{/if}{#for o in owners}<option value="{o}"{#if f.virtualServer == o} selected{/if}>{o}</option>{/for}</select>{/if}
+      {#if takesOverDefault}<span class="note">it uses default's realms now; with a realm of its own it uses only its own</span>{/if}
+      {#if problems.get('virtualServer')}<span class="field-problem">{problems.get('virtualServer')}</span>{/if}</label>
+    <label>Realm<input class="mono" name="name" value="{f.name}" maxlength="253" required{#if !replacing} autofocus{/if} spellcheck="false" autocomplete="off" placeholder="e.g. partner.example">
+      <span class="note"><span class="mono">alice@partner.example</span> and <span class="mono">partner.example\alice</span> go there; <span class="mono">*</span> for every realm no other entry names</span>
+      {#if problems.get('name')}<span class="field-problem">{problems.get('name')}</span>{/if}</label>
+    <fieldset><legend>Home servers</legend>
+      {#if problems.get('homes')}<span class="field-problem">{problems.get('homes')}</span>{/if}
+      {#for row in homeRows}
+      <div class="vs-indent">
+        <label>{#if row.index == 0}First{#else if row.index == 1}Second <span class="note">· optional</span>{#else}Third <span class="note">· optional</span>{/if}<input class="mono" name="home{row.index}.address" value="{row.h.address}" spellcheck="false" autocomplete="off" placeholder="e.g. rad{row.number}.partner.example:1812">
+          <span class="note">its name must resolve on the RADIUS servers</span>
+          {#if row.address}<span class="field-problem">{row.address}</span>{/if}</label>
+        <label>Transport<select name="home{row.index}.transport"><option value="udp"{#if !row.h.tls} selected{/if}>UDP, with a shared secret</option><option value="tls"{#if row.h.tls} selected{/if}>RadSec: TLS over TCP, port 2083 by default</option></select></label>
+        <label data-shown-when="home{row.index}.transport=udp">Shared secret<input name="home{row.index}.secret" type="password" autocomplete="new-password" spellcheck="false"{#if row.kept == 'typed'} placeholder="the one you typed is kept for this step"{#else if row.kept == 'stored'} placeholder="kept: type a new one to change it"{/if}>
+          <span class="note">the one agreed with its operator; kept sealed, never shown again</span>
+          {#if row.secret}<span class="field-problem">{row.secret}</span>{/if}</label>
+        <div data-shown-when="home{row.index}.transport=tls">
+          <label>Trusted CA<select name="home{row.index}.ca"><option value="">—</option>{#for c in cas}<option value="{c}"{#if row.h.caName == c} selected{/if}>{c}</option>{/for}</select>
+            <span class="note">its certificate must chain to it (Certificates, + Add CA)</span>
+            {#if row.ca}<span class="field-problem">{row.ca}</span>{/if}</label>
+          <label>Our client certificate<select name="home{row.index}.certificate"><option value="">none</option>{#for c in certificates}<option value="{c}"{#if row.h.certificateName == c} selected{/if}>{c}</option>{/for}</select>
+            <span class="note">when it asks for one</span>
+            {#if row.certificate}<span class="field-problem">{row.certificate}</span>{/if}</label>
+        </div>
+      </div>
+      {/for}
+      <label>With more than one<select name="type"><option value="failover"{#if f.type == 'failover'} selected{/if}>failover: the first that answers</option><option value="load-balance"{#if f.type == 'load-balance'} selected{/if}>load-balance by device: every round of an EAP login reaches the same one</option></select></label>
+    </fieldset>
+    <fieldset><legend>Requests and answers</legend>
+      <label class="inline"><input type="checkbox" name="stripVlans"{#if f.stripVlans} checked{/if}> Leave out VLAN and filter attributes of their answers
+        <br><span class="note">recommended: <span class="mono">{vlanAttributes}</span> never reach the NAS, so a partner cannot put its users on one of our VLANs</span></label>
+      <label class="inline"><input type="checkbox" name="strip"{#if f.strip} checked{/if}> Send the user name without the realm
+        <br><span class="note">off for EAP: the outer name must match the EAP identity</span></label>
+      <label>Operator-Name<input class="mono" name="operatorName" value="{f.operatorName}" maxlength="253" spellcheck="false" placeholder="e.g. 1example.com">
+        <span class="note">optional; added to each request, so the home server knows who forwarded it (RFC 5580)</span>
+        {#if problems.get('operatorName')}<span class="field-problem">{problems.get('operatorName')}</span>{/if}</label>
+    </fieldset>
+    <p class="note">Accounting stays here like every session; status checks and timeouts are the virtual server's proxy settings. Recorded in the audit log, without the secrets.</p>
+    {#if replacing}</div>{#include realms-changes changes=noChanges /}{/if}
+    <div class="vs-buttons"><button type="submit" class="btn primary">{#if stepUp}Confirm and save{#else if replacing}Save{#else}Create realm{/if}</button><a class="btn" href="/realms{#if back}?vs={back}{/if}">Cancel</a>
+      <span class="note">Saving asks for your password, unless you confirmed it in the last 5 minutes.</span></div>
+  </form>
+</section>
+{/if}
+{/include}

@@ -1,0 +1,200 @@
+{#include layout}
+{#title}Team{/title}
+<div class="page-head">
+  <div><h1>Team</h1><p>Who can log in to this console, and what they may do. Admins only.</p></div>
+  <div class="actions"><a class="btn primary" href="/team?view=add">+ Add member</a></div>
+</div>
+
+<div class="split">
+  <section class="card">
+    <div class="filters">
+      <div class="seg" aria-label="Role">
+        <a href="{tabs.all}"{#if roleFilter == ''} aria-current="true"{/if}>{#if statusFilter}All {statusFilter}{#else}All{/if} <span class="count" aria-label="{total} {#if total == 1}team member{#else}team members{/if}">{total}</span></a>
+        <a href="{tabs.admin}"{#if roleFilter == 'admin'} aria-current="true"{/if}>Admins <span class="count" aria-label="{admins} {#if admins == 1}admin{#else}admins{/if}">{admins}</span></a>
+        <a href="{tabs.operator}"{#if roleFilter == 'operator'} aria-current="true"{/if}>Operators <span class="count" aria-label="{operatorCount} {#if operatorCount == 1}operator{#else}operators{/if}">{operatorCount}</span></a>
+        <a href="{tabs.viewer}"{#if roleFilter == 'viewer'} aria-current="true"{/if}>Viewers <span class="count" aria-label="{viewers} {#if viewers == 1}viewer{#else}viewers{/if}">{viewers}</span></a>
+      </div>
+      <form method="get" action="/team" class="row" data-autosubmit>
+        {#if roleFilter}<input type="hidden" name="role" value="{roleFilter}">{/if}
+        <select name="status" aria-label="Status">
+          <option value=""{#if statusFilter == ''} selected{/if}>Any status but deleted</option>
+          <option value="active"{#if statusFilter == 'active'} selected{/if}>Active</option>
+          <option value="locked"{#if statusFilter == 'locked'} selected{/if}>Locked</option>
+          <option value="new"{#if statusFilter == 'new'} selected{/if}>New (must set password)</option>
+          <option value="reset"{#if statusFilter == 'reset'} selected{/if}>Reset (must set password)</option>
+          <option value="expired"{#if statusFilter == 'expired'} selected{/if}>Expired (temporary password too old)</option>
+          <option value="disabled"{#if statusFilter == 'disabled'} selected{/if}>Disabled</option>
+          <option value="deleted"{#if statusFilter == 'deleted'} selected{/if}>Deleted (restorable) · {deleted}</option>
+        </select>
+        <button class="btn small no-js" type="submit">Show</button>
+      </form>
+    </div>
+    <div class="nas-scroll"><table>
+      <thead><tr><th>Name</th><th>Full name</th><th>Role</th><th>One-time code</th><th>Last login</th><th class="num">Sessions</th><th>Status</th></tr></thead>
+      <tbody>
+        {#for row in rows}
+        <tr{#if row.selected} class="selected"{/if}>
+          <td><a href="{row.href}">{row.name}</a>{#if row.you} <span class="muted">(you)</span>{/if}{#if row.provider} <span class="badge">{#if ssoLabel}{ssoLabel}{#else}sign-on{/if}</span>{/if}</td>
+          <td>{row.fullName}</td>
+          <td><span class="badge {row.roleClass}">{row.role}</span></td>
+          <td>{#if row.provider}<span class="muted">{ssoLabel}'s</span>{#else if row.code}<span class="badge ok">✓ set up</span>{#else}<span class="muted">none</span>{/if}</td>
+          <td>{row.lastLogin}</td>
+          <td class="num">{row.sessions}</td>
+          <td><span class="badge {row.statusClass}"><span class="dot"></span>{row.status}</span>{#if row.noPassword}<div class="note">can't log in while {ssoLabel} is on</div>{/if}</td>
+        </tr>
+        {#else}
+        <tr><td colspan="7" class="muted">No team members match.</td></tr>
+        {/for}
+      </tbody>
+    </table></div>
+    <div class="table-foot">
+      <span><b>viewer</b> reads everything · <b>operator</b> also ends and changes sessions (Disconnect, CoA) · <b>admin</b> also changes
+        virtual servers, NAS clients, certificates, realms and pools, the team and the settings</span>
+    </div>
+    <div class="table-foot">
+      <span><b>new</b> / <b>reset</b>: must set a password at the next login · <b>expired</b>: the temporary password is too old, reset it ·
+        <b>locked</b>: too many wrong passwords, for a while · <b>disabled</b>: can't log in until enabled · <b>deleted</b>: restorable for
+        30 days · <b>one-time code</b>: the app code asked after the password{#if adminsOnly} · while {ssoLabel} sign-in is on, only admins
+        log in with a console password; everyone else signs in with {ssoLabel}{/if}</span>
+    </div>
+  </section>
+
+  {#if panel.mode != 'none'}
+  <aside class="card" aria-label="Team member">
+  {#if panel.mode == 'view'}
+    {#let a=panel.account}
+    <header><h2>{a.name}</h2><span class="badge {#if a.role == 'admin'}accent{#else if a.role == 'operator'}ok{/if}">{a.role}</span>{#if memberSso}<span class="badge">from {memberSso}</span>{/if}
+      {#if panel.status != 'active'}<span class="badge {panel.statusClass}">{panel.status}</span>{/if}
+      <a class="close-x" href="/team" aria-label="Close">✕</a></header>
+    {#if panel.notice && !panel.restorableUntil}<div class="body"><p class="notice ok" role="status">{panel.notice}</p></div>{/if}
+    {#if panel.error}<div class="body"><p class="notice bad" role="alert">{panel.error}</p></div>{/if}
+    {#if panel.lockedFor}
+    <div class="body panel-section"><div class="row"><span class="notice warn">Locked for {panel.lockedFor} after wrong passwords.
+      <a href="/audit?object={a.name}&kind=security">Audit log →</a></span>
+      <form method="post" action="/team/{a.name}/unlock">{#csrf /}<button class="btn small" type="submit">Unlock now</button></form></div></div>
+    {/if}
+    {#if panel.restorableUntil}
+    <div class="body panel-section"><div class="row"><span class="notice bad">Deleted; can be restored until {panel.restorableUntil}.</span>
+      <a class="btn small" href="/team/{a.name}/confirm/restore">Restore…</a></div></div>
+    {/if}
+    <div class="body">
+      <dl class="facts">
+        <dt>Name</dt><dd><span class="mono">{a.name}</span> <span class="muted">· fixed; the audit log refers to it</span></dd>
+        <dt>E-mail</dt><dd>{#if memberEmail}{memberEmail}{#else}<span class="muted">none</span>{/if}</dd>
+        <dt>Created</dt><dd>{panel.created}</dd>
+        <dt>Last login</dt><dd>{panel.lastLogin}</dd>
+        <dt>Password</dt><dd>{#if memberSso}signs in with {memberSso}; no console password{#else}{#if panel.status == 'expired'}temporary, <b>expired</b> — they can't sign in; reset the password to make a new one{#else if a.passwordTemporary}temporary — must be changed at the next login{#else}set by themselves{/if}{/if}</dd>
+        <dt>One-time code</dt><dd>{#if memberSso}{memberSso}'s own (the console asks for none){#else}{panel.code}{/if}</dd>
+      </dl>
+      <p class="small-text"><a href="/audit?object={a.name}">Audit entries about {a.name} →</a></p>
+    </div>
+    {#if panel.you}
+    <div class="body panel-section"><p class="note">This is you. Change your own password, name and sessions in
+      <a href="/account">My account</a>. You can't change your own role, disable or delete yourself here, and one active
+      admin always remains.</p></div>
+    {#else if panel.status != 'deleted'}
+    {#if memberNoPassword}<div class="body"><p class="notice warn">{a.name} can't log in now: while {ssoLabel} sign-in is on, console
+      passwords are for admins only (Settings, Sign-in). Add them in {ssoLabel} instead, or make them an admin.</p></div>{/if}
+    {#if memberSso}
+    <div class="body panel-section"><p class="note">Name, role, e-mail address and password come from {memberSso}: change them
+      there; they apply at their next sign-in. Here you can end their sessions, disable and delete them.</p></div>
+    {#else}
+    <form class="body panel-section stack" method="post" action="/team/{a.name}">
+      {#csrf /}
+      <h3>Name, role and e-mail</h3>
+      <label>Full name <input name="fullName" value="{a.fullName}" maxlength="200"></label>
+      <label>E-mail <input type="email" name="email" value="{memberEmail}" maxlength="254" autocomplete="off">
+        <span class="note">optional; where a password reset link goes, if resets by e-mail are on</span></label>
+      <label>Role
+        <select name="role">
+          <option value="viewer"{#if a.role == 'viewer'} selected{/if}>viewer</option>
+          <option value="operator"{#if a.role == 'operator'} selected{/if}>operator</option>
+          <option value="admin"{#if a.role == 'admin'} selected{/if}>admin</option>
+        </select></label>
+      <div class="row"><button class="btn primary small" type="submit">Save changes</button>
+        <span class="note">Applies at their next page. Granting or removing admin asks for your password.</span></div>
+    </form>
+    {/if}
+    <div class="body panel-section">
+      <div class="row"><h3>Active sessions</h3><span class="spacer"></span>
+        {#if panel.sessions}<a class="btn small danger" href="/team/{a.name}/confirm/logout-everywhere">Log out everywhere…</a>{/if}</div>
+      {#for s in panel.sessions}
+      <div class="row">
+        <span>{s.browser}<br><span class="muted mono">{s.address} · used {s.lastUsed}</span></span>
+        <form method="post" action="/team/{a.name}/sessions/{s.id}/end">{#csrf /}<button class="btn small danger" type="submit">End</button></form>
+      </div>
+      {#else}
+      <p class="muted">No active sessions.</p>
+      {/for}
+    </div>
+    <div class="body panel-section row">
+      {#if !memberSso}<a class="btn" href="/team/{a.name}/confirm/reset-password">Reset password…</a>{/if}
+      {#if !memberSso && panel.code.startsWith('set up')}<a class="btn" href="/team/{a.name}/confirm/reset-code">Reset one-time code…</a>{/if}
+      {#if panel.status == 'disabled'}
+      <form method="post" action="/team/{a.name}/enable">{#csrf /}<button class="btn" type="submit">Enable</button></form>
+      {#else}
+      <a class="btn" href="/team/{a.name}/confirm/disable">Disable…</a>
+      {/if}
+      <a class="btn danger" href="/team/{a.name}/confirm/delete">Delete…</a>
+    </div>
+    <div class="body"><p class="note">Actions with … ask for your password (at most once every 5 minutes) and go to the audit log.</p></div>
+    {/if}
+    {/let}
+  {#else if panel.mode == 'add'}
+    <header><h2>Add a team member</h2><a class="close-x" href="/team" aria-label="Close">✕</a></header>
+    {#if panel.error}<div class="body"><p class="notice bad" role="alert">{panel.error}</p></div>{/if}
+    <form class="body stack" method="post" action="/team">
+      {#csrf /}
+      <label>Name <input name="name" value="{panel.account.name}" required pattern="[a-z0-9._\-]+" maxlength="64" autocomplete="off">
+        <span class="note">lower case a–z, 0–9, dot, dash, underscore; can't be changed later</span></label>
+      <label>Full name <input name="fullName" value="{panel.account.fullName}" maxlength="200"></label>
+      <label>E-mail <input type="email" name="email" value="{draftEmail}" maxlength="254" autocomplete="off">
+        <span class="note">optional; where a password reset link goes, if resets by e-mail are on</span></label>
+      <label>Role
+        <select name="role">
+          <option value="viewer"{#if panel.account.role == 'viewer'} selected{/if}>viewer</option>
+          <option value="operator"{#if panel.account.role == 'operator'} selected{/if}>operator</option>
+          <option value="admin"{#if panel.account.role == 'admin'} selected{/if}>admin</option>
+        </select></label>
+      <p class="note">A temporary password is made when you add them and shown once. They choose their own at the
+        first login.</p>
+      {#if adminsOnly}<p class="notice warn">While {ssoLabel} sign-in is on, console passwords are for admins only (Settings,
+        Sign-in): a viewer or operator added here can't log in. Add them in {ssoLabel} instead; an admin added here can.</p>{/if}
+      <div class="row"><button class="btn primary" type="submit">Add member</button><a class="btn" href="/team">Cancel</a></div>
+    </form>
+  {#else if panel.mode == 'password'}
+    <header><h2>{panel.passwordTitle}</h2><span class="badge ok">done</span></header>
+    <div class="body stack">
+      <p>{panel.passwordLead} Give them these by another channel than e-mail if you can:</p>
+      <dl class="facts"><dt>Name</dt><dd class="mono">{panel.account.name}</dd></dl>
+      <label>Temporary password
+        <span class="secret"><input id="temporary-password" value="{panel.password}" readonly aria-label="Temporary password">
+          <button class="btn" type="button" data-copy="temporary-password">Copy</button></span></label>
+      <p class="note">Shown only now. It works for one login until {panel.restorableUntil}; that login sets a new password.</p>
+      <a class="btn primary" href="/team?selected={panel.account.name}">I've copied it — done</a>
+      <p class="note">Once this closes, the password can't be shown again.</p>
+    </div>
+  {#else if panel.mode == 'confirm'}
+    <header><h2>{#if panel.needPassword}Confirm it's you{#else}Are you sure?{/if}</h2><a class="close-x" href="/team?selected={panel.account.name}" aria-label="Cancel">✕</a></header>
+    <form class="body stack" method="post" action="{panel.action.path}">
+      {#csrf /}
+      {#for f in panel.hidden}<input type="hidden" name="{f.name}" value="{f.value}">{/for}
+      <p>You are about to <b>{panel.confirmSentence}</b>.</p>
+      {#if panel.error}<p class="notice bad" role="alert">{panel.error}</p>{/if}
+      {#if panel.needPassword}
+      <label>Your password <input name="password" type="password" autocomplete="current-password" required autofocus></label>
+      {#if panel.needCode}
+      <label>Code from your app <input name="code" inputmode="numeric" autocomplete="one-time-code" required maxlength="11" spellcheck="false"></label>
+      {/if}
+      <p class="note">You won't be asked again for 5 minutes. Recorded in the audit log.</p>
+      {#else}
+      <p class="note">You confirmed your password a moment ago. Recorded in the audit log.</p>
+      {/if}
+      <div class="row"><button class="btn primary" type="submit">{panel.action.button}</button>
+        <a class="btn" href="/team?selected={panel.account.name}">Cancel</a></div>
+    </form>
+  {/if}
+  </aside>
+  {/if}
+</div>
+{/include}

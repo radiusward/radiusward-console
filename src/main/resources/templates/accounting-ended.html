@@ -1,0 +1,57 @@
+{#include layout}
+{#title}Ended sessions · Accounting{/title}
+<div class="page-head">
+  <div><h1>Accounting</h1>{#include accounting-tabs current='ended' vs=f.vs /}</div>
+  {#if !p.off}<div class="actions"><a class="btn" href="/accounting/sessions/export{#if query}?{query}{/if}" download>Export CSV</a></div>{/if}
+</div>
+{#if cards && !p.off}
+<section class="card status-card">
+<div class="status-strip">{#if sinks && sinks.anyHoldsBack}<span class="badge bad">a required sink is behind</span>{#else}<span class="badge ok">all records stored</span>{/if}{#if f.window == 'custom'} · Ended in the chosen time <b>{p.total.grouped}</b>{#else} · Ended today <a href="/accounting/sessions{#if f.vs}?vs={f.vs}{/if}"><b>{cards.endedToday.grouped}</b></a>{/if}{#if idleChosen >= 0} · Stop lost <a href="/accounting/sessions?how=idle&amp;{chosenQuery}"><b>{idleChosen.grouped}</b></a>{#if p.total > 0} <span class="{#if idleChosenHigh}badge bad{#else}muted{/if}">{idleChosenPercent} %</span>{/if}{#else} · Stop lost <a href="/accounting/sessions?how=idle{#if f.vs}&amp;vs={f.vs}{/if}"><b>{cards.byIdle.grouped}</b></a>{#if cards.idleSharePercent >= 10} <span class="badge bad" title="A Stop lost is a session whose NAS stopped reporting it">{cards.idleSharePercent} %</span>{#if cards.idleWasText} <span class="muted">· {cards.idleWasText}</span>{/if}{#else if cards.idleSharePercent > 0} <span class="muted">{cards.idleSharePercent} %{#if cards.idleWasText} · {cards.idleWasText}{/if}</span>{/if}{#if cards.idleTopNas} <span class="muted">({cards.idleTopShare} % on {cards.idleTopNas})</span>{/if} · NAS restarts <a href="/accounting/sessions?how=restart{#if f.vs}&amp;vs={f.vs}{/if}"><b>{cards.byRestart.grouped}</b></a>{#if f.vs} · <span class="muted">{f.vs}</span>{/if}{/if}{#if wasText}<span class="spacer"></span><a href="/accounting/sessions{#if wasQuery}?{wasQuery}{/if}">← {wasText}</a>{/if}</div>
+{#if !bars.isEmpty}
+  <div class="status-bars"><svg class="strip-bars" viewBox="0 0 {barsWidth} 30" preserveAspectRatio="none" role="img" aria-label="Sessions ended over time: red badly, grey normally">{#for b in bars}<a href="/accounting/sessions?{b[6]}" data-label="{b[5]}"><rect class="bar-ok" x="{b[0]}" y="{b[1]}" width="8" height="{b[2]}"><title>{b[5]}</title></rect><rect class="bar-bad" x="{b[0]}" y="{b[3]}" width="8" height="{b[4]}"><title>{b[5]}</title></rect><rect class="bar-hit" x="{b[0]}" y="0" width="10" height="30"><title>{b[5]}</title></rect></a>{/for}</svg>
+  <div class="strip-marks">{#for b in bars}<span>{b[7]}</span>{/for}</div>
+  <div class="strip-label muted" data-strip-label>{barsLastLabel}</div></div>
+  {/if}
+</section>
+{/if}
+{#if p.off}
+<section class="card"><div class="body"><p>The console reads accounting from the RADIUS servers' PostgreSQL, read-only: set <span class="mono">RADIUSWARD_ACCOUNTING_DB_URL</span> when installing it (Settings → Connections shows whether it answers), with the PostgreSQL sink exporting the cluster's accounting there.</p></div></section>
+{#else}
+<section class="card">
+  <form class="filters" method="get" action="/accounting/sessions">
+    <input type="search" name="q" value="{f.q}" placeholder="User, MAC, IP, SSID or port" title="A user, MAC, IP address, range (10.20.64.0/20), SSID, port or session ID" aria-label="Search sessions">
+    {#if f.how}<input type="hidden" name="how" value="{f.how}">{/if}{#if f.ssid}<input type="hidden" name="ssid" value="{f.ssid}">{/if}{#if f.user}<input type="hidden" name="user" value="{f.user}">{/if}{#if f.sort}<input type="hidden" name="sort" value="{f.sort}">{/if}
+    <select name="vs" aria-label="Virtual server"><option value="">All virtual servers</option>{#for v in virtualServers}<option value="{v}"{#if f.vs == v} selected{/if}>{v}</option>{/for}</select>
+    <input name="nas" list="ended-nas" data-suggest="/sessions/nas-names" value="{f.nas}" placeholder="Any NAS client" aria-label="NAS client" autocomplete="off" spellcheck="false" class="u-w-12em"><datalist id="ended-nas">{#for n in nasNames}<option value="{n}">{/for}</datalist>
+    <select name="window" aria-label="Time range"><option value="today">Today</option><option value="7d"{#if f.window == '7d'} selected{/if}>7 days</option><option value="custom"{#if f.window == 'custom'} selected{/if}>Custom…</option></select>
+    <span data-shown-when="window=custom"><input type="datetime-local" name="from" value="{fromText}" aria-label="From"> <input type="datetime-local" name="to" value="{toText}" aria-label="To"></span>
+    <span class="u-nowrap"><button type="submit" class="btn small">Show</button>{#if filtered} <a class="btn small" href="/accounting/sessions">Clear</a>{/if}</span>
+  {#if f.big}<input type="hidden" name="big" value="true">{/if}
+  </form>
+  <div class="chips"><span class="muted u-fs-12">Quick:</span>{#for c in chips}<a class="chip{#if c[1]} on{/if}" href="/accounting/sessions{#if c[2]}?{c[2]}{/if}">{c[0]}</a>{/for}{#if f.ssid}<a class="chip on" href="/accounting/sessions{#if ssidOff}?{ssidOff}{/if}">SSID {f.ssid} ✕</a>{/if}{#if f.user}<a class="chip on" href="/accounting/sessions{#if userOff}?{userOff}{/if}">user {f.user} ✕</a>{/if}</div>
+  {#if p.summary && !p.summary.isEmpty}
+  <div class="sessions-summary-grid login-summary">
+    <div><h3>How they ended badly</h3>{#for x in summaryLinks.get(0)}<div>{x[0]} {#if x[2]}<a href="/accounting/sessions?{x[2]}">{x[1]}</a>{#else}{x[1]}{/if}</div>{/for}</div>
+    <div><h3>Where</h3>{#for x in summaryLinks.get(1)}<div>{x[0]} <a href="/accounting/sessions?{x[2]}">{x[1]}</a></div>{/for}</div>
+    <div><h3>Who drops most</h3>{#for x in summaryLinks.get(2)}<div><span class="mono">{x[0]}</span> <a href="/accounting/sessions?{x[2]}">{x[1]}</a></div>{/for}</div>
+  </div>
+  {/if}
+  <div class="list-bar">{#if p.sessions.isEmpty}0{#else}{p.first.grouped}–{p.last.grouped}{/if} of <b>{p.total.grouped}</b> {f.periodText}, {#if f.sort == 'longest'}the longest first{#else if f.sort == 'traffic'}the most traffic first{#else}newest first{/if}{#if f.sort} · <a href="/accounting/sessions{#if unsorted}?{unsorted}{/if}">newest first</a>{/if}<span class="spacer"></span>{#if newerQuery != null}<a class="btn small" href="/accounting/sessions{#if newerQuery}?{newerQuery}{/if}">← Newer</a>{/if}{#if p.more}<a class="btn small" href="/accounting/sessions?{olderQuery}">Older →</a>{/if}</div>
+  {#if p.problem}<div class="body"><p class="notice warn">{p.problem}</p></div>{/if}
+  <div class="nas-scroll"><table class="list-wraps">
+    <thead><tr><th>User</th><th class="col-place">Where</th><th><a href="/accounting/sessions?{#if unsorted}{unsorted}&amp;{/if}sort=longest" title="The longest first"{#if f.sort == 'longest'} aria-current="true"{/if}>From – to{#if f.sort == 'longest'} ↓{/if}</a></th><th class="num"><a href="/accounting/sessions?{#if unsorted}{unsorted}&amp;{/if}sort=traffic" title="The most traffic first"{#if f.sort == 'traffic'} aria-current="true"{/if}>Traffic{#if f.sort == 'traffic'} ↓{/if}</a></th><th>How it ended</th></tr></thead>
+    <tbody>
+    {#for s in p.sessions}
+      <tr><td><a href="/accounting?session={s.key}&amp;from={backHere}">{#if s.user}{s.user}{#else}<span class="muted">no name</span>{/if}</a>{#if !f.vs} <span class="muted">· {s.virtualServer}</span>{/if}{#if s.onlineNow} <a class="badge ok" href="/sessions?q={s.user}" title="This user has a session open now">online now →</a>{/if}{#if s.mac}<div class="muted cert-sub mono u-nowrap">{s.mac}</div>{/if}<div class="muted cert-sub place-under"><span class="mono">{s.nas}</span>{#if s.ssid} · SSID {s.ssid}{#else if s.nasPortId} · {s.nasPortId}{/if}</div></td>
+        <td class="col-place"><span class="mono">{s.nas}</span>{#if s.ssid} <span class="muted">· SSID {s.ssid}</span>{#else if s.nasPortId} <span class="muted">· {s.nasPortId}</span>{#else if s.device} <span class="muted">· {s.device}</span>{/if}</td>
+        <td class="u-nowrap">{s.fromToText} <span class="muted">· {s.timeText}</span></td><td class="num">{s.dataText}</td>
+        <td><span class="badge{#if s.tone} {s.tone}{/if}">{s.badgeText}</span></td></tr>
+    {/for}
+    {#if p.sessions.isEmpty && !p.problem}<tr><td colspan="5" class="muted">No session {f.periodText}{#if query} that matches{/if}.</td></tr>{/if}
+    </tbody>
+  </table></div>
+  <div class="table-foot">{#for kp in kept}kept {kp.sessionsText} · {/for}open one for its timeline, records and attributes<span class="spacer"></span>{#if newerQuery != null}<a class="btn small" href="/accounting/sessions{#if newerQuery}?{newerQuery}{/if}">← Newer</a>{/if}{#if p.more}<a class="btn small" href="/accounting/sessions?{olderQuery}">Older →</a>{/if}</div>
+  <p class="note card-note"><b>Stop lost</b>: no Stop and no Interim for the NAS client's idle timeout, so the cluster closed it. <b>NAS restart</b>: closed by its NAS's Accounting-On or -Off. <b>Closed by an operator</b>: its NAS no longer had it (a Disconnect answered so, or went unanswered), so an operator closed it in radiusward. Open sessions: <a href="/sessions{#if f.vs}?vs={f.vs}{/if}">Active sessions →</a></p>
+</section>
+{/if}
+{/include}

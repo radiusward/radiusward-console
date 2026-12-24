@@ -1,0 +1,2 @@
+{#if it.problem}<div class="field-problem" role="alert">{it.problem}</div>{/if}
+{#if it.note}<div class="note setting-source{#if it.fixed} fixed{/if}"{#if it.savedBy} title="{it.savedBy}"{/if}>{it.note}{#if it.resettable} <button type="button" class="link-button" data-reset-for="{it.key}" data-reset-to="{it.defaultValue}">reset to default</button>{/if}</div>{/if}

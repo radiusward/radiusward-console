@@ -1,0 +1,66 @@
+{#include layout}
+{#title}{#if editing}Pool {editing}{#else}New IP pool{/if} · Realms and pools{/title}
+<div class="page-head">
+  <div><h1>{#if editing}Pool <span class="mono">{editing}</span>{#else}New IP pool{/if}</h1>
+    <p>A pool belongs to the authentication settings of one virtual server, so only virtual servers with settings of their own can have one. The RADIUS servers take it within seconds, without a restart. Pools of the configuration file are changed there.</p></div>
+  <div class="actions"><a class="btn" href="/realms{#if back}?vs={back}{/if}">Cancel</a></div>
+</div>
+{#if message}<p class="notice bad" role="alert">{message}</p>{/if}
+{#if problems.get('')}<p class="notice bad" role="alert">{problems.get('')}</p>{/if}
+{#if owners.isEmpty}
+<section class="card"><div class="body"><p class="note">No virtual server of the database has its own authentication settings: a pool belongs to them (Authentication tab, Edit). default's pools are the configuration file's.</p></div></section>
+{#else}
+<div class="split cert-split cert-open cert-form-split">
+<section class="card">
+  <form class="body vs-form" method="post" action="/realms/pools/{#if editing}{editing}/edit{#else}new{/if}">
+  {! htmx 4 sends nothing for a trigger on the form itself: the panel follows from a wrapper inside it !}
+  <div class="stack" hx-post="/realms/pools/preview" hx-trigger="change, input delay:400ms" hx-sync="this:replace" hx-target="#pool-preview" hx-swap="outerHTML">
+    {#csrf /}
+    {#if editing}<input type="hidden" name="editing" value="{editing}">
+  <div class="stack" hx-post="/realms/pools/{editing}/changes" hx-trigger="change, input delay:400ms" hx-sync="this:replace" hx-target="#realms-changes" hx-swap="outerHTML">{/if}
+    {#if back}<input type="hidden" name="back" value="{back}">{/if}
+    {#if editing}<label>Virtual server<input type="hidden" name="virtualServer" value="{f.virtualServer}"><span class="mono">{f.virtualServer}</span></label>
+    <p class="note">Addresses taken out of the pool stay with their sessions until those stop; no new login gets one.</p>
+    {#else}
+    <label>Virtual server<select name="virtualServer" required>{#if owners.size > 1}<option value=""{#if !f.virtualServer} selected{/if}>Choose a virtual server…</option>{/if}{#for o in owners}<option value="{o}"{#if f.virtualServer == o} selected{/if}>{o}</option>{/for}</select>
+      <span class="note">only those with their own authentication settings: a pool is one of them</span>
+      {#if problems.get('virtualServer')}<span class="field-problem">{problems.get('virtualServer')}</span>{/if}</label>
+    <label>Name<input class="mono" name="name" value="{f.name}" maxlength="63" required autofocus spellcheck="false" autocomplete="off">
+      <span class="note">what <span class="mono">Pool-Name :=</span> names in a user or group; unique across every virtual server</span>
+      {#if problems.get('name')}<span class="field-problem">{problems.get('name')}</span>{/if}</label>
+    {/if}
+    <fieldset><legend>Gives</legend>
+      <div class="vs-choices" role="radiogroup" aria-label="Kind of pool">
+        <label><input type="radio" name="kind" value="ipv4"{#if !f.ipv6} checked{/if}><span><b>IPv4 addresses</b> <span class="note">· Framed-IP-Address</span></span></label>
+        <label><input type="radio" name="kind" value="ipv6"{#if f.ipv6} checked{/if}><span><b>IPv6 prefixes</b> <span class="note">· delegated to routers or a home network</span></span></label>
+      </div>
+      <div class="vs-indent" data-shown-when="kind=ipv4">
+        <label>Addresses<input class="mono" name="addresses" value="{f.addresses}" spellcheck="false" placeholder="e.g. 10.30.0.10-10.30.3.250">
+          <span class="note">ranges, networks or addresses, comma-separated; 65,536 at most; away from the RADIUS servers' and the NAS clients' addresses (the NAS clients' are checked). A network leaves out its first and last address (network and broadcast): 10.98.1.0/28 gives 10.98.1.1–10.98.1.14</span>
+          {#if problems.get('addresses')}<span class="field-problem">{problems.get('addresses')}</span>{/if}</label>
+      </div>
+      <div class="vs-indent" data-shown-when="kind=ipv6">
+        <label>Prefix<input class="mono" name="prefix" value="{f.prefix}" spellcheck="false" placeholder="e.g. 2001:db8:40::/48">
+          {#if problems.get('prefix')}<span class="field-problem">{problems.get('prefix')}</span>{/if}</label>
+        <label>Each gets a<input class="mono" name="length" value="{f.length}" inputmode="numeric" maxlength="3">
+          <span class="note">prefix length, such as 56 or 64; 65,536 prefixes at most</span>
+          {#if problems.get('length')}<span class="field-problem">{problems.get('length')}</span>{/if}</label>
+        <label>In<select name="attribute">{#for a in attributes}<option value="{a}"{#if f.attribute == a} selected{/if}>{a}</option>{/for}</select>
+          {#if problems.get('attribute')}<span class="field-problem">{problems.get('attribute')}</span>{/if}</label>
+      </div>
+    </fieldset>
+    <label>Held without a session<input class="mono" name="lease" value="{f.lease}" spellcheck="false">
+      <span class="note">after the Access-Accept, until its Accounting-Start is stored: such as 5m, 60m or 1h</span>
+      {#if problems.get('lease')}<span class="field-problem">{problems.get('lease')}</span>{/if}</label>
+    <label>When empty<select name="whenEmpty"><option value="reject"{#if f.whenEmpty == 'reject'} selected{/if}>refuse the login</option><option value="accept"{#if f.whenEmpty == 'accept'} selected{/if}>accept it without an address</option></select>
+      {#if problems.get('whenEmpty')}<span class="field-problem">{problems.get('whenEmpty')}</span>{/if}</label>
+    <p class="note">Kept in PostgreSQL <span class="mono">ip_pool</span>, shared by the RADIUS servers: an address is never given twice. A device gets its previous address first. Recorded in the audit log.</p>
+    {#if editing}</div>{#include realms-changes changes=noChanges /}{/if}
+    <div class="vs-buttons"><button type="submit" class="btn primary">{#if editing}Save{#else}Create pool{/if}</button><a class="btn" href="/realms{#if back}?vs={back}{/if}">Cancel</a></div>
+  </div>
+  </form>
+</section>
+<aside class="card"><header><h2>What you will get</h2></header><div class="body">{#include pool-preview /}</div></aside>
+</div>
+{/if}
+{/include}

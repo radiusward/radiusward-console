@@ -1,0 +1,21 @@
+{#include layout}
+{#title}{#if r.disconnect}Disconnect{#else}Change{/if} of {r.total} sessions · Active sessions{/title}
+{#if r.running}<meta http-equiv="refresh" content="2">{/if}
+<div class="page-head">
+  <div><h1>{#if r.disconnect}Disconnect{#else}Change of authorization{/if} · {r.total} sessions</h1>
+    <p>The sessions {r.filter}, started by <span class="mono">{r.actor}</span> at {started}{#if !r.disconnect}, sending <span class="mono">{r.attributes}</span>{/if}; at most {rate} a second.</p></div>
+  <div class="actions"><a class="btn" href="/sessions">Active sessions</a></div>
+</div>
+<section class="card"><div class="body">
+  <p class="notice {#if r.running}warn{#else if r.state == 'done'}ok{#else}bad{/if}"><b>{r.stateText}</b>{#if r.running} — {r.sent} of {r.total} sent ({r.percent} %); this page follows it every 2 s, and it goes on if you leave{/if}.</p>
+  <dl class="facts">
+    <dt>Sent</dt><dd>{r.sent} of {r.total}</dd>
+    <dt>{#if r.disconnect}Disconnect-ACK{#else}CoA-ACK{/if}</dt><dd>{r.ack}</dd>
+    <dt>{#if r.disconnect}Disconnect-NAK{#else}CoA-NAK{/if}</dt><dd>{r.nak}{#if r.nak > 0} <span class="note">· the NAS refused it for those sessions{#if !r.disconnect}: many take a new VLAN only at the next login{/if}</span>{/if}</dd>
+    <dt>No answer</dt><dd>{r.noAnswer}{#if r.noAnswer > 0} <span class="note">· the NAS did not answer, or cannot be reached for CoA</span>{/if}</dd>
+    <dt>Ended already</dt><dd>{r.gone}</dd>
+  </dl>
+  {#if r.running}<form class="u-mt-12" method="post" action="/sessions/bulk/{r.id}/stop">{#csrf /}<button type="submit" class="btn danger small">Stop: send no more</button></form>{/if}
+  <p class="note u-mt-12">One entry in the audit log when it ends. A restart of the console stops a run; this page then says how far it got.</p>
+</div></section>
+{/include}

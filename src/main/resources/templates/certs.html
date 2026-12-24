@@ -1,0 +1,149 @@
+{#include layout}
+{#title}Certificates{/title}
+<div class="page-head">
+  <div><h1>Certificates</h1><p>What the RADIUS servers show to devices, and which certificates they trust from them. Those marked <span class="badge">file</span> come from the servers' configuration files and are read-only here; <span class="badge accent">console</span> ones are kept in the configuration database, their keys encrypted and never shown again.</p></div>
+  {#if admin}<div class="actions"><a class="btn" href="/certs/new?kind=ca">+ Add trusted CA</a><a class="btn primary" href="/certs/new">+ Add server certificate</a></div>{/if}
+</div>
+{#if done}<p class="notice ok" role="status">{done}{#if justAdded} <a href="/vservers">Virtual servers →</a>{/if}</p>{/if}
+{#if problem}<p class="notice bad" role="alert">{problem}</p>{/if}
+{#if !p.ok}<p class="notice bad" role="alert">{p.problem}</p>{/if}
+{#for s in p.staleServers}<p class="notice warn" role="status">{s.name} has not reported what it loaded since {s.updatedAt}: it may be down, and what it serves may have changed since.</p>{/for}
+
+{#if p.ok}
+<p class="status-strip"><b>{rows.size}</b>&nbsp;server certificate{#if rows.size != 1}s{/if}
+  · {#if soon > 0}<span class="badge bad">{soon} expire{#if soon == 1}s{/if} within 30 days</span>{#else}<span class="muted">none expires within 30 days{#if soonest}; the first in {soonest}{/if}</span>{/if}
+  · {unused} not in use · <b>{cas.size}</b>&nbsp;trusted CA{#if cas.size != 1}s{/if}{#if casSoon > 0} · <span class="badge bad">{casSoon} CA{#if casSoon != 1}s{/if} within 30 days</span>{/if}</p>
+<form class="filters cert-filters" method="get" action="/certs">
+  <select name="vs" aria-label="Virtual server"><option value="">Every virtual server</option>{#for v in virtualServers}<option value="{v}"{#if vs == v} selected{/if}>{v}</option>{/for}</select>
+  <button type="submit" class="btn small">Filter</button>{#if vs} <a class="btn small" href="/certs">Clear</a>{/if}
+</form>
+
+{#if vs && rows.isEmpty && cas.isEmpty}
+<section class="card"><div class="body cert-empty">
+  <h2>{vs} uses no certificates</h2>
+  <p class="muted">None of its settings name a certificate or a CA, and no TLS context of its own was loaded: its transports are plain UDP or TCP, or it uses default's certificates. Choose its own in <a href="/vservers/{vs}/edit">Edit {vs}</a>, or see <a href="/certs">every virtual server's certificates</a>.</p>
+</div></section>
+{#else}
+<div class="split cert-split{#if chosen || chosenCa} cert-open{/if}">
+  <div class="stack">
+    <section class="card">
+      <header><h2>The servers' own certificates</h2><span class="spacer"></span><span class="muted">checked {p.checkedText}</span> <a class="btn small" href="/certs{#if vs}?vs={vs}{/if}">Refresh</a></header>
+      <div class="nas-scroll"><table>
+        <thead><tr><th>Certificate</th><th class="cert-usedby">Used by</th><th>Expires</th></tr></thead>
+        <tbody>
+        {#for r in rows}
+          <tr{#if chosen && chosen.key == r.key} class="selected"{/if}>
+            <td><a href="/certs?selected={r.selectKey}{vsQuery}">{#if r.leaf}{r.leaf.cn}{#else}{r.name}{/if}</a> {#if r.stored}<span class="badge accent">console</span>{#else}<span class="badge">file</span>{/if}{#if !r.sameAs.isEmpty} <span class="badge warn">same as {#for o in r.sameAs}{o}{#if o_hasNext}, {/if}{/for}</span>{/if}
+              <div class="mono muted cert-sub">{#if r.leaf}{r.leaf.namesText}{/if}{#if r.storedName} · {r.storedName}{/if}</div>
+              <div class="muted cert-sub usedby-under">{#if r.namedBy.isEmpty && !r.inheritedText}not in use{#else}used by {#for v in r.namedBy}{v}{#if v_hasNext}, {/if}{/for}{#if r.moreNamedBy > 0} + {r.moreNamedBy}{/if}{#if r.inheritedText}{#if !r.namedBy.isEmpty}; {/if}as default's: {r.inheritedText}{/if}{/if}</div>
+              <div class="muted cert-sub">{#if r.usedFor}{r.usedFor} · {/if}{#if r.state.tone}<span class="badge {r.state.tone}">{r.state.text}</span>{#else if !r.namedBy.isEmpty || r.inheritedText}{r.state.text}{/if}{#if r.state.tone == 'bad' || r.state.tone == 'warn'} · {r.state.detail}{/if}</div></td>
+            <td class="cert-wrap cert-usedby">{#for v in r.namedBy}<span class="badge">{v}</span> {/for}{#if r.moreNamedBy > 0}<span class="muted">+ {r.moreNamedBy}</span>{/if}{#if r.namedBy.isEmpty && !r.inheritedText}<span class="muted">not in use</span>{/if}{#if r.inheritedText}<div class="muted cert-sub">as default's: {r.inheritedText}</div>{/if}</td>
+            <td class="u-nowrap">{#if r.leaf}<span class="badge {r.leaf.tone}">{r.leaf.validText}</span><div class="muted cert-sub">{r.leaf.until}</div>{/if}</td>
+          </tr>
+        {/for}
+        {#if rows.isEmpty}<tr><td colspan="3" class="muted">No server certificates{#if vs} for {vs}{/if}.{#if admin} <a href="/certs/new">Add one</a>.{/if}</td></tr>{/if}
+        </tbody>
+      </table></div>
+    </section>
+    <section class="card">
+      <header><h2>Trusted from devices</h2><span class="spacer"></span><span class="muted">a device's certificate must be signed by one of these</span></header>
+      <div class="nas-scroll"><table>
+        <thead><tr><th>CA</th><th>Used by</th><th>Expires</th></tr></thead>
+        <tbody>
+        {#for c in cas}
+          <tr{#if chosenCa && chosenCa.key == c.key} class="selected"{/if}>
+            <td class="cert-wrap"><a href="/certs?selected={c.selectKey}{vsQuery}">{c.title}</a> {#if c.stored}<span class="badge accent">console</span>{#else}<span class="badge">file</span>{/if}{#if !c.sameAs.isEmpty} <span class="badge warn">same as {#for o in c.sameAs}{o}{#if o_hasNext}, {/if}{/for}</span>{/if}
+              <div class="muted cert-sub">{c.issuer}{#if c.trustedFor} · for {c.trustedFor}{/if}{#if c.revocationText} · revocation: {#if c.revocationTone}<span class="badge {c.revocationTone}">{c.revocationText}</span>{#else}{c.revocationText}{/if}{#if c.failText} · {c.failText}{/if}{/if}</div></td>
+            <td class="cert-wrap">{#for v in c.namedBy}<span class="badge">{v}</span> {/for}{#if c.moreNamedBy > 0}<span class="muted">+ {c.moreNamedBy}</span>{/if}{#if c.namedBy.isEmpty && !c.inheritedText}<span class="muted">not in use</span>{/if}{#if c.inheritedText}<div class="muted cert-sub">as default's: {c.inheritedText}</div>{/if}</td>
+            <td class="u-nowrap">{#if c.first}<span class="badge {c.first.tone}">{c.first.validText}</span><div class="muted cert-sub">{c.first.until}</div>{/if}</td>
+          </tr>
+        {/for}
+        {#if cas.isEmpty}<tr><td colspan="3" class="muted">No trusted CAs{#if vs} for {vs}{/if}: no TLS context checks devices' certificates.{#if admin} <a href="/certs/new?kind=ca">Add one</a>.{/if}</td></tr>{/if}
+        </tbody>
+      </table></div>
+      <p class="note card-note">Revocation: soft-fail lets logins go on while OCSP or the CRL cannot be reached; hard-fail refuses them — safer, but a stale CRL then stops every device of that CA at once.</p>
+    </section>
+  </div>
+
+  {#if chosen}
+  <aside class="card">
+    <header><h2>{#if chosen.leaf}{chosen.leaf.cn}{#else}{chosen.name}{/if}</h2>{#if chosen.stored}<span class="badge accent">console</span>{#else}<span class="badge">file</span>{/if}<a href="/certs{#if vs}?vs={vs}{/if}" class="close-x" aria-label="Close">✕</a></header>
+    <div class="body stack">
+      {#if chosen.leaf}
+      {#if chosen.leaf.tone == 'bad'}<p class="notice bad">{#if chosen.leaf.daysLeft < 0}Expired on {chosen.leaf.until}.{#else}Expires on {chosen.leaf.until}, in {chosen.leaf.daysLeft} days.{/if} Every device that checks it stops connecting{#if !chosen.virtualServers.isEmpty} to {#for v in chosen.virtualServers}{v}{#if v_hasNext}, {/if}{/for}{/if} then.</p>{/if}
+      {#if chosen.state.tone == 'bad' || chosen.state.tone == 'warn'}<p class="notice {chosen.state.tone}">{chosen.state.text}: {chosen.state.detail}.</p>{/if}
+      {#if chosen.stored}{#for w in chosen.stored.problems}<p class="notice bad">{w}</p>{/for}{/if}
+      {#if !chosen.sameAs.isEmpty}<p class="notice warn">The same certificate is stored as {#for o in chosen.sameAs}<a href="/certs?selected=db%3A{o}">{o}</a>{#if o_hasNext}, {/if}{/for} too: keep one, renew it there, and delete the other once nothing uses it.</p>{/if}
+      <dl class="facts">
+        <dt>Names (SAN)</dt><dd class="mono">{#if chosen.leaf.dnsName}{chosen.leaf.namesText} <span class="badge ok">✓</span>{#else}<span class="badge warn">no DNS name</span> <span class="note">many devices check only these</span>{/if}</dd>
+        <dt>Chain it sends</dt><dd>{chosen.chainText}{#if chosen.maybeIncomplete}<div class="note">only the certificate: if {chosen.leaf.issuerCn} is an intermediate CA, it must be added after the certificate</div>{/if}</dd>
+        <dt>Key, use</dt><dd>{chosen.leaf.keyText} · {chosen.leaf.usesText} {#if chosen.leaf.serverAuth && !chosen.leaf.weakKey}<span class="badge ok">✓</span>{#else}<span class="badge warn">check</span>{/if}</dd>
+        <dt>Valid</dt><dd>{chosen.leaf.from} → {chosen.leaf.until} <span class="note">· {chosen.leaf.validityDays} days{#if chosen.leaf.overApple}, more than Apple devices accept (398){#else}, within Apple's 398{/if}</span></dd>
+        <dt>Issued by</dt><dd>{chosen.leaf.issuer}</dd>
+        <dt>Serial</dt><dd class="mono">{chosen.leaf.serial}</dd>
+        <dt>SHA-256</dt><dd class="mono cert-sha">{chosen.leaf.sha256}</dd>
+        <dt>On the servers</dt><dd>{#for s in chosen.onServers}<div>{s.server}: {s.text}</div>{/for}{#if chosen.onServers.isEmpty}<span class="muted">no RADIUS server uses it yet</span>{/if}</dd>
+        <dt>Used by</dt><dd>{#if chosen.stored}{#for u in chosen.stored.usedBy}<div><a href="/vservers/{u.virtualServer}">{u.virtualServer}</a> <span class="note">· {u.text} ({u.setting})</span></div>{/for}{#if chosen.stored.usedBy.isEmpty}<span class="muted">no virtual server uses it yet: choose it in a <a href="/vservers">virtual server's</a> Edit form (RadSec, DTLS, TACACS+ over TLS) or its Authentication tab (EAP)</span>{/if}{#else}{#for v in chosen.virtualServers}<a href="/vservers/{v}">{v}</a>{#if v_hasNext} · {/if}{/for} <span class="note">({chosen.usedFor})</span>{/if}</dd>
+        {#if chosen.file}<dt>File</dt><dd class="mono">{chosen.file}</dd>{/if}
+        {#if chosen.stored}<dt>Changed</dt><dd>{chosen.stored.changedText} <span class="note">· by {#if changedBy}{changedBy}{#else}{chosen.stored.changedBy}{/if}</span></dd>{/if}
+      </dl>
+      {#for w in chosen.warnings}<p class="notice warn">{w}</p>{/for}
+      {#if chosen.stored}<div class="vs-buttons"><a class="btn" href="/certs/{chosen.stored.name}/pem">Download certificate (PEM)</a><span class="note">for a device profile; the key never leaves the servers</span></div>{/if}
+      <h3>Renew it</h3>
+      <ol class="cert-steps">
+        <li>Ask <b>{chosen.leaf.issuerCn}</b> again — the same CA, so phones and laptops keep trusting it without a prompt — with the name in the SAN:
+          <details><summary class="note">a request with openssl</summary><pre class="mono cert-pre">openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes \
+  -keyout {chosen.name}.key -out {chosen.name}.csr -subj "/CN={chosen.leaf.cn}" \
+  -addext "subjectAltName=DNS:{chosen.leaf.cn}" \
+  -addext "extendedKeyUsage=serverAuth"</pre></details></li>
+        {#if chosen.stored}
+        <li>{#if admin}<a class="btn small" href="/certs/{chosen.stored.name}/renew">Renew {chosen.stored.name}</a> and paste{#else}An admin renews it here, pasting{/if} the new certificate with its intermediate after it, and its key.</li>
+        <li>Nothing else: every RADIUS server reads it within a minute, without a restart. A server that cannot load it keeps the old one, and this panel says so.</li>
+        {#else}
+        <li>Put it where the servers read it, <b>with the intermediate</b> after it in the same file:
+          <div class="note"><b>Kubernetes:</b> update the TLS Secret mounted there (<span class="mono">kubectl create secret tls … --dry-run=client -o yaml | kubectl apply -f -</span>, or let cert-manager renew it); the pods see it without a restart.</div>
+          <div class="note"><b>Linux:</b> replace <span class="mono">{chosen.file}</span> and its key on every RADIUS server.</div></li>
+        <li>Nothing else: the servers read it again at their next check (the <span class="mono">reload</span> setting, 60 s by default). A server that cannot load it keeps the old one, and this panel says so. Or add it here as a <span class="badge accent">console</span> certificate and name it in the settings.</li>
+        {/if}
+      </ol>
+      <p class="notice warn">A certificate from <b>another</b> CA makes many devices ask their users whether to trust it, or refuse — change CAs only with a plan for the devices.</p>
+      {/if}
+      {#if chosen.stored}<p class="row small-text"><a href="/audit?object={chosen.stored.name}">History of changes →</a></p>{/if}
+      {#if admin && chosen.stored && chosen.stored.usedBy.isEmpty}
+      <a class="btn" href="/certs/{chosen.stored.name}/delete">Delete {chosen.stored.name}…</a>
+      {/if}
+    </div>
+  </aside>
+  {/if}
+
+  {#if chosenCa}
+  <aside class="card">
+    <header><h2>{chosenCa.title}</h2>{#if chosenCa.stored}<span class="badge accent">console</span>{#else}<span class="badge">file</span>{/if}<a href="/certs{#if vs}?vs={vs}{/if}" class="close-x" aria-label="Close">✕</a></header>
+    <div class="body stack">
+      {#if chosenCa.revocationTone == 'bad'}<p class="notice bad">The CRL's next update has passed: {#if chosenCa.hardFail}every device of this CA is refused until a new CRL is loaded.{#else}logins go on (soft-fail), without revocation checked.{/if}</p>{/if}
+      <dl class="facts">
+        <dt>Trusted for</dt><dd>{#if chosenCa.trustedFor}{chosenCa.trustedFor}{#else}<span class="muted">nothing yet</span>{/if}</dd>
+        <dt>Revocation</dt><dd>{#if chosenCa.revocationText}{chosenCa.revocationText}{#else}<span class="muted">not checked yet: no virtual server trusts it, and each sets its own when it does</span>{/if}{#if chosenCa.failText}<div class="note">{chosenCa.failText}</div>{/if}</dd>
+        <dt>Used by</dt><dd>{#for v in chosenCa.virtualServers}<a href="/vservers/{v}">{v}</a>{#if v_hasNext} · {/if}{/for}{#if chosenCa.virtualServers.isEmpty}<span class="muted">no virtual server trusts it yet: choose it in a <a href="/vservers">virtual server's</a> Edit form (RadSec, DTLS, TACACS+ over TLS) or its Authentication tab (EAP-TLS)</span>{/if}{#if chosenCa.inheritedText}<div class="note">also, as default's: {chosenCa.inheritedText}</div>{/if}</dd>
+        {#if chosenCa.file}<dt>File</dt><dd class="mono">{chosenCa.file}</dd>{/if}
+      </dl>
+      {#for c in chosenCa.cas}
+      <h3>{c.cn}</h3>
+      <dl class="facts">
+        <dt>Issued by</dt><dd>{#if c.selfSigned}itself (a root){#else}{c.issuer}{/if}</dd>
+        <dt>Valid</dt><dd>{c.from} → {c.until} <span class="badge {c.tone}">{c.validText}</span></dd>
+        <dt>Key</dt><dd>{c.keyText}</dd>
+        <dt>SHA-256</dt><dd class="mono cert-sha">{c.sha256}</dd>
+      </dl>
+      {/for}
+      {#if chosenCa.stored}<div class="vs-buttons"><a class="btn" href="/certs/{chosenCa.stored.name}/pem">Download CA (PEM)</a>{#if admin}<a class="btn" href="/certs/{chosenCa.stored.name}/renew">Replace</a>{/if}</div>{/if}
+      {#if chosenCa.stored}<p class="row small-text"><a href="/audit?object={chosenCa.stored.name}">History of changes →</a></p>{/if}
+      {#if admin && chosenCa.stored && chosenCa.stored.usedBy.isEmpty}
+      <a class="btn" href="/certs/{chosenCa.stored.name}/delete">Delete {chosenCa.stored.name}…</a>
+      {/if}
+    </div>
+  </aside>
+  {/if}
+</div>
+{/if}
+{/if}

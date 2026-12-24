@@ -1,0 +1,16 @@
+{#include auth-layout}
+{#title}Log in{/title}
+      <h1>Admin Console</h1>
+      {#if sso}<a class="btn primary sso" href="/login/sso" hx-boost="false">Sign in with {sso}</a>
+      <p class="muted or">or with a console account{#if adminsOnly}: <b>admins only</b> while {sso} sign-in is on{/if}</p>{/if}
+      {#if passwordChanged}<p class="ok" role="status">Your password is changed. Log in with the new one.</p>{/if}
+      {#if setupDone}<p class="ok" role="status">The first admin is ready. Log in with the name and password you chose.</p>{/if}
+      {#if failed}<p class="alert" role="alert">Wrong name or password.{#if adminsOnly} Not an admin? Sign in with {sso}.{/if}</p>{/if}
+      {#if wait}<p class="alert" role="alert">Too many wrong passwords from this address. Wait a minute, then try again.</p>{/if}
+      <form method="post" action="/login"><input type="hidden" name="{inject:formToken.parameterName}" value="{inject:formToken.token}">
+        <label>Name <input name="name" autocomplete="username" required autofocus></label>
+        <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+        <button class="btn primary" type="submit">Log in</button>
+      </form>
+      <a class="link" href="/login/forgot">Forgot your password?</a>
+{/include}

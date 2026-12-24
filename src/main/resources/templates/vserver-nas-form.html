@@ -1,0 +1,116 @@
+{#include layout}
+{#if navSection}<span data-nav-section="{navSection}" hidden></span>{/if}
+{#title}{#if creating}Add NAS client{#else}Edit {f.name}{/if} · {name}{/title}
+<div class="page-head">
+  <div><h1>{#if creating}Add NAS client{#else}Edit {f.name}{/if}</h1><p>A switch, access point, controller or gateway that sends requests to {name}.</p></div>
+  <div class="actions"><a class="btn" href="{back}">Cancel</a></div>
+</div>
+{#if problem}<p class="notice bad" role="alert">{problem}</p>{/if}
+{#if loopbackHost}<p class="notice warn" role="alert">{name} listens on {loopbackHost}, a loopback address: only programs on the RADIUS servers themselves reach it. A switch, access point or gateway gets no answer there; choose "all addresses" with Edit on {name}'s <a href="/vservers/{name}">General tab</a> before using it with real devices.</p>{/if}
+<div class="vs-with-aside">
+<form id="nas-form" method="post" action="{#if creating}/vservers/{name}/nas/new{#else}/vservers/{name}/nas/{f.name}/edit{/if}{fromQuery}" class="vs-form-page">
+  {! htmx 4 sends nothing for a trigger on the form element itself: the device snippet follows from a wrapper inside it !}
+  <div class="vs-form-page" hx-post="/vservers/{name}/nas/device" hx-trigger="change, input delay:600ms" hx-sync="this:replace" hx-target="#nas-device-box" hx-swap="outerHTML">
+  {#csrf /}
+  {#if !creating}<div hx-post="/vservers/{name}/nas/{f.name}/changes" hx-trigger="change, input delay:600ms" hx-sync="this:replace" hx-target="#nas-changes" hx-swap="outerHTML">{/if}
+  {#if !creating}<input type="hidden" name="version" value="{e.version}"><input type="hidden" name="entry" value="{f.name}"><input type="hidden" name="editing" value="on">{/if}
+  <section class="card"><header><h2>Basics</h2></header><div class="body vs-form vs-cols-2">
+    {#if creating}
+    <label>Name<input class="mono" name="entry" value="{f.name}" pattern="[A-Za-z0-9][A-Za-z0-9_\-]\{0,62}" maxlength="63" required autofocus spellcheck="false" autocomplete="off">
+      <span class="note">unique; used in logs, records and rules</span>
+      {#if problems.get('name')}<span class="field-problem">{problems.get('name')}</span>{/if}</label>
+    {#else}
+    <label>Name<input class="mono" value="{f.name}" disabled><span class="note">fixed: logs and records name it</span></label>
+    {/if}
+    <label>Virtual server<input value="{name}" disabled><span class="note">answers on its ports: {ports}</span></label>
+    <label>Address<input class="mono" name="address" value="{f.address}" spellcheck="false">
+      <span class="note">an address or a range like 10.0.1.32/27; {#if offer.radsec || offer.dtls || offer.tacacsTls}empty only for a device known by its certificate alone{#else}needed: every transport of {name} comes from an address{/if}</span>
+      {#if catchAllRange}<span class="note">an address inside the catch-all's range (<span class="mono">{catchAllRange}</span>) is matched first, by this entry, with this entry's secret</span>{/if}
+      {#if problems.get('address')}<span class="field-problem">{problems.get('address')}</span>{/if}</label>
+    <label>Vendor<select name="vendor">
+        <option value=""{#if !f.vendor} selected{/if}>default (standard attributes)</option>
+        {#for x in vendors}<option value="{x}"{#if f.vendor == x} selected{/if}>{x}</option>{/for}
+        {#if f.vendor && !vendors.contains(f.vendor)}<option value="{f.vendor}" selected>{f.vendor}</option>{/if}
+      </select><span class="note">decides which vendor attributes replies carry</span>
+      {#if problems.get('vendor')}<span class="field-problem">{problems.get('vendor')}</span>{/if}</label>
+    <div class="vs-info wide">{#if creating}{#if offer.udp || offer.tcp}Shared secret, for RADIUS over UDP{#if offer.tcp} and TCP{/if} from its address: made by the servers when you add it, stored encrypted, and shown once then.{#else}No shared secret of its own: {name}'s devices are known by their certificates{#if offer.tacacsPlain}, or by a TACACS+ key made when you add it{/if}.{/if}
+      {#else if canNewSecret || f.usesTacacsKey}{#if canNewSecret}<label class="inline"><input type="checkbox" name="newSecret" value="on"{#if f.newSecret} checked{/if}> Make a new shared secret</label>{/if}{#if f.usesTacacsKey}<label class="inline"><input type="checkbox" name="newKey" value="on"{#if f.newKey} checked{/if}> Make a new TACACS+ key</label>{/if}
+      <span class="note">shown once after saving; the device must get it at the same time, its requests with the old one are dropped from then on</span>{/if}</div>
+  </div></section>
+
+  <section class="card"><header><h2>Transports</h2><span class="spacer"></span><span class="muted">those {name} listens on</span></header><div class="body vs-form">
+    {#if problems.get('transports')}<span class="field-problem">{problems.get('transports')}</span>{/if}
+    {#if offer.udp}<label class="inline"><input type="checkbox" name="udp" value="on"{#if f.udp} checked{/if}{#if creating} data-follows-certificate{/if}> RADIUS over UDP <span class="muted">· 802.1X logins and accounting, from its address, with its shared secret; needs an address · untick for a device that uses only the transports below</span></label>
+    {#else}<p class="note">{name} has no RADIUS over UDP: the device reaches it on the transports below only.</p>{/if}
+    {#if offer.radsec}
+    <label class="inline"><input type="checkbox" name="radsec" value="on" data-enables="radsecIdentity"{#if f.radsec} checked{/if}> RadSec <span class="muted">· RADIUS over TLS with a certificate</span></label>
+    <div class="vs-indent">
+      <label>Certificate name<input class="mono" name="radsecIdentity" value="{f.radsecIdentity}" spellcheck="false">
+        <span class="note">a name its certificate must carry (common name, DNS name, e-mail); without an address it is known by this alone, from any address. The certificate must be signed by {#if radsecCas}<span class="mono">{radsecCas}</span>{#else}the servers' RadSec CA (radsec.ca){/if}. Over RadSec the shared secret is <span class="mono">radsec</span> (RFC 6614), not the UDP one.</span>
+        {#if problems.get('radsecIdentity')}<span class="field-problem">{problems.get('radsecIdentity')}</span>{/if}</label>
+    </div>
+    {/if}
+    {#if offer.dtls}
+    <label class="inline"><input type="checkbox" name="dtls" value="on" data-enables="dtlsIdentity"{#if f.dtls} checked{/if}> RADIUS over DTLS <span class="muted">· RADIUS over UDP with TLS and a certificate</span></label>
+    <div class="vs-indent">
+      <label>Certificate name<input class="mono" name="dtlsIdentity" value="{f.dtlsIdentity}" spellcheck="false">
+        <span class="note">as for RadSec: signed by {#if radsecCas}<span class="mono">{radsecCas}</span>{#else}the servers' RadSec CA (radsec.ca){/if}; without an address it is known by this alone. Over DTLS the shared secret is <span class="mono">radius/dtls</span> (RFC 7360).</span>
+        {#if problems.get('dtlsIdentity')}<span class="field-problem">{problems.get('dtlsIdentity')}</span>{/if}</label>
+    </div>
+    {/if}
+    {#if offer.tcp}
+    <label class="inline"><input type="checkbox" name="tcp" value="on"{#if f.tcp} checked{/if}> RADIUS over TCP <span class="muted">· from its address, with its shared secret</span></label>
+    <p class="notice warn vs-indent-note">Plain TCP is not encrypted, like UDP: use it on a trusted network, or RadSec instead.</p>
+    {/if}
+    {#if offer.tacacs}
+    <fieldset><legend>TACACS+ <span class="note">· admins logging in to the device</span></legend>
+      <div class="vs-choices" role="radiogroup" aria-label="TACACS+">
+        <label><input type="radio" name="tacacs" value="off"{#if f.tacacs == 'off'} checked{/if}><span>not used</span></label>
+        {#if offer.tacacsTls}<label><input type="radio" name="tacacs" value="tls"{#if f.tacacs == 'tls'} checked{/if}><span><b>over TLS</b> (recommended)<br><span class="note">the device's certificate, signed by {#if tacacsCas}<span class="mono">{tacacsCas}</span>{#else}the servers' TACACS+ CA (tacacs.tls.ca){/if}</span></span></label>
+        <fieldset class="vs-indent" data-enabled-by="tacacs=tls"><label>Certificate name<input class="mono" name="tacacsIdentity" value="{f.tacacsIdentity}" spellcheck="false">
+          <span class="note">a name its certificate must carry; without an address it is known by this alone</span>
+          {#if problems.get('tacacsIdentity')}<span class="field-problem">{problems.get('tacacsIdentity')}</span>{/if}</label></fieldset>{/if}
+        {#if offer.tacacsPlain}<label><input type="radio" name="tacacs" value="plain"{#if f.tacacs == 'plain'} checked{/if}><span><b>plain, with a key</b><br><span class="note">the key is made by the servers and shown once. Plain TACACS+ only obfuscates with the key: passwords and commands cross the network readable to anyone who has the key; prefer TLS</span></span></label>{/if}
+      </div>
+      {#if problems.get('tacacs')}<span class="field-problem">{problems.get('tacacs')}</span>{/if}
+    </fieldset>
+    {/if}
+  </div></section>
+
+  <section class="card nas-radius-only"><header><h2>Advanced</h2><span class="spacer"></span><span class="muted">RADIUS only</span></header><div class="body vs-form vs-cols-2">
+    <label>Message-Authenticator on logins<select name="accessMessageAuthenticator">
+        <option value="required"{#if f.accessMessageAuthenticator == 'required' || !f.accessMessageAuthenticator} selected{/if}>required (recommended)</option>
+        <option value="optional"{#if f.accessMessageAuthenticator == 'optional'} selected{/if}>optional</option>
+      </select><span class="note">protects against BlastRADIUS</span>
+      {#if problems.get('accessMessageAuthenticator')}<span class="field-problem">{problems.get('accessMessageAuthenticator')}</span>{/if}</label>
+    <label>… on accounting<select name="messageAuthenticator">
+        <option value=""{#if !f.messageAuthenticator} selected{/if}>optional</option>
+        <option value="required"{#if f.messageAuthenticator == 'required'} selected{/if}>required</option>
+      </select></label>
+    <label>Devices behind this entry<select name="identity">
+        <option value=""{#if !f.identity || f.identity == 'source-ip'} selected{/if}>one device: its address</option>
+        <option value="nas-identifier"{#if f.identity == 'nas-identifier'} selected{/if}>by NAS-Identifier</option>
+        <option value="called-station-id"{#if f.identity == 'called-station-id'} selected{/if}>by Called-Station-Id (MAC), for NAT and cloud Wi-Fi</option>
+      </select>
+      <span class="note">how the servers tell its devices apart when several send from this address: one device (a switch, a gateway); by NAS-Identifier, the name each device sends; by MAC, for access points behind one NAT address, each counted, registered or blocked on its own (the Access points list)</span>{#if problems.get('identity')}<span class="field-problem">{problems.get('identity')}</span>{/if}</label>
+    <label>Stale session timeout<input class="mono w-s" name="idleTimeout" value="{f.idleTimeout}" placeholder="the cluster's" spellcheck="false">
+      <span class="note">a session this device sends no accounting for this long is closed, as its Accounting-Stop was lost: about 3 × the interim interval, such as 15m. Not the Idle-Timeout sent to devices (RFC 2865, attribute 28), which comes from the identity stores</span>
+      {#if problems.get('idleTimeout')}<span class="field-problem">{problems.get('idleTimeout')}</span>{/if}</label>
+  </div></section>
+  {#if !creating}</div>{/if}
+  </div>
+  <div class="save-bar nas-save-bar">
+  {#if !creating}{#include vserver-nas-changes /}{/if}
+  {#if confirm}<div class="notice warn vs-confirm" role="alert"><b>One more step: your password.</b> <span>This replaces or removes a secret the device uses: it gets no answer until it is set up again. Nothing is saved until you confirm.</span>
+    <label>Your password<input name="confirmPassword" type="password" autocomplete="current-password" required autofocus>
+      {#if problems.get('confirmPassword')}<span class="field-problem">{problems.get('confirmPassword')}</span>{/if}</label>
+    {#if needsCode}<label>Code from your app<input name="code" inputmode="numeric" autocomplete="one-time-code" required maxlength="11" spellcheck="false"></label>{/if}</div>{/if}
+  <details class="vs-preview-strip" data-copy-from="nas-device-box"><summary><b>On the device</b> <span class="muted">what to set on it · show</span></summary><div data-preview-copy></div></details>
+  <div class="vs-buttons"><button type="submit" class="btn primary">{#if confirm}Confirm and save{#else if creating}Add NAS client{#else}Save changes{/if}</button><a class="btn" href="{back}">Cancel</a></div>
+  </div>
+</form>
+<aside class="card vs-device"><header><h2>On the device</h2></header><div class="body stack">
+  {#include vserver-nas-device /}
+</div></aside>
+</div>
+{/include}

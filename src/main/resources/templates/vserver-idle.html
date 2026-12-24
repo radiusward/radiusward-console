@@ -1,0 +1,7 @@
+{! The transports a virtual server listens on that no device may use yet, with the way to add one !}
+{#if !idle.isEmpty}
+<section class="card vs-attention"><header><h2>Listening, but no device can use it yet</h2><span class="spacer"></span><span class="badge warn">{idle.size} transport{#if idle.size != 1}s{/if}</span></header><div class="body stack">
+  <ul class="vs-idle">{#for t in idle}<li><b>{t.label}</b> <span class="mono">{t.protocolLabel} {t.portsText}</span>: {#if t.key == 'udp'}no NAS client with an address{#else if t.key == 'radsec' || t.key == 'dtls' || t.key == 'tacacs-tls'}no NAS client with {t.label}; one known by its certificate needs no address{#else if t.key == 'tacacs-plain'}no NAS client with a TACACS+ key{#else}no NAS client with {t.label}{/if}</li>{/for}</ul>
+  {#if admin}<div class="vs-buttons"><a class="btn primary" href="/vservers/{name}/nas/new">+ Add a NAS client</a></div>{/if}
+</div></section>
+{/if}

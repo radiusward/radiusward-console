@@ -1,0 +1,84 @@
+{! The access points behind one entry that tells them apart by MAC (the servers' ADR 0077): l is its listing !}
+<section class="card" id="access-points" aria-labelledby="ap-{l.entry}">
+  <header><h2 id="ap-{l.entry}">Access points</h2><span class="note">&nbsp;behind <span class="mono">{l.entry}</span></span>
+    <span class="spacer"></span>
+    {#if l.ok}{#if l.refusesUnknown}<span class="badge ok">only registered ones answered</span>{#else}<span class="badge warn">new ones answered and listed</span>{/if}{/if}</header>
+  {#if apDone}<div class="body"><p class="notice ok" role="status">{apDone}</p></div>{/if}
+  {#if apProblem}<div class="body"><p class="notice bad" role="alert">{apProblem}</p></div>{/if}
+  {#if !l.ok}
+  <div class="body"><p class="notice warn" role="alert">{l.problem}</p></div>
+  {#else}
+  <form class="filters" method="get" action="/vservers/{name}/nas#access-points">
+    <input type="search" name="apq" value="{apSearch}" placeholder="MAC or name" aria-label="Search access points by MAC or name">
+    {#if apState}<input type="hidden" name="aps" value="{apState}">{/if}
+    <div class="seg" role="group" aria-label="Access points by state">
+      <a href="/vservers/{name}/nas?{apQuery}#access-points"{#if !apState} aria-current="true"{/if}>All {l.all}</a>
+      <a href="/vservers/{name}/nas?aps=registered{apQuery}#access-points"{#if apState == 'registered'} aria-current="true"{/if}>Registered {l.registered}</a>
+      <a href="/vservers/{name}/nas?aps=new{apQuery}#access-points"{#if apState == 'new'} aria-current="true"{/if}>New {l.fresh}</a>
+      <a href="/vservers/{name}/nas?aps=silent{apQuery}#access-points"{#if apState == 'silent'} aria-current="true"{/if}>Silent {l.silent}</a>
+      <a href="/vservers/{name}/nas?aps=blocked{apQuery}#access-points"{#if apState == 'blocked'} aria-current="true"{/if}>Blocked {l.blocked}</a>
+    </div>
+    <button type="submit" class="btn small">Search</button>
+  </form>
+  {#if l.rotating}<div class="body"><p class="note">Secret rotation: <b>{l.onCurrent}</b> access point{#if l.onCurrent != 1}s{/if} already send the new secret, <b>{l.onPrevious}</b> still the previous one. Access points not heard from since the rotation show no secret.</p></div>{/if}
+  <table class="vs-nas list-wraps ap-list">
+    <thead><tr><th>Access point (MAC)</th><th class="col-fold">Name</th><th>Last request</th><th class="num">Requests</th>{#if l.guestsCounted}<th class="num col-fold">Guests</th>{/if}{#if l.rotating}<th class="col-fold">Secret</th>{/if}<th>Status</th><th></th></tr></thead>
+    <tbody>
+    {#for d in l.devices}
+      <tr>
+        <td><span class="mono">{d.mac}</span>{#if d.name}<div class="cert-sub nas-under">{d.name}</div>{/if}</td>
+        <td class="col-fold">{#if d.name}{d.name}{#else}<span class="muted">—</span>{/if}</td>
+        <td>{#if !d.seen}<span class="muted">never heard from</span>{#else if d.silent}<span class="badge bad">silent · {d.lastSeenText}</span>{#else}{d.lastSeenText}{/if}{#if d.lastFrom}<div class="note mono">from {d.lastFrom}</div>{/if}</td>
+        <td class="num">{#if d.seen}{d.requests}<div class="note">{d.accepted} accepted · {d.rejected} rejected</div>{#else}<span class="muted">—</span>{/if}{#if l.guestsCounted && d.guests != null}<div class="note nas-under">{d.guests} guests</div>{/if}</td>
+        {#if l.guestsCounted}<td class="num col-fold">{#if d.guests != null}{d.guests}{#else}<span class="muted">—</span>{/if}</td>{/if}
+        {#if l.rotating}<td class="col-fold">{#if d.onPreviousSecret}<span class="badge warn">previous</span>{#else if d.onCurrentSecret}<span class="badge ok">new</span>{#else}<span class="muted">not since</span>{/if}</td>{/if}
+        <td>{#if d.blocked}<span class="badge bad">blocked</span>{#else if d.registered}<span class="badge ok">registered</span>{#else}<span class="badge warn">new</span>{/if}{#if d.refused > 0}<div class="note">{d.refused} refused</div>{/if}{#if l.rotating}<div class="nas-under">{#if d.onPreviousSecret}<span class="badge warn">previous secret</span>{#else if d.onCurrentSecret}<span class="badge ok">new secret</span>{#else}<span class="note">not since the new secret</span>{/if}</div>{/if}</td>
+        <td class="vs-row-actions">{#if admin}
+          {#if d.isNew}
+          <form method="post" action="/vservers/{name}/nas/access-points/{l.entry}/{d.key}/register" class="ap-inline">{#csrf /}
+            <input name="apName" maxlength="{apNameMax}" placeholder="name" aria-label="Name for access point {d.mac}">
+            <button class="btn small" type="submit" aria-label="Register access point {d.mac}">Register</button></form>
+          <form method="post" action="/vservers/{name}/nas/access-points/{l.entry}/{d.key}/block" class="ap-inline" data-confirm="Block {d.mac}? It gets no answer from then on, and its guests cannot log in.">{#csrf /}
+            <button class="btn small danger" type="submit" aria-label="Block access point {d.mac}">Block</button></form>
+          {#else if d.blocked}
+          <form method="post" action="/vservers/{name}/nas/access-points/{l.entry}/{d.key}/unblock" class="ap-inline">{#csrf /}
+            <input type="hidden" name="apName" value="{d.name}">
+            <button class="btn small" type="submit" aria-label="Unblock access point {d.mac}">Unblock</button></form>
+          <form method="post" action="/vservers/{name}/nas/access-points/{l.entry}/{d.key}/remove" class="ap-inline" data-confirm="Remove {d.mac} from the register? It is a new access point again{#if l.refusesUnknown} and stays refused, as unknown ones are{/if}.">{#csrf /}
+            <button class="btn small" type="submit" aria-label="Remove access point {d.mac}">Remove</button></form>
+          {#else}
+          <details class="ap-rename"><summary class="btn small">Rename</summary>
+            <form method="post" action="/vservers/{name}/nas/access-points/{l.entry}/{d.key}/rename" class="ap-inline">{#csrf /}
+              <input name="apName" value="{d.name}" maxlength="{apNameMax}" aria-label="New name for access point {d.mac}">
+              <button class="btn small" type="submit">Save</button></form></details>
+          <form method="post" action="/vservers/{name}/nas/access-points/{l.entry}/{d.key}/block" class="ap-inline" data-confirm="Block {d.mac}{#if d.name} ({d.name}){/if}? It gets no answer from then on, and its guests cannot log in.">{#csrf /}
+            <input type="hidden" name="apName" value="{d.name}">
+            <button class="btn small danger" type="submit" aria-label="Block access point {d.mac}">Block</button></form>
+          <form method="post" action="/vservers/{name}/nas/access-points/{l.entry}/{d.key}/remove" class="ap-inline" data-confirm="Remove {d.mac}{#if d.name} ({d.name}){/if} from the register?{#if l.refusesUnknown} Unknown access points are refused: it gets no answer from then on.{/if}">{#csrf /}
+            <button class="btn small" type="submit" aria-label="Remove access point {d.mac}">Remove</button></form>
+          {/if}
+        {/if}</td>
+      </tr>
+    {/for}
+    {#if l.devices.isEmpty}<tr><td colspan="8" class="muted">{#if apSearch || apState}None matches. <a href="/vservers/{name}/nas#access-points">Show all</a>{#else}No access point has sent a request yet.{/if}</td></tr>{/if}
+    </tbody>
+  </table>
+  <div class="table-foot">
+    Each access point by the MAC in its Called-Station-Id, as every RADIUS server heard it; only requests with the right secret count. Silent: no request for over an hour.
+    {#if l.refusesUnknown}Access points not registered get no answer: register a new one to let its guests in.{#else}New access points are answered; to answer only registered ones, set "APs not registered" to refused in Edit.{/if}
+    Blocked ones get no answer either way.
+    {#if l.notListed > 0}<b>{l.notListed}</b> more were seen than the servers list (server.nas.devices.max).{/if}
+    {#if l.guestsProblem}<span class="muted">Guests {l.guestsProblem}.</span>{/if}
+  </div>
+  {#if admin}
+  <details class="body ap-import"><summary>Import access points…</summary>
+    <form method="post" action="/vservers/{name}/nas/access-points/{l.entry}/import" class="vs-form">{#csrf /}
+      <label>One per line: MAC, name, state (registered, the default, or blocked)
+        <textarea name="csv" rows="5" class="mono" spellcheck="false" placeholder="mac,name,state&#10;a4:83:e7:00:11:22,lobby-ap-1&#10;f0-9f-c2-41-7a-03,cafe-ap,blocked"></textarea></label>
+      <span class="note">for staging a rollout: registered before they are plugged in. Nothing is imported if a line is wrong.</span>
+      <div class="vs-buttons"><button class="btn primary" type="submit">Import</button></div>
+    </form>
+  </details>
+  {/if}
+  {/if}
+</section>

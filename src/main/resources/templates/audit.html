@@ -1,0 +1,130 @@
+{#include layout}
+{#title}Audit log{/title}
+<div class="page-head">
+  <div><h1>Audit log</h1><p>What the team and the console itself did, in plain words. Kept for {keptDays} days. Admins only.</p></div>
+  <div class="actions">
+    <form method="post" action="/audit/export" hx-boost="false">
+      {#csrf /}
+      <input type="hidden" name="q" value="{f.val(f.q)}"><input type="hidden" name="who" value="{f.val(f.who)}">
+      <input type="hidden" name="area" value="{f.val(f.area)}"><input type="hidden" name="kind" value="{f.val(f.kind)}">
+      <input type="hidden" name="period" value="{f.val(f.period)}"><input type="hidden" name="from" value="{f.val(f.from)}">
+      <input type="hidden" name="to" value="{f.val(f.to)}"><input type="hidden" name="object" value="{f.val(f.object)}">
+      <input type="hidden" name="address" value="{f.val(f.address)}"><input type="hidden" name="vs" value="{f.val(f.vs)}">
+      <input type="hidden" name="quiet" value="{f.val(f.quiet)}">
+      <button class="btn" type="submit" title="The entries the filters match, as CSV; the export itself is recorded here">Export these entries</button>
+    </form>
+  </div>
+</div>
+{#if notice}<p class="notice warn" role="alert">{notice}</p>{/if}
+
+<div class="split audit-split">
+  <section class="card">
+    <form class="filters audit-filters" method="get" action="/audit" data-autosubmit>
+      <div class="line">
+        <input type="search" id="audit-search" name="q" value="{f.val(f.q)}" placeholder="Search text, name or address"
+          aria-label="Search audit log" data-search-as-you-type autocomplete="off">
+        <select name="who" aria-label="Who">
+          {#for w in who}<option value="{w.value}"{#if w.value == f.val(f.who)} selected{/if}>{w.label}</option>{/for}
+        </select>
+        <select name="area" aria-label="Area">
+          <option value="">Every area</option>
+          {#for a in areas}<option value="{a}"{#if a == f.val(f.area)} selected{/if}>{a}</option>{/for}
+        </select>
+        <input type="hidden" name="kind" value="{f.val(f.kind)}">
+        {#if f.val(f.object)}<input type="hidden" name="object" value="{f.object}">{/if}
+        {#if f.val(f.address)}<input type="hidden" name="address" value="{f.address}">{/if}
+        {#if f.val(f.vs)}<input type="hidden" name="vs" value="{f.vs}">{/if}
+        <button class="btn small no-js" type="submit">Show</button>
+      </div>
+      <div class="line">
+        <div class="seg" aria-label="Kind">
+          {#for t in tabs}<a href="/audit?{#if tabQuery}{tabQuery}&{/if}kind={t.key}"{#if t.key == kindNow} aria-current="true"{/if}>{t.label}</a>{/for}
+        </div>
+        {#if f.val(f.object)}<a class="badge accent" href="/audit">about {f.object} ✕</a>{/if}
+        {#if f.val(f.vs)}<a class="badge accent" href="/audit">virtual server {f.vs} and its NAS clients ✕</a>{/if}
+        {#if f.val(f.address)}<a class="badge accent" href="/audit">from {f.address} ✕</a>{/if}
+        {#if !f.val(f.kind)}<a class="chip{#if f.val(f.quiet) == 'true'} on{/if}" href="/audit?{#if quietToggle}{quietToggle}{/if}">Hide sign-ins{#if f.val(f.quiet) == 'true'} ✕{/if}</a>{/if}
+        <span class="spacer"></span>
+        <span class="period">
+          <select name="period" aria-label="Period">
+            <option value=""{#if f.val(f.period) == ''} selected{/if}>Any time</option>
+            <option value="today"{#if f.val(f.period) == 'today'} selected{/if}>Today</option>
+            <option value="7d"{#if f.val(f.period) == '7d'} selected{/if}>7 days</option>
+            <option value="30d"{#if f.val(f.period) == '30d'} selected{/if}>30 days</option>
+            <option value="90d"{#if f.val(f.period) == '90d'} selected{/if}>90 days</option>
+            <option value="400d"{#if f.val(f.period) == '400d'} selected{/if}>400 days</option>
+            <option value="range"{#if f.val(f.period) == 'range'} selected{/if}>From … to …</option>
+          </select>
+          {#if f.val(f.period) == 'range'}
+          <input type="datetime-local" name="from" value="{f.val(f.from)}" aria-label="From (date and time)">
+          <span class="muted">–</span>
+          <input type="datetime-local" name="to" value="{f.val(f.to)}" aria-label="To (date and time, included)">
+          {/if}
+        </span>
+      </div>
+    </form>
+    <div class="table-head-line"><span>{#if fetched > 0}{firstNumber}–{lastNumber} of {/if}{total} {entries}, newest first</span><span class="spacer"></span>
+      {#if paged}<a class="btn small" href="/audit?{filterQuery}">Newest</a>{/if}
+      {#if older}<a class="btn small" href="/audit?{#if filterQuery}{filterQuery}&{/if}before={older}&n={nextNumber}">Older →</a>{/if}</div>
+    <div class="nas-scroll"><table class="audit-table">
+      <thead><tr><th>Time</th><th>Who</th><th>Object</th><th>What happened</th></tr></thead>
+      <tbody>
+        {#for r in rows}
+        {#if r.dayHeader}<tr class="day-row"><td colspan="4">{r.dayHeader}</td></tr>{/if}
+        <tr{#if r.selected} class="selected"{/if}>
+          <td class="mono when"><a href="/audit?{#if filterQuery}{filterQuery}&{/if}entry={r.id}" title="{r.day}">{r.time}</a></td>
+          <td>{#if r.whoMuted}<span class="muted">{r.who}</span>{#else}{r.who}{/if}{#if r.address}<div class="muted mono small-text">{r.address}</div>{/if}</td>
+          <td class="wrap">{#if r.objectGone}<a class="mono muted" href="/audit?object={r.object}" title="Deleted since: its history">{r.object}</a> <span class="muted">deleted</span>{#else if r.objectLink}<a class="mono" href="{r.objectLink}">{r.object}</a>{#else if r.object}<span class="mono">{r.object}</span>{/if}</td>
+          <td class="wrap"><span class="badge {r.kindClass}">{r.kind}</span> {r.sentence}{#if r.confirmed} <span class="muted" title="The password was asked again for this, and given">· password confirmed</span>{/if}</td>
+        </tr>
+        {#else}
+        <tr><td colspan="4" class="muted">No entries match.</td></tr>
+        {/for}
+      </tbody>
+    </table></div>
+    <div class="table-foot">
+      <span>{rows.size} of {total} {entries}{#if paged} (older ones){/if} · times in {offset}</span>
+      <span class="spacer"></span>
+      {#if paged}<a class="btn small" href="/audit?{filterQuery}">Newest</a>{/if}
+      {#if older}<a class="btn small" href="/audit?{#if filterQuery}{filterQuery}&{/if}before={older}&n={nextNumber}">Older →</a>{/if}
+    </div>
+  </section>
+
+  {#if panel}
+  <aside class="card" aria-label="Audit entry">
+    <header><h2>{panel.title}</h2><span class="badge {panel.kindClass}">{panel.kind}</span>
+      <a class="close-x" href="/audit?{filterQuery}" aria-label="Close">✕</a></header>
+    <div class="body">
+      <dl class="facts">
+        <dt>By</dt><dd>{#if panel.byLink}<a href="{panel.byLink}">{panel.by}</a>{#else}{panel.by}{/if}{#if panel.address} · <span class="mono">{panel.address}</span>{/if}</dd>
+        <dt>When</dt><dd>{panel.when}</dd>
+        <dt>Object</dt><dd>{#if panel.objectLink}<a href="{panel.objectLink}">{panel.object}</a>{#else}{panel.object}{/if}</dd>
+        <dt>Area</dt><dd>{panel.area}</dd>
+        {#if panel.undoneBy}<dt>Undone</dt><dd><a href="/audit?{#if filterQuery}{filterQuery}&{/if}entry={panel.undoneBy}">at {panel.undoneAt} →</a></dd>{/if}
+      </dl>
+      <p class="row small-text">
+        <a href="{panel.whoLink}">All entries by {panel.by}</a>
+        {#if panel.addressLink}· <a href="{panel.addressLink}">All from {panel.address}</a>{/if}
+        {#if panel.objectFilterLink}· <a href="{panel.objectFilterLink}">All about this {panel.objectKind}</a>{/if}
+      </p>
+    </div>
+    {#if panel.details}
+    <div class="body panel-section">
+      <h3>{#if panel.diff}Before and after{#else}Details{/if}</h3>
+      <table class="audit-diff">
+        {#for d in panel.details}
+        {#if d.before != null}
+        <tr><td>{d.field}</td><td><span class="was">{d.before}</span></td><td><span class="now">{d.after}</span></td></tr>
+        {#else}
+        <tr><td>{d.field}</td><td colspan="2">{d.value}</td></tr>
+        {/if}
+        {/for}
+      </table>
+      <p class="note">Secrets are never recorded: a changed password or key appears only as "changed".</p>
+    </div>
+    {/if}
+    <div class="body"><p class="note">Entry {panel.id}. Nobody can edit or delete entries from the console.</p></div>
+  </aside>
+  {/if}
+</div>
+{/include}

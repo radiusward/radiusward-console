@@ -1,0 +1,28 @@
+{#include auth-layout}
+{#title}Forgot your password{/title}
+{#if sent}
+      <h1>Check your e-mail</h1>
+      <p class="muted">If <b>{name}</b> exists and may reset its password by e-mail, a link is on its way. It works once,
+        for a short time.</p>
+      <p class="note">Nothing after a few minutes? Look in spam, or ask an admin.</p>
+      <a class="btn" href="/login">Back to log in</a>
+{#else if byEmail}
+      <h1>Forgot your password?</h1>
+      <p class="muted">Enter your name. If your account may reset its password by e-mail, we send a link to the address
+        an admin set for you.</p>
+      <form method="post" action="/login/forgot"><input type="hidden" name="{inject:formToken.parameterName}" value="{inject:formToken.token}">
+        <label>Name <input name="name" autocomplete="username" required autofocus maxlength="64"></label>
+        <button class="btn primary" type="submit">Send the link</button>
+      </form>
+      <a class="link" href="/login">Back to log in</a>
+      <p class="note">No address, or an admin? Ask an admin to reset your password. The last admin uses
+        <code>radiusward-console admin reset-password</code> on the console's host.</p>
+{#else}
+      <h1>Forgot your password?</h1>
+      <p class="muted">Ask an admin of this console to reset it. They give you a temporary password; when you log in with
+        it, you choose your own.</p>
+      <p class="note">The last admin, or when no admin can log in: on the console's host, run
+        <code>radiusward-console admin reset-password &lt;name&gt;</code>.</p>
+      <a class="btn" href="/login">Back to log in</a>
+{/if}
+{/include}

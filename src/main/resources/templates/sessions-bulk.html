@@ -1,0 +1,59 @@
+{#include layout}
+{#title}{#if action == 'change'}Change{#else}Disconnect{/if} every matching session · Active sessions{/title}
+<div class="page-head">
+  <div><h1>{#if action == 'change'}Change{#else}Disconnect{/if} every matching session</h1>
+    <p>The sessions {words}: <b>{count.grouped}</b> now{#if tooMany} — more than {max.grouped}{/if}. {#if action == 'change'}A CoA-Request{#else}A Disconnect-Request{/if} goes to each by its key, at most {rate} a second so no NAS is flooded (about {seconds} s). Sessions that start after this are not included. NAS vendors: <span class="mono">{vendors}</span>.</p></div>
+  <div class="actions"><a class="btn" href="/sessions{#if back}?{back}{/if}">Cancel</a></div>
+</div>
+{#if off}
+<section class="card"><div class="body"><p class="notice warn">The console reads sessions from the RADIUS servers' PostgreSQL: set <span class="mono">RADIUSWARD_ACCOUNTING_DB_URL</span>.</p></div></section>
+{#else if !canSend}
+<section class="card"><div class="body"><p class="notice warn">The console has no token for the servers' CoA API: set RADIUSWARD_COA_API_TOKEN to their <span class="mono">coa.api.token</span>.</p></div></section>
+{#else if tooMany}
+<section class="card"><div class="body"><p class="notice warn">More than {max} sessions match: narrow the filter (a NAS client, a virtual server, a search or the start time).</p></div></section>
+{#else if count == 0}
+<section class="card"><div class="body"><p class="notice warn">No session matches the filter any more.</p></div></section>
+{#else}
+<section class="card">
+  <form class="body vs-form" method="post" action="/sessions/bulk">
+    {#csrf /}
+    <input type="hidden" name="q" value="{f.q}"><input type="hidden" name="vs" value="{f.vs}"><input type="hidden" name="nas" value="{f.nas}"><input type="hidden" name="ssid" value="{f.ssid}"><input type="hidden" name="via" value="{f.via}"><input type="hidden" name="started" value="{f.started}">{#if f.quiet}<input type="hidden" name="quiet" value="true">{/if}{#if f.big}<input type="hidden" name="big" value="true">{/if}<input type="hidden" name="action" value="{action}">
+    {#if startProblem}<p class="notice warn">{startProblem}</p>{/if}
+    {#if preview != null}
+    <input type="hidden" name="kind" value="{kind}"><input type="hidden" name="value" value="{value}"><input type="hidden" name="down" value="{down}"><input type="hidden" name="up" value="{up}"><input type="hidden" name="custom" value="{custom}"><input type="hidden" name="send" value="true">
+    {#if action == 'change'}<div><span class="u-fw-550">Will be sent to each as</span>
+      <pre class="mono u-preview">{preview}</pre></div>{/if}
+    <p class="notice warn"><b>{count.grouped} {#if count == 1}session{#else}sessions{/if}</b> {words} will be {#if action == 'change'}changed{#else}disconnected: their devices log in again, or stay out if their users were changed in the stores first{/if}.</p>
+    {#if typeCount}
+    <label><span>Type <b>{count.grouped}</b>, the number of sessions, to confirm</span><input name="confirmCount" inputmode="numeric" autocomplete="off" required class="u-w-8em" spellcheck="false">
+      {#if countProblem}<span class="field-problem">{countProblem}</span>{/if}</label>
+    {/if}
+    {#if stepUp}
+    <div class="notice warn vs-confirm">
+      <b>Confirm it's you.</b> <span>This {#if action == 'change'}changes{#else}ends{/if} {count.grouped} {#if count == 1}session{#else}sessions{/if}. After this you won't be asked again for 5 minutes.</span>
+      <label>Your password<input name="confirmPassword" type="password" autocomplete="current-password" required autofocus>
+        {#if passwordProblem}<span class="field-problem">{passwordProblem}</span>{/if}</label>
+      {#if needsCode}<label>Code from your app<input name="code" inputmode="numeric" autocomplete="one-time-code" required maxlength="11" spellcheck="false"></label>{/if}
+    </div>
+    {/if}
+    <p class="note">One entry in the audit log, with the filter and how many each NAS answered.</p>
+    <div class="vs-buttons"><button type="submit" class="btn {#if action == 'change'}primary{#else}danger{/if}">{#if action == 'change'}Send CoA to {count.grouped}{#else}Disconnect {count.grouped}{/if}</button><a class="btn" href="/sessions">Cancel</a></div>
+    {#else}
+    <div class="vs-choices" role="radiogroup" aria-label="What to change">
+      <label><input type="radio" name="kind" value="vlan"{#if kind == 'vlan' || !kind} checked{/if}> <span><b>Change VLAN</b> <span class="note">· Tunnel-Private-Group-Id, the same for every vendor (RFC 3580)</span></span></label>
+      <div class="vs-indent u-choice-field" data-shown-when="kind=vlan"><label>VLAN<input class="mono u-w-12em" name="vlan" value="{#if kind == 'vlan'}{value}{/if}" placeholder="130 or guests"></label></div>
+      <label><input type="radio" name="kind" value="timeout"{#if kind == 'timeout'} checked{/if}> <span><b>Session time</b> <span class="note">· Session-Timeout</span></span></label>
+      <div class="vs-indent u-choice-field" data-shown-when="kind=timeout"><label>Minutes from now<input class="mono u-w-8em" name="minutes" value="{#if kind == 'timeout'}{value}{/if}" placeholder="60"></label></div>
+      <label><input type="radio" name="kind" value="speed"{#if kind == 'speed'} checked{/if}{#if !speedVendor} disabled{/if}> <span><b>Limit speed</b> <span class="note">· {#if speedVendor}for {vendor}, every matching session's vendor{#else}only when every matching session's NAS is MikroTik, or every one Huawei{/if}</span></span></label>
+      {#if speedVendor}<span class="vs-indent u-choice-field u-row" data-shown-when="kind=speed"><label>Down, Mbit/s<input class="mono u-w-7em" name="down" value="{down}" placeholder="10"></label><label>Up, Mbit/s<input class="mono u-w-7em" name="up" value="{up}" placeholder="5"></label></span>{/if}
+      <label><input type="radio" name="kind" value="reauth"{#if kind == 'reauth'} checked{/if}{#if vendor != 'cisco'} disabled{/if}> <span><b>Reauthenticate</b> <span class="note">· {#if vendor == 'cisco'}every matching session's NAS is Cisco{#else}only when every matching session's NAS is Cisco{/if}</span></span></label>
+      <label><input type="radio" name="kind" value="custom"{#if kind == 'custom'} checked{/if}> <span><b>Custom</b> <span class="note">· attributes as in a users file; if the servers refuse them, the action stops at the first session</span></span></label>
+      <div class="vs-indent u-choice-field" data-shown-when="kind=custom"><label>Attributes<textarea class="mono" name="custom" rows="3" placeholder='Filter-Id = "guests"' spellcheck="false">{custom}</textarea></label></div>
+    </div>
+    {#if problem}<p class="field-problem">{problem}</p>{/if}
+    <div class="vs-buttons"><button type="submit" class="btn">Show what will be sent</button><a class="btn" href="/sessions">Cancel</a></div>
+    {/if}
+  </form>
+</section>
+{/if}
+{/include}

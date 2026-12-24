@@ -1,0 +1,19 @@
+{#include layout}
+{#title}Close {old.label}? · {name} · Virtual servers{/title}
+<div class="page-head">
+  <div><h1>Close {old.label}?</h1><p>{name}'s old {old.carries} port, still open after it moved{#if now} to <span class="mono">{now}</span>{/if}.</p></div>
+  <div class="actions"><a class="btn" href="/vservers/{name}">Cancel</a></div>
+</div>
+<section class="card narrow-card"><div class="body stack">
+  <ul>
+    <li>{#if old.tcp}{old.connections} connection{#if old.connections != 1}s{/if}{#else}{old.requests} request{#if old.requests != 1}s{/if}{/if} reached it since the move{#if (old.tcp && old.connections > 0) || (!old.tcp && old.requests > 0)}: a device still sends to it{/if}</li>
+    <li>devices still sending to it get no answer from then on{#if now}: they must use <span class="mono">{now}</span>{/if}</li>
+    <li>it closes on every RADIUS server within seconds; nothing else of {name} changes</li>
+  </ul>
+  <form method="post" action="/vservers/{name}/ports/{old.port}/close">
+    {#csrf /}
+    <div class="vs-buttons"><button type="submit" class="btn danger">Close {old.label}</button><a class="btn" href="/vservers/{name}">Cancel</a></div>
+  </form>
+  <p class="note">Recorded in the audit log.</p>
+</div></section>
+{/include}

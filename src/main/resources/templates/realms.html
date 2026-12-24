@@ -1,0 +1,156 @@
+{#include layout}
+{#title}Realms and pools{/title}
+<div class="page-head">
+  <div><h1>Realms and pools</h1><p>Logins of the form <span class="mono">user@realm</span> forwarded to other RADIUS servers (home servers), and the address pools radiusward hands out. Those of the configuration file are changed in the file. Those of a virtual server of the database are changed here.</p></div>
+</div>
+{#if done}<p class="notice ok" role="status">{done}</p>{/if}
+{#if problem}<p class="notice bad" role="alert">{problem}</p>{/if}
+{#if !p.ok}<p class="notice bad" role="alert">{p.problem}</p>{/if}
+{#for s in p.staleServers}<p class="notice warn" role="status">{s.name} has not reported its proxies since {s.updatedText}: it may be down; its home servers' state below is as it last was.</p>{/for}
+
+{#if p.ok}
+<p class="status-strip"><b>{status.realms}</b>&nbsp;realm{#if status.realms != 1}s{/if} · <b>{status.homes}</b>&nbsp;home server{#if status.homes != 1}s{/if}{#if status.homes > 0}
+  · {#if status.notAnswering > 0}<span class="badge warn">{status.notAnswering} not answering</span>{#else}<span class="muted">all answer</span>{/if}
+  · {#if status.drained > 0}<span class="badge warn">{status.drained} drained</span>{#else}<span class="muted">none drained</span>{/if}{/if}
+  · <b>{status.pools}</b>&nbsp;pool{#if status.pools != 1}s{/if}{#if status.usesKnown} · {status.inUseText} addresses in use
+  · {#if status.nearlyFull > 0}<span class="badge bad">{status.nearlyFull} nearly full</span>{#else}<span class="muted">none nearly full</span>{/if}{/if}{#if vs} <span class="muted">· {vs}</span>{/if}</p>
+<form class="filters cert-filters" method="get" action="/realms">
+  <select name="vs" aria-label="Virtual server"><option value="">Every virtual server</option>{#for v in virtualServers}<option value="{v}"{#if vs == v} selected{/if}>{v}</option>{/for}</select>
+  <button type="submit" class="btn small">Filter</button>{#if vs} <a class="btn small" href="/realms">Clear</a>{/if}
+</form>
+
+{#if vs && rows.isEmpty && pools.isEmpty}
+<section class="card"><div class="body cert-empty">
+  <h2>{vs} forwards nothing and hands out no addresses</h2>
+  <p class="muted">Its logins are decided by its own stores and no pool gives its devices an address: they get theirs from the controller's or gateway's DHCP. <a href="/realms">Every virtual server's realms and pools</a>.</p>
+</div></section>
+{#else}
+<div class="split cert-split{#if chosen || chosenPool} cert-open{/if}">
+  <div class="stack">
+    <section class="card">
+      <header><h2>Proxy realms</h2><span class="spacer"></span><span class="muted">user@realm goes to the realm's home servers</span>{#if canAddRealm} <a class="btn small" href="/realms/new{#if vs}?vs={vs}{/if}" title="for a virtual server of the database">+ New realm</a>{/if}</header>
+      <div class="nas-scroll"><table>
+        <thead><tr><th>Realm</th><th>Home servers</th><th class="fold-col">Logins since start</th><th>Status</th></tr></thead>
+        <tbody>
+        {#for r in rows}
+          <tr{#if chosen && chosen.key == r.key} class="selected"{/if}>
+            <td><a class="mono" href="/realms?selected={r.selectKey}{vsQuery}">{r.name}</a><div class="cert-sub">{#for v in r.shownVirtualServers}<span class="badge">{v}</span> {/for}{#if r.moreVirtualServers > 0}<details class="inline-more"><summary class="muted">and {r.moreVirtualServers} more</summary><span class="muted">{#for v in r.virtualServers}{v}{#if v_hasNext}, {/if}{/for}</span></details>{/if}</div><div class="muted cert-sub fold-under">{r.requests} logins since start{#if r.acceptedShare}, {r.acceptedShare} accepted{/if}</div></td>
+            <td class="cert-wrap">{#if r.realm.discover}found in DNS <span class="muted">(RFC 7585)</span>{#else}server group <span class="mono">{r.goesTo}</span>{/if}<div class="muted cert-sub">{r.how}</div><div class="muted cert-sub">User-Name sent as <span class="mono">{r.userName}</span></div></td>
+            <td class="cert-wrap fold-col">{r.requests}{#if r.acceptedShare}<div class="muted cert-sub">{r.acceptedShare} accepted{#if r.rejected > 0} · {r.rejected} rejected{/if}</div>{/if}</td>
+            <td>{#if r.state.tone}<span class="badge {r.state.tone}">{r.state.text}</span>{#else}<span class="muted">{r.state.text}</span>{/if}</td>
+          </tr>
+        {/for}
+        {#if !proxying.isEmpty && !vs}<tr><td class="mono muted">any other realm, or none</td><td class="cert-wrap" colspan="3"><span class="muted">{#if p.unknownRealms}{p.unknownRealms}{#else}decided here, by the identity stores{/if}{#if !decidingHere.isEmpty}; {#for d in decidingHere}{d}{#if d_hasNext}, {/if}{/for} forward{#if decidingHere.size == 1}s{/if} nothing{/if}</span></td></tr>{/if}
+        {#if rows.isEmpty}<tr><td colspan="4" class="muted">No proxy realms{#if vs} for {vs}{/if}: every login is decided here.</td></tr>{/if}
+        </tbody>
+      </table></div>
+    </section>
+    {#if !homes.isEmpty}
+    <section class="card">
+      <header><h2>Home servers</h2><span class="spacer"></span><span class="muted">checked {p.checkedText}</span> <a class="btn small" href="/realms{#if vs}?vs={vs}{/if}">Refresh</a></header>
+      <div class="nas-scroll"><table>
+        <thead><tr><th>Server</th><th class="home-col">Server group or realm</th><th class="home-col">Transport</th><th>Status checks</th><th class="num fold-col">Since start</th>{#if admin}<th></th>{/if}</tr></thead>
+        <tbody>
+        {#for h in homes}
+          <tr><td><span class="mono">{h.address}</span>{#if h.discovered}<div class="muted cert-sub">{h.keptText}</div>{/if}<div class="muted cert-sub home-under">{h.usedBy} · {h.transportText}</div></td>
+            <td class="home-col">{h.usedBy}</td><td class="home-col">{h.transportText}</td>
+            <td>{#if h.state.tone}<span class="badge {h.state.tone}">{h.state.text}</span>{#else}<span class="muted">{h.state.text}</span>{/if}{#if h.roundTripMillis > 0} {h.roundTripMillis} ms{/if}{#if h.byServer.size > 1}{#for o in h.onServers}<div class="muted cert-sub">{o.server}: {o.text}</div>{/for}{/if}<div class="muted cert-sub fold-under">{h.accepted} accepted · {h.rejected} rejected · {h.timeouts} timeouts</div></td>
+            <td class="num fold-col">{h.accepted} accepted<div class="muted cert-sub">{h.rejected} rejected · {#if h.timeouts > 0}<b>{h.timeouts} timeouts</b>{#else}0 timeouts{/if}</div></td>
+            {#if admin}<td class="vs-row-actions">{#if !h.discovered}{#if h.drained}<form method="post" action="/realms/homes/{h.name}/resume" class="ap-inline">{#csrf /}{#if vs}<input type="hidden" name="back" value="{vs}">{/if}<button class="btn small" type="submit" aria-label="Resume home server {h.address} ({h.name})">Resume</button></form>{#else}<a class="btn small" href="/realms/homes/{h.name}/drain{#if vs}?back={vs}{/if}" aria-label="Drain home server {h.address} ({h.name})">Drain…</a>{/if}{/if}</td>{/if}</tr>
+        {/for}
+        </tbody>
+      </table></div>
+      <p class="note card-note">Rejected: the home server said no; timeouts: it said nothing, after {#if p.timeoutText}{p.timeoutText}{#else}the proxy's retries{/if}. Drained: out of its server group for maintenance, its status checks going on. No answer yet: not known to be down, but no request or status check has been answered. Load-balance by device: every round of one device's EAP login reaches the same home server.</p>
+      {#if p.anyDiscovered}<p class="note card-note">Found in DNS: the server's certificate must chain to the discovery CA and carry the SRV target's name, so a forged DNS answer cannot take the passwords.</p>{/if}
+    </section>
+    {/if}
+    <section class="card">
+      <header><h2>IP pools</h2><span class="spacer"></span><span class="muted">a user or group gets an address with the check item <span class="mono">Pool-Name := vpn</span></span>{#if canAddPool} <a class="btn small" href="/realms/pools/new{#if vs}?vs={vs}{/if}" title="for a virtual server with its own authentication settings">+ New pool</a>{/if}</header>
+      {#if canAddPool}<p class="note card-note">+ New pool adds one to a virtual server of the database with its own authentication settings; default's pools are the configuration file's.</p>{/if}
+      {#if p.poolsProblem}<p class="notice warn">{p.poolsProblem}</p>{/if}
+      <div class="nas-scroll"><table>
+        <thead><tr><th>Pool</th><th>Addresses</th><th>In use</th><th class="fold-col">When empty</th></tr></thead>
+        <tbody>
+        {#for o in pools}
+          <tr{#if chosenPool && chosenPool.key == o.key} class="selected"{/if}>
+            <td><a class="mono" href="/realms?selected={o.selectKey}{vsQuery}">{o.name}</a> {#if poolSource.get(o.name)}<span class="badge accent">console</span>{#else}<span class="badge">file</span>{/if}<div class="cert-sub">{#for v in o.shownVirtualServers}<span class="badge">{v}</span> {/for}{#if o.moreVirtualServers > 0}<details class="inline-more"><summary class="muted">and {o.moreVirtualServers} more</summary><span class="muted">{#for v in o.virtualServers}{v}{#if v_hasNext}, {/if}{/for}</span></details>{/if}</div><div class="muted cert-sub fold-under">when empty: {o.whenEmptyText}</div></td>
+            <td class="cert-wrap"><span class="mono">{o.addresses}</span><div class="muted cert-sub">sends <span class="mono">{o.attribute}</span></div></td>
+            <td>{#if o.inUse != null}{o.inUse} <span class="muted">of {o.size} · {o.percent} %</span>{#if o.tone != 'ok'} <span class="badge {o.tone}">nearly full</span>{/if}<div class="meter" role="img" aria-label="{o.percent} % in use"><div class="meter-fill {o.tone} {o.widthClass}"></div></div>{#else}<span class="muted" title="{o.problem}">not known</span>{/if}</td>
+            <td class="fold-col">{o.whenEmptyText}</td>
+          </tr>
+        {/for}
+        {#if pools.isEmpty}<tr><td colspan="4" class="muted">No IP pools{#if vs} for {vs}{/if}: addresses come from the NAS or its DHCP.</td></tr>{/if}
+        </tbody>
+      </table></div>
+    </section>
+  </div>
+
+  {#if chosen}
+  <aside class="card">
+    <header><h2>{chosen.name}</h2>{#if realmEditors.isEmpty}<span class="badge">file</span>{#else}<span class="badge accent">console</span>{/if}<a href="/realms{#if vs}?vs={vs}{/if}" class="close-x" aria-label="Close">✕</a></header>
+    <div class="body stack">
+      {#if chosen.state.tone == 'bad' || chosen.state.tone == 'warn'}<p class="notice {chosen.state.tone}">{chosen.state.text}</p>{/if}
+      <dl class="facts">
+        <dt>Who</dt><dd><span class="mono">alice@{chosen.name}</span> and <span class="mono">{chosen.name}\alice</span> go there; names of other realms, or none, are decided here</dd>
+        <dt>Home servers</dt><dd>{#if chosen.realm.discover}found in DNS (RFC 7585){#if chosen.keptText} <span class="note">· {chosen.keptText}</span>{/if}{#else}<span class="mono">{chosen.goesTo}</span>: {#if chosen.loadBalance}<b>load-balance by device</b> — every round of an EAP conversation reaches the same server{#else}<b>failover</b> — the first one that answers{/if}{/if}</dd>
+        <dt>Status checks</dt><dd>{chosen.statusText}</dd>
+        <dt>User-Name sent</dt><dd><span class="mono">{chosen.userName}</span>{#if !chosen.realm.strip} <span class="note">· EAP needs it: the outer name must match the EAP identity</span>{/if}</dd>
+        {#if chosen.requestsAdd || chosen.requestsRemove}<dt>Requests to it</dt><dd>{#if chosen.requestsAdd}adds <span class="mono">{chosen.requestsAdd}</span>{/if}{#if chosen.requestsRemove}{#if chosen.requestsAdd}; {/if}leaves out <span class="mono">{chosen.requestsRemove}</span>{/if}</dd>{/if}
+        <dt>Its answers</dt><dd>{#if chosen.answersFilter}left out before they reach the NAS: <span class="mono">{chosen.answersFilter}</span>{#if !chosen.vlanFromPartner} <span class="badge ok">✓</span><div class="note">a home server cannot put its users on one of our VLANs</div>{/if}{#else}passed to the NAS as they come{/if}{#if chosen.vlanFromPartner}<div class="note">its home servers can set the VLAN (Tunnel-Private-Group-Id): <span class="mono">post-proxy.remove</span> leaves it out</div>{/if}</dd>
+        <dt>Accounting</dt><dd>kept here like every session; sent on to the home servers only by a <span class="mono">radius</span> export</dd>
+        {#if chosen.coa}<dt>CoA</dt><dd>a home server may disconnect its users' sessions (relayed to the NAS)</dd>{/if}
+        <dt>Logins</dt><dd>{chosen.requests} since the RADIUS servers started{#if chosen.acceptedShare}, {chosen.acceptedShare} accepted, {chosen.timeouts} unanswered{/if}</dd>
+      </dl>
+      <p><a href="/audit?object={chosen.name}">History of changes →</a></p>
+      {#for e in realmEditors}
+      <div class="vs-buttons"><a class="btn small" href="/realms/edit?vs={e}&id={realmId}{#if vs}&back={vs}{/if}">Edit{#if realmEditors.size > 1} on {e}{/if}</a>
+        <a class="btn small danger" href="/realms/delete?vs={e}&id={realmId}{#if vs}&back={vs}{/if}" aria-label="Delete realm {chosen.name} of {e}">Delete…</a></div>
+      {/for}
+      <h3>On the RADIUS servers</h3>
+      <dl class="facts">
+      {#for h in chosen.homes}<dt class="mono">{h.host}:{h.port}</dt><dd>{#if tlsOf.get(h.host + ':' + h.port)}<span class="note">{tlsOf.get(h.host + ':' + h.port)}</span><br>{/if}server {h.serverId}: {#if h.drained}<b>drained</b>, out of its server group · {/if}{#if !h.alive}✗ no answer{#else if h.answered}✓ answers{#else}no answer yet: no request or status check answered{/if}{#if h.roundTripMillis > 0}, {h.roundTripMillis} ms{/if}</dd>{/for}
+      {#if chosen.homes.isEmpty}<dt>—</dt><dd class="muted">no home server yet</dd>{/if}
+      </dl>
+    </div>
+  </aside>
+  {/if}
+
+  {#if chosenPool}
+  <aside class="card">
+    <header><h2>{chosenPool.name}</h2>{#if poolSource.get(chosenPool.name)}<span class="badge accent">console</span>{#else}<span class="badge">file</span>{/if}<a href="/realms{#if vs}?vs={vs}{/if}" class="close-x" aria-label="Close">✕</a></header>
+    <div class="body stack">
+      {#if chosenPool.tone == 'bad' || chosenPool.tone == 'warn'}<p class="notice {chosenPool.tone}">{chosenPool.percent} % in use: {#if chosenPool.whenEmpty == 'reject'}once it is full, logins that need an address are refused{#else}once it is full, logins go on without an address{/if}.</p>{/if}
+      <dl class="facts">
+        <dt>Addresses</dt><dd class="mono">{chosenPool.addresses} <span class="note">· {chosenPool.size}</span></dd>
+        <dt>Who gets one</dt><dd>users and groups with <span class="mono">Pool-Name := {chosenPool.name}</span>, on {#for v in chosenPool.virtualServers}{v}{#if v_hasNext}, {/if}{/for}</dd>
+        <dt>Sends</dt><dd><span class="mono">{chosenPool.attribute}</span> in the Access-Accept</dd>
+        <dt>Same device</dt><dd>gets its previous address first (Calling-Station-Id), also when it reconnects before its Stop</dd>
+        <dt>Freed</dt><dd>when its Accounting-Stop is stored; a session that never sends one is closed by its NAS client's stale session timeout, and frees its address then</dd>
+        <dt>Held</dt><dd>{chosenPool.leaseText} after the Access-Accept until its Accounting-Start is stored, so a login that never starts does not keep an address</dd>
+        <dt>Kept in</dt><dd>the pools' PostgreSQL table <span class="mono">ip_pool</span>, shared by every RADIUS server: an address is never given twice</dd>
+        <dt>When empty</dt><dd>{chosenPool.whenEmptyText}</dd>
+      </dl>
+      <p><a href="/audit?object={chosenPool.name}">History of changes →</a></p>
+      {#if admin && poolSource.get(chosenPool.name)}
+      <div class="vs-buttons"><a class="btn small" href="/realms/pools/{chosenPool.name}/edit?vs={chosenPool.firstVirtualServer}{#if vs}&back={vs}{/if}">Edit</a>
+        <a class="btn small danger" href="/realms/pools/{chosenPool.name}/delete?vs={chosenPool.firstVirtualServer}{#if vs}&back={vs}{/if}" aria-label="Delete pool {chosenPool.name}">Delete…</a></div>
+      {/if}
+      <form class="filters" method="get" action="/realms"><input type="hidden" name="selected" value="{chosenPool.key}">{#if vs}<input type="hidden" name="vs" value="{vs}">{/if}
+        <input class="mono" type="search" name="q" value="{q}" placeholder="Address, user or MAC" aria-label="Find a lease"><button type="submit" class="btn small">Find</button></form>
+      {#if leases}
+      {#if leases.problem}<p class="notice warn">{leases.problem}</p>{#else}
+      <table><thead><tr><th>Address · state</th><th>User · MAC · NAS</th></tr></thead><tbody>
+        {#for l in leases.leases}<tr><td><span class="mono">{l.address}</span><div class="cert-sub">{#if l.held}<span class="badge warn">held</span> <span class="note">until {l.heldText}, no Start yet</span>{#if admin}<a class="btn small" href="/realms/pools/{chosenPool.name}/leases/{l.address}/release?vs={chosenPool.firstVirtualServer}{#if vs}&back={vs}{/if}" aria-label="Release {l.address}">Release…</a>{/if}{#else}<span class="badge ok">session</span> <span class="note">since {l.sinceText}</span>{#if canDisconnect && l.disconnectable} <a class="btn small" href="/realms/pools/{chosenPool.name}/leases/{l.address}/disconnect?user={l.user}&vs={l.virtualServer}" aria-label="Disconnect {l.user}">Disconnect…</a>{/if}{/if}</div></td>
+          <td class="cert-wrap">{l.user}{#if l.device || l.nas}<div class="muted mono cert-sub">{l.device}{#if l.device && l.nas} · {/if}{l.nas}</div>{/if}</td></tr>{/for}
+        {#if leases.leases.isEmpty}<tr><td colspan="2" class="muted">{#if q}No lease in use matches {q}.{#else}No address in use.{/if}</td></tr>{/if}
+      </tbody></table>
+      <p class="note">An address with a session is freed by its Accounting-Stop: {#if canDisconnect}Disconnect ends the session on its NAS, which then sends it{#else}end the session with <span class="mono">radiusward admin disconnect</span> (the console can once it has the servers' CoA token, RADIUSWARD_COA_API_TOKEN){/if}. A held one (no Start yet) frees itself after the pool's lease; Release frees it now.</p>
+      {#if leases.leases.size == 100}<p class="note">The first 100: search to narrow them down.</p>{/if}
+      {/if}
+      {/if}
+    </div>
+  </aside>
+  {/if}
+</div>
+{/if}
+{/if}

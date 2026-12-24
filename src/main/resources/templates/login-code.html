@@ -1,0 +1,14 @@
+{#include auth-layout}
+{#title}Your code{/title}
+      <h1>Enter your code</h1>
+      <p class="muted">Open your authenticator app and type the 6-digit code for <b>radiusward console</b> ({name}).
+        No phone? Use one of your recovery codes.</p>
+      {#if error}<p class="alert" role="alert">{error}</p>{/if}
+      <form method="post" action="/login/code">
+        {#csrf /}
+        <label>Code <input name="code" inputmode="numeric" autocomplete="one-time-code" required autofocus maxlength="11"
+          spellcheck="false"></label>
+        <button class="btn primary" type="submit">Continue</button>
+      </form>
+      <form method="post" action="/logout">{#csrf /}<button class="btn" type="submit">Log out</button></form>
+{/include}

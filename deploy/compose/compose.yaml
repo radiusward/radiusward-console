@@ -1,0 +1,66 @@
+# Copyright 2026 The radiusward Authors
+# SPDX-License-Identifier: Apache-2.0
+#
+# The console with its own PostgreSQL, for a first look or a small site (README: Install). Passwords are files in
+# ./secrets (or CONSOLE_SECRETS): readable by the container (chmod 0644) in a folder only you can open (chmod 0700).
+#   mkdir -m 0700 secrets && openssl rand -base64 24 > secrets/console_db && chmod 0644 secrets/console_db
+#   docker compose up -d --wait
+# Then open http://localhost:8080 — the console is in setup mode; its token:
+#   docker compose exec console cat /var/lib/radiusward-console/setup-token
+# It listens on localhost only: for other machines put a reverse proxy with HTTPS in front (the console's cookies are
+# HTTPS-only; browsers allow them on localhost).
+name: radiusward-console
+
+services:
+  console-db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: console
+      POSTGRES_USER: console
+      POSTGRES_PASSWORD_FILE: /run/secrets/console_db
+    secrets: [console_db]
+    volumes: [console-db:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U console -d console"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  console:
+    image: ${CONSOLE_IMAGE:-radiusward-console:dev}
+    depends_on:
+      console-db: { condition: service_healthy }
+    ports: ["127.0.0.1:${CONSOLE_PORT:-8080}:8080"]
+    environment:
+      QUARKUS_DATASOURCE_JDBC_URL: jdbc:postgresql://console-db:5432/console
+      QUARKUS_DATASOURCE_USERNAME: console
+      QUARKUS_DATASOURCE_PASSWORD_FILE: /run/secrets/console_db
+      # the first admin from settings instead of setup mode (add console_admin to secrets below):
+      # CONSOLE_INITIAL_ADMIN_NAME: admin
+      # CONSOLE_INITIAL_ADMIN_PASSWORD_FILE: /run/secrets/console_admin
+      # password reset by e-mail (add mail_password to secrets below):
+      # CONSOLE_PASSWORD_RESET_ENABLED: "true"
+      # CONSOLE_PUBLIC_URL: https://console.example.org
+      # CONSOLE_MAIL_FROM: radiusward console <console@example.org>
+      # CONSOLE_MAIL_HOST: smtp.example.org
+      # CONSOLE_MAIL_PORT: "587"
+      # CONSOLE_MAIL_SECURITY: starttls
+      # CONSOLE_MAIL_USERNAME: console@example.org
+      # CONSOLE_MAIL_PASSWORD_FILE: /run/secrets/mail_password
+      # the radiusward server's management API, for disconnects and CoA (add coa_token to secrets below):
+      # RADIUSWARD_API_URL: http://radiusward-server:9090
+      # RADIUSWARD_COA_API_TOKEN_FILE: /run/secrets/coa_token
+    secrets: [console_db]
+    volumes: [console-data:/var/lib/radiusward-console]
+    restart: unless-stopped
+
+secrets:
+  console_db: { file: "${CONSOLE_SECRETS:-./secrets}/console_db" }
+  # console_admin: { file: "${CONSOLE_SECRETS:-./secrets}/console_admin" }
+  # coa_token: { file: "${CONSOLE_SECRETS:-./secrets}/coa_token" }
+  # mail_password: { file: "${CONSOLE_SECRETS:-./secrets}/mail_password" }
+
+volumes:
+  console-db:
+  console-data:

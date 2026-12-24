@@ -1,0 +1,90 @@
+{#include layout}
+{#title}{#if theSession}Session of {#if theSession.user}{theSession.user}{#else}no name{/if} · {#if theSession.onlineNow}still open{#else}Ended sessions{/if}{#else}Raw records · Accounting{/if}{/title}
+<div class="page-head">
+  <div><h1>Accounting</h1>{#include accounting-tabs current=tab vs=f.vs /}</div>
+  {#if !r.off}<div class="actions"><a class="btn" href="/accounting/export{#if query}?{query}{/if}" download>Export CSV</a></div>{/if}
+</div>
+{#if r.off}
+<section class="card"><div class="body"><p>The console reads accounting from the RADIUS servers' PostgreSQL, read-only: set <span class="mono">RADIUSWARD_ACCOUNTING_DB_URL</span> when installing it (Settings → Connections shows whether it answers), with the PostgreSQL sink exporting the cluster's accounting there.</p></div></section>
+{#else}
+<div id="acct-live"{#if f.live && !chosen} data-live="5"{/if}>
+{#if r.cards}
+<p class="status-strip">{#if sinks && !sinks.problem && !sinks.sinks.isEmpty}{#if sinks.anyHoldsBack}<span class="badge bad">a required sink is behind</span>{#else if sinks.allCaughtUp}<span class="badge ok">all records stored</span>{#else}<span class="badge warn">behind</span>{#for k in sinks.sinks}{#if !k.caughtUp} <span class="mono">{k.name}</span> {k.stateText}{/if}{/for}{/if} · {/if}<b>{r.cards.perSecondText}</b> records a second{#if r.cards.newestText} · newest {r.cards.newestText}{/if}</p>
+{/if}
+</div>
+{#if theSession}
+<section class="card session-head">
+  <div class="body">
+    <h2 class="u-m-0">{#if theSession.user}<a href="/logins?user={theSession.user}&amp;window=7d" title="Their logins">{theSession.user}</a>{#else}no name{/if}
+      {#if theSession.onlineNow}<span class="badge ok">still open</span> <a class="btn small" href="/sessions?selected={theSession.key}#session">← Active sessions</a>{#else}<span class="badge{#if theSession.tone} {theSession.tone}{/if}">{theSession.badgeText}</span>{#if userOnline} <a class="badge ok" href="/sessions?q={theSession.user}" title="This user has a session open now">online now →</a>{/if}{/if}</h2>
+    <dl class="facts u-mt-8">
+      <dt>Where</dt><dd>{#if theSession.ssid}<a href="/accounting/sessions?ssid={theSession.ssid}&amp;window=7d"><span class="mono">{theSession.nas}</span> · SSID {theSession.ssid}</a>{#else if theSession.nasPortId}<a href="/accounting/sessions?q={theSession.nasPortId}&amp;window=7d"><span class="mono">{theSession.nas}</span> · {theSession.nasPortId}</a>{#else}<a class="mono" href="/accounting/sessions?nas={theSession.nas}&amp;window=7d">{theSession.nas}</a>{/if}</dd>
+      {#if theSession.mac || theSession.ip}<dt>Device</dt><dd class="mono">{#if theSession.mac}<a href="/logins?q={theSession.mac}&amp;window=7d" title="Its logins">{theSession.mac}</a>{/if}{#if theSession.mac && theSession.ip} · {/if}{#if theSession.ip}{theSession.ip}{/if}</dd>{/if}
+      <dt>Started</dt><dd>{#if startedText}{startedText}{#else}<span class="muted">no Start received</span>{/if}</dd>
+      {#if theSession.onlineNow}<dt>Last update</dt><dd>{lastText} · {theSession.timeText} · {theSession.dataText}</dd>
+      {#else if theSession.cause == 3}<dt>Last seen</dt><dd>{lastText} · {theSession.timeText} · {theSession.dataText}</dd>
+      <dt>Closed</dt><dd>by the cluster, after no update for the NAS client's idle timeout: the Stop was lost</dd>
+      {#else}<dt>Ended</dt><dd>{lastText} · {theSession.timeText} · {theSession.dataText}</dd>{/if}
+    </dl>
+  </div>
+</section>
+{/if}
+<div class="split cert-split{#if chosen} cert-open{/if}">
+<section class="card">
+  <form class="filters" method="get" action="/accounting">
+    {#if f.session}<input type="hidden" name="session" value="{f.session}">{#if back}<input type="hidden" name="from" value="{back}"><a class="btn small" href="{back}">← Ended sessions</a> {/if}<span class="badge">one session's records</span> <a class="btn small" href="/accounting{#if f.vs}?vs={f.vs}{/if}">All records</a>{#else}<input type="search" name="q" value="{f.q}" placeholder="User name, MAC or IP" aria-label="Search records" title="A user's exact name, a whole MAC, an address or a range: found at once however many records are kept">
+    <label class="u-fs-12" title="Part of a name, a session ID, an address or a MAC: reads every record of the time range, so it takes longer the more there are"><input type="checkbox" name="part" value="true"{#if f.part} checked{/if}> part of a name or ID</label>{/if}
+    <select name="type" aria-label="Record type"><option value="">Every type</option><option value="start"{#if f.type == 'start'} selected{/if}>Start</option><option value="interim"{#if f.type == 'interim'} selected{/if}>Interim</option><option value="stop"{#if f.type == 'stop'} selected{/if}>Stop</option><option value="on-off"{#if f.type == 'on-off'} selected{/if}>Accounting-On/Off</option></select>
+    <select name="vs" aria-label="Virtual server"><option value="">All virtual servers</option>{#for v in virtualServers}<option value="{v}"{#if f.vs == v} selected{/if}>{v}</option>{/for}</select>
+    <input name="nas" list="acct-nas" data-suggest="/sessions/nas-names" value="{f.nas}" placeholder="Any NAS client" aria-label="NAS client" autocomplete="off" spellcheck="false" class="u-w-12em"><datalist id="acct-nas">{#for n in nasNames}<option value="{n}">{/for}</datalist>
+    {#if !f.session}<select name="window" aria-label="Time range"><option value="today">Today</option><option value="15m"{#if f.window == '15m'} selected{/if}>Last 15 minutes</option><option value="7d"{#if f.window == '7d'} selected{/if}>7 days</option><option value="custom"{#if f.window == 'custom'} selected{/if}>Custom…</option></select>
+    <span data-shown-when="window=custom"><input type="datetime-local" name="from" value="{fromText}" aria-label="From"> <input type="datetime-local" name="to" value="{toText}" aria-label="To"></span>{/if}
+    <button type="submit" class="btn small">Show</button>{#if query && !f.session} <a class="btn small" href="/accounting">Clear</a>{/if}
+  </form>
+  {#if r.problem}<div class="body"><p class="notice warn">{r.problem}</p></div>{/if}
+  {#if timeline}<div class="timeline">{#for e in timeline}<span class="timeline-step{#if e[2]} {e[2]}{/if}"><b>{e[0]}</b> {e[1]}</span>{#if e_hasNext}<span class="timeline-arrow">→</span>{/if}{/for}</div>{/if}
+  <div class="list-bar">{#if r.totalText}<b>{r.totalText}</b> · {/if}{#if f.session}this session's records{#else if f.window == '15m'}the last 15 minutes{#else if f.window == 'today'}today{#else if f.window == '7d'}the last 7 days{#else}the chosen time{/if}, newest first{#if f.before} · older ones{/if}{#if f.live && !chosen} · <span data-live-state>following new records</span>{/if}<span class="spacer"></span>{#if f.live && !chosen}<button type="button" class="btn small" data-live-toggle>Pause</button>{/if}{#if f.before}<a class="btn small" href="/accounting{#if query}?{query}{/if}">Newest</a>{/if}{#if r.more}<a class="btn small" href="/accounting?{olderQuery}">Older →</a>{/if}</div>
+  <div class="nas-scroll" id="acct-rows"><table class="list-wraps">
+    <thead><tr><th>Stored</th><th>Type</th><th>User</th><th>NAS</th><th class="num">Duration</th><th class="num">Traffic</th></tr></thead>
+    <tbody>
+    {#for x in r.records}
+      <tr{#if chosen && chosen.record.id == x.id} class="selected"{/if}><td><a class="mono" title="{x.at}" href="/accounting?{#if here}{here}&amp;{/if}selected={x.id}">{x.atText}</a></td>
+        <td>{x.typeText}{#if x.causeText}<div class="cert-sub">{#if x.causeTone}<span class="badge bad">{x.causeText}</span>{#else}<span class="muted">{x.causeText}</span>{/if}</div>{/if}</td>
+        <td>{#if x.onOff}<span class="muted">{#if x.statusType == 7}NAS restarted: its sessions closed{#else}NAS stopping: its sessions closed{/if}</span>{#else if x.user}<a href="/accounting?{#if here}{here}&amp;{/if}selected={x.id}">{x.user}</a>{#else}<span class="muted">no name</span>{/if}{#if !f.vs} <span class="muted u-fs-12">· {x.virtualServer}</span>{/if}{#if x.mac || x.ip}<div class="muted cert-sub mono">{#if x.mac}<span class="u-nowrap">{x.mac}</span>{/if}{#if x.mac && x.ip} · {/if}{#if x.ip}<span class="u-nowrap">{x.ip}</span>{/if}</div>{/if}</td>
+        <td class="mono">{x.nas}{#if x.device}<div class="muted cert-sub">{x.device}</div>{/if}</td>
+        <td class="num">{x.timeText}</td><td class="num">{x.dataText}</td></tr>
+    {/for}
+    {#if r.records.isEmpty && !r.problem}<tr><td colspan="6" class="muted">No records match{#if !f.session}{#if f.window == '15m'} in the last 15 minutes{#else if f.window == 'today'} today{/if}{/if}.{#if f.searchKind == 'user'} <a href="/accounting?{query}&amp;part=true">Search part of a name or a session ID</a> (slower: it reads every record of the time range).{/if}</td></tr>{/if}
+    </tbody>
+  </table></div>
+  <div class="table-foot"><span class="spacer"></span>{#if f.before}<a class="btn small" href="/accounting{#if query}?{query}{/if}">Newest</a>{/if}{#if r.more}<a class="btn small" href="/accounting?{olderQuery}">Older →</a>{/if}</div>
+  <p class="note card-note">Every record is kept once, even when the NAS resent it{#if sinks}{#for kp in sinks.kept}; records for {kp.eventsText}, ended sessions {kp.sessionsText}{/for}{/if}. An Accounting-On or -Off closes its NAS's sessions — only the sending device's, for an entry that tells its devices apart by MAC. Open sessions: <a href="/sessions{#if f.vs}?vs={f.vs}{/if}">Active sessions →</a></p>
+</section>
+
+{#if chosen}
+<aside class="card">
+  <header><h2>{chosen.record.typeText}{#if chosen.record.user} of <a href="/logins?q={chosen.record.user}&amp;window=7d" title="Their logins">{chosen.record.user}</a>{/if}</h2><span class="spacer"></span>{#if chosen.record.sessionKey && !f.session}<a href="/accounting?session={chosen.record.sessionKey}">Its session's records →</a>{/if}<a href="/accounting{#if here}?{here}{/if}" class="close-x" aria-label="Close">✕</a></header>
+  <div class="body">
+    <dl class="facts">
+      <dt>Sent by the NAS</dt><dd>{#if chosen.sentText}{chosen.sentText} <span class="muted">(Event-Timestamp)</span>{#else}<span class="muted">not said: no Event-Timestamp</span>{/if}</dd>
+      <dt>Stored</dt><dd>{chosen.record.atText}{#if chosen.delayText} · {chosen.delayText}{/if}</dd>
+      <dt>NAS</dt><dd class="mono"><a href="/nas?q={chosen.record.nas}">{chosen.record.nas}</a>{#if chosen.nasIp} · {chosen.nasIp}{/if}{#if chosen.serverId != null} · server {chosen.serverId}{/if}</dd>
+      {#if chosen.record.device}<dt>Device</dt><dd class="mono">{chosen.record.device}</dd>{/if}
+      <dt>Virtual server</dt><dd><a href="/vservers/{chosen.record.virtualServer}/acct">{chosen.record.virtualServer}</a></dd>
+      {#if chosen.sessionId}<dt>Acct-Session-Id</dt><dd class="mono">{chosen.sessionId}</dd>{/if}
+      <dt>Record number</dt><dd class="mono" title="Its position in the cluster's log: later records have higher numbers">{chosen.record.position}</dd>
+      {#if !chosen.record.onOff}<dt>{#if chosen.record.statusType == 2}Session{#else}Session so far{/if}</dt><dd>{chosen.record.timeText} · {chosen.record.downText} down · {chosen.record.upText} up</dd>{/if}
+      {#if chosen.record.causeText}<dt>Ended by</dt><dd>{chosen.record.causeText}</dd>{/if}
+    </dl>
+  </div>
+  <div class="body u-bt">
+    <div class="u-row-center u-mb-8"><h2 class="u-fs-14 u-m-0">Attributes</h2><span class="spacer u-flex-1"></span>{#if !chosen.attributes.isEmpty}<textarea id="acct-attrs" hidden readonly>{chosen.attributesText}</textarea><button type="button" class="btn small" data-copy="acct-attrs">Copy</button>{/if}</div>
+    {#if chosen.attributes.isEmpty}<p class="note">None stored.</p>{#else}
+    <table>{#for a in chosen.attributes}<tr><td class="mono u-cell">{a.name}</td><td class="mono u-cell u-cell-wrap">{a.values}</td></tr>{/for}</table>
+    <p class="note u-mt-8">The ones with a column of their own first, then the rest as stored. A record stored with its raw attributes only shows those with a column.</p>{/if}
+  </div>
+</aside>
+{/if}
+</div>
+{/if}
+{/include}

@@ -1,0 +1,2 @@
+<div id="realms-changes" class="auth-changes" aria-live="polite">{#if changes.isEmpty}<span class="muted">Nothing changes yet.</span>{#else}<b>What changes when you save</b>
+  <ul>{#for c in changes}<li><span class="badge{#if c.kind == 'removed'} bad{#else if c.kind == 'added'} ok{#else} warn{/if}">{c.kind}</span> {c.text}</li>{/for}</ul>{/if}</div>

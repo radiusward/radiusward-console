@@ -1,0 +1,24 @@
+{#include layout}
+{#title}Delete {s.name}? · Certificates{/title}
+<div class="page-head">
+  <div><h1>Delete {s.name}?</h1><p>{#if s.ca}A trusted CA kept in the configuration database.{#else}A server certificate kept in the configuration database, with its key.{/if}</p></div>
+  <div class="actions"><a class="btn" href="/certs?selected=db:{s.name}">Cancel</a></div>
+</div>
+<section class="card vs-danger narrow-card"><div class="body stack">
+  <ul>
+    {#if s.ca}<li>devices' certificates signed by it are no longer trusted by anything that names it — nothing does now</li>
+    {#else}<li>the certificate and its private key go for good: the key cannot be downloaded first, and is not kept anywhere else</li>{/if}
+    <li>{#if s.usedBy.isEmpty}no virtual server names it, so nothing that answers devices changes{#else}named by {#for u in s.usedBy}<a href="/vservers/{u.virtualServer}">{u.virtualServer}</a>{#if u_hasNext}, {/if}{/for}: the servers refuse to delete it while one does{/if}</li>
+    <li>its audit history stays</li>
+  </ul>
+  {#if problem}<p class="notice bad" role="alert">{problem}</p>{/if}
+  <form method="post" action="/certs/{s.name}/delete" class="stack">
+    {#csrf /}
+    <input type="hidden" name="version" value="{s.version}">
+    <label><span>Your password</span><input name="password" type="password" autocomplete="current-password" required autofocus></label>
+    {#if needsCode}<label><span>Code from your app</span><input name="code" inputmode="numeric" autocomplete="one-time-code" required maxlength="11" spellcheck="false"></label>{/if}
+    <div class="vs-buttons"><button type="submit" class="btn danger">Delete {s.name}</button><a class="btn" href="/certs?selected=db:{s.name}">Cancel</a></div>
+  </form>
+  <p class="note">Recorded in the audit log.</p>
+</div></section>
+{/include}

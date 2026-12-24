@@ -1,0 +1,61 @@
+{#include layout}
+{#title}Usage counters and rules · {name} · Virtual servers{/title}
+<div class="page-head">
+  <div><h1>Usage counters and rules of {name}</h1><p>Limits per user by time or data, and a rules file over its Access-Accepts. The servers apply a change within seconds, without a restart.</p></div>
+  <div class="actions"><a class="btn" href="/vservers/{name}/authz">Cancel</a></div>
+</div>
+{#if problem || !summary.isEmpty}<div class="notice bad vs-summary" role="alert">
+  <b>Not saved{#if !summary.isEmpty}: {summary.size} {#if summary.size == 1}thing{#else}things{/if} to fix below{/if}.</b>
+  {#if problem}<p>{problem}</p>{/if}
+  {#if !summary.isEmpty}<ul>{#for line in summary}<li>{line}</li>{/for}</ul>{/if}
+</div>{/if}
+<section class="card"><form method="post" action="/vservers/{name}/authz/edit" class="body vs-form">
+  {#csrf /}
+  <input type="hidden" name="version" value="{v.version}">
+  <button type="submit" class="vs-default-submit" tabindex="-1" aria-hidden="true">Save</button>
+  {#if confirm}
+  <div class="notice warn vs-confirm" role="alert">
+    <b>One more step: confirm it's you.</b> <span>This changes who may log in on {name}, and for how long; nothing is saved until you do. After this you won't be asked again for 5 minutes.</span>
+    <label>Your password<input name="confirmPassword" type="password" autocomplete="current-password" required autofocus>
+      {#if problems.get('confirmPassword')}<span class="field-problem">{problems.get('confirmPassword')}</span>{/if}</label>
+    {#if needsCode}<label>Code from your app<input name="code" inputmode="numeric" autocomplete="one-time-code" required maxlength="11" spellcheck="false"></label>{/if}
+  </div>
+  {/if}
+  <fieldset><legend>Usage counters</legend>
+    <p class="note">A user whose check items hold a counter's check item, such as <span class="mono">Max-Daily-Session := 3600</span>, is limited by it: refused once used up, and given only what is left. An empty row is dropped.</p>
+    {#for c in f.rows}
+    <div class="limits-row">
+      <label>Name<input name="counter{c_index}.name" value="{c.name}" maxlength="40" spellcheck="false" placeholder="daily"{#if rowProblems.get(c_index).get('name')} aria-invalid="true"{/if}>
+        {#if rowProblems.get(c_index).get('name')}<span class="field-problem">{rowProblems.get(c_index).get('name')}</span>{/if}</label>
+      <label>Check item<input name="counter{c_index}.check" value="{c.check}" maxlength="64" spellcheck="false" placeholder="Max-Daily-Session"{#if rowProblems.get(c_index).get('check')} aria-invalid="true"{/if}>
+        {#if rowProblems.get(c_index).get('check')}<span class="field-problem">{rowProblems.get(c_index).get('check')}</span>{/if}</label>
+      <label>Counts<select name="counter{c_index}.kind">{#for k in f.kinds}<option value="{k}"{#if k == c.kind} selected{/if}>{#if k == 'time'}time online{#else}data (octets){/if}</option>{/for}</select></label>
+      <label>Starts again<select name="counter{c_index}.reset">{#for r in f.resets}<option value="{r}"{#if r == c.reset} selected{/if}>{#if r == 'weekly'}weekly, from Monday{#else}{r}{/if}</option>{/for}</select></label>
+      <label>Reply with what is left <span class="muted">(optional)</span><input name="counter{c_index}.reply" value="{c.reply}" maxlength="64" spellcheck="false" placeholder="Session-Timeout"{#if rowProblems.get(c_index).get('reply')} aria-invalid="true"{/if}>
+        {#if rowProblems.get(c_index).get('reply')}<span class="field-problem">{rowProblems.get(c_index).get('reply')}</span>{/if}</label>
+      <details class="limits-query"{#if c.query || rowProblems.get(c_index).get('query')} open{/if}><summary>Own query <span class="muted">(optional)</span></summary>
+        <label>SQL returning the usage<textarea name="counter{c_index}.query" rows="3" spellcheck="false" placeholder="empty: the PostgreSQL sink's sessions of {name}">{c.query}</textarea>
+          <span class="note">its parameters: the user name, the period's start and, if it takes a third, the virtual server's name</span>
+          {#if rowProblems.get(c_index).get('query')}<span class="field-problem">{rowProblems.get(c_index).get('query')}</span>{/if}</label></details>
+    </div>
+    {/for}
+    <div class="vs-buttons"><button type="submit" class="btn small" name="action" value="add">+ Another counter</button></div>
+  </fieldset>
+  <fieldset><legend>Where the usage is read</legend>
+    <p class="note">Empty: the RADIUS servers' own PostgreSQL sink. Unreachable: no answer, so the NAS asks its next RADIUS server.</p>
+    <label>JDBC URL<input name="sqlUrl" value="{f.sqlUrl}" spellcheck="false" placeholder="jdbc:postgresql://db:5432/radiusward"{#if problems.get('sqlUrl')} aria-invalid="true"{/if}>
+      {#if problems.get('sqlUrl')}<span class="field-problem">{problems.get('sqlUrl')}</span>{/if}</label>
+    <label>User<input name="sqlUser" value="{f.sqlUser}" spellcheck="false" autocomplete="off"></label>
+    <label>Password<input name="sqlPassword" type="password" autocomplete="new-password" placeholder="{#if f.hasSqlPassword}set: empty keeps it{#else}none{/if}"></label>
+  </fieldset>
+  <fieldset id="rules"><legend>Rules</legend>
+    <p class="note">A rules file applied to every Access-Accept: <span class="mono">if &lt;conditions&gt; { reply … / remove … / reject / stop }</span>. It lives on each RADIUS server; this sets its path only. A file that does not parse keeps the previous rules.</p>
+    <label>Rules file<input name="rules" value="{f.rules}" spellcheck="false" placeholder="/etc/radiusward/rules/{name}.rules"{#if problems.get('rules')} aria-invalid="true"{/if}>
+      {#if problems.get('rules')}<span class="field-problem">{problems.get('rules')}</span>{/if}</label>
+    <label>Checked for changes every<input name="rulesReload" value="{f.rulesReload}" spellcheck="false" placeholder="5s"{#if problems.get('rulesReload')} aria-invalid="true"{/if}>
+      {#if problems.get('rulesReload')}<span class="field-problem">{problems.get('rulesReload')}</span>{/if}</label>
+  </fieldset>
+  <div class="vs-buttons"><button type="submit" class="btn primary">{#if confirm}Confirm and save{#else}Save{/if}</button><a class="btn" href="/vservers/{name}/authz">Cancel</a>
+    <span class="note">Saving asks for your password, unless you confirmed it in the last 5 minutes.</span></div>
+</form></section>
+{/include}

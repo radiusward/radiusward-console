@@ -1,0 +1,17 @@
+<div class="connections" id="connection-checks">
+  <table>
+    <thead><tr><th>To</th><th>Where</th><th>For</th><th>Now</th></tr></thead>
+    <tbody>
+    {#for c in checks}
+      <tr><td class="wrap">{c.to}</td><td class="mono wrap">{c.where}</td><td class="wrap">{c.usedFor}</td>
+        <td class="wrap"><span class="badge {#if c.ok}ok{#else if c.state == 'off'}{#else}{c.state}{/if}">{#if c.ok}answers{#else if c.state == 'off'}not set{#else if c.state == 'warn'}check{#else}no answer{/if}</span><div class="note">{c.detail}</div></td></tr>
+    {/for}
+    </tbody>
+  </table>
+  <div class="body note">
+    <div class="row">Checked at {checkedAt} · <button type="button" class="link-button" hx-get="/settings/connections" hx-target="#connection-checks" hx-swap="outerHTML">Check again</button></div>
+    <p>The mail server and the sign-on provider are changed in their cards above. The console's database and the RADIUS
+      servers' address were set when the console was installed, in its configuration file or container settings, so
+      they can't be changed on this page: ask whoever runs the console.</p>
+  </div>
+</div>

@@ -1,0 +1,19 @@
+{#include auth-layout}
+{#title}{#if test}Test sign-in{#else}Sign-in{/if}{/title}
+{#if test}
+      <h1>Test sign-in with {label}</h1>
+      {#if worked}
+      <p class="ok" role="status">It worked: <b>{person.username}</b> signs in as <b>{role}</b>.</p>
+      <p class="muted">{label} sent the roles: {roles}. These settings count as tested; you can now turn sign-in with
+        {label} on in Settings.</p>
+      {#else}
+      <p class="alert" role="alert">{label} signed <b>{person.username}</b> in, but none of the roles it sent is mapped to a console role.</p>
+      <p class="muted">Roles sent: {roles}. Map one of them under Settings → Sign-in with {label}, save, and test again.</p>
+      {/if}
+      <a class="btn" href="/settings#sso">Back to Settings</a>
+{#else}
+      <h1>Sign-in didn't work</h1>
+      <p class="muted">{label} signed you in, but your account can't use this console. Ask an admin of the console.</p>
+      <a class="btn" href="/login">Back to log in</a>
+{/if}
+{/include}

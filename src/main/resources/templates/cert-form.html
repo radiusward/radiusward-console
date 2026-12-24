@@ -1,0 +1,41 @@
+{#include layout}
+{#title}{#if renewing}{#if kind == 'ca'}Replace{#else}Renew{/if} {name}{#else if kind == 'ca'}Add a trusted CA{#else}Add a server certificate{/if} · Certificates{/title}
+<div class="page-head">
+  <div><h1>{#if renewing}{#if kind == 'ca'}Replace{#else}Renew{/if} {name}{#else if kind == 'ca'}Add a trusted CA{#else}Add a server certificate{/if}</h1>
+    <p>{#if renewing && kind == 'ca'}The CA certificates pasted here replace the current ones under the same name: every virtual server that trusts it checks devices' certificates against them within a minute, without a restart.{#else if kind == 'ca'}CA certificates a device's certificate must be signed by, for EAP-TLS, RadSec, DTLS or TACACS+ over TLS. Choose it afterwards on a virtual server — its Edit form for RadSec, DTLS and TACACS+ over TLS, its Authentication tab for EAP-TLS — where how revoked certificates are checked is set too.{#else}A certificate and its private key for EAP, RadSec, DTLS or TACACS+ over TLS. It is checked before it is saved; the key is kept encrypted and never shown again.{/if}{#if renewing} Every virtual server that names it gets the new one within a minute, without a restart.{/if}</p></div>
+  <div class="actions"><a class="btn" href="/certs{#if renewing}?selected=db:{name}{/if}">Cancel</a></div>
+</div>
+{#if message}<p class="notice bad" role="alert">{message}</p>{/if}
+{#if problems.get('')}<p class="notice bad" role="alert">{problems.get('')}</p>{/if}
+<div class="split cert-split cert-open cert-form-split">
+  <section class="card">
+    <form class="body vs-form" method="post" action="{#if renewing}/certs/{name}/renew{#else}/certs/new{/if}">
+      {#csrf /}
+      <input type="hidden" name="kind" value="{kind}">
+      <div class="vs-form" hx-post="/certs/check" hx-trigger="input delay:600ms" hx-target="#cert-check" hx-swap="outerHTML" hx-sync="this:replace">
+      {#if renewing}<input type="hidden" name="version" value="{renewing.version}"><input type="hidden" name="current" value="{name}">
+      {#let now=renewing.certificates}{#if !now.isEmpty}<dl class="facts cert-now"><dt>Now</dt><dd>{now.get(0).cn}{#if now.get(0).namesText} · <span class="mono">{now.get(0).namesText}</span>{/if}<div class="note">signed by {now.get(0).issuerCn} · until {now.get(0).until} · {#if renewing.usedBy.isEmpty}not in use{#else}used by {#for u in renewing.usedBy}{u.virtualServer}{#if u_hasNext}, {/if}{/for}{/if}</div></dd></dl>{/if}{/let}
+      {#else}
+      <label>Name<input class="mono" name="name" value="{name}" pattern="[A-Za-z0-9][A-Za-z0-9._\-]\{0,62}" maxlength="63" required autofocus spellcheck="false" autocomplete="off">
+        <span class="note">letters, digits, ., - and _; settings name it as <span class="mono">db:&lt;name&gt;</span></span>
+        {#if problems.get('name')}<span class="field-problem">{problems.get('name')}</span>{/if}</label>
+      {/if}
+      <label>{#if kind == 'ca'}CA certificates (PEM){#else}Certificate chain (PEM){/if}<textarea class="mono" name="pem" rows="8" required spellcheck="false" placeholder="-----BEGIN CERTIFICATE-----">{pem}</textarea>
+        <span class="note">{#if kind == 'ca'}one or more CA certificates{#else}the certificate first, then its intermediates; not the root{/if}</span>
+        {#if problems.get('pem')}<span class="field-problem">{problems.get('pem')}</span>{/if}</label>
+      {#if kind != 'ca'}
+      <label>Private key (PEM)<textarea class="mono secret" name="key" rows="4"{#if !confirm} required{/if} spellcheck="false" autocomplete="off" placeholder="{#if confirm}kept from before: leave it empty{#else}-----BEGIN PRIVATE KEY-----{/if}"></textarea>
+        <span class="note">unencrypted PKCS#8 (<span class="mono">openssl pkcs8 -topk8 -nocrypt</span> converts one); kept encrypted on the servers, never downloadable{#if problems.get('key') || message || !problems.isEmpty}. Paste it again: it is not sent back to the page{/if}</span>
+        {#if problems.get('key')}<span class="field-problem">{problems.get('key')}</span>{/if}</label>
+      {/if}
+      </div>
+      {#if problems.get('kind')}<span class="field-problem">{problems.get('kind')}</span>{/if}
+      {#if confirm}<div class="notice warn vs-confirm" role="alert"><b>One more step: your password.</b> <span>This replaces what devices check{#if !renewing.usedBy.isEmpty}, on {#for u in renewing.usedBy}{u.virtualServer}{#if u_hasNext}, {/if}{/for}{/if}. Nothing is saved until you confirm.{#if kind != 'ca'} The key you pasted is kept for this step: no need to paste it again.{/if}</span>
+        <label>Your password<input name="confirmPassword" type="password" autocomplete="current-password" required autofocus>
+          {#if problems.get('confirmPassword')}<span class="field-problem">{problems.get('confirmPassword')}</span>{/if}</label>
+        {#if needsCode}<label>Code from your app<input name="code" inputmode="numeric" autocomplete="one-time-code" required maxlength="11" spellcheck="false"></label>{/if}</div>{/if}
+      <div class="vs-buttons"><button type="submit" class="btn primary">{#if confirm}Confirm and {#if kind == 'ca'}replace{#else}renew{/if}{#else if renewing}{#if kind == 'ca'}Replace{#else}Renew{/if} {name}{#else if kind == 'ca'}Add trusted CA{#else}Add certificate{/if}</button><a class="btn" href="/certs">Cancel</a>{#if renewing}<span class="note">{#if kind == 'ca'}Replacing{#else}Renewing{/if} asks for your password every time.</span>{/if}</div>
+    </form>
+  </section>
+  {#include cert-check check=check kind=kind compare=compare /}
+</div>

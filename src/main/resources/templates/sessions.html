@@ -1,0 +1,99 @@
+{#include layout}
+{#title}Active sessions{/title}
+<div class="page-head">
+  <div><h1>Active sessions</h1><p>Who is online now, where, and since when. Read-only, except Change and Disconnect.</p></div>
+  {#if !p.off}<div class="actions"><a class="btn" href="/sessions/export{#if query}?{query}{/if}" download>Export CSV</a></div>{/if}
+</div>
+{#if p.off}
+<section class="card"><div class="body"><p>The console reads sessions from the RADIUS servers' PostgreSQL, read-only: set <span class="mono">RADIUSWARD_ACCOUNTING_DB_URL</span> when installing it (Settings → Connections shows whether it answers), with the PostgreSQL sink exporting the cluster's accounting there.</p></div></section>
+{#else}
+<p class="status-strip"><span class="badge ok">as of {asOf}</span> · Online <a href="/sessions"><b>{#if online >= 0}{online.grouped}{#else}{p.total.grouped}{/if}</b></a>{#if online >= 0} <span class="muted">({p.total.grouped} match)</span>{/if}{#if quiet >= 0} · Quiet over 10 m <a href="/sessions?quiet=true">{#if quiet > 0}<span class="badge warn">{quiet.grouped}</span>{#else}<b>0</b>{/if}</a>{/if}{#if sinks && !sinks.problem && !sinks.sinks.isEmpty}{#if !sinks.allCaughtUp} · <span class="badge warn">behind</span>{#for k in sinks.sinks}{#if !k.caughtUp} <span class="mono">{k.name}</span> {k.stateText}{/if}{/for}{/if}{/if}<span class="spacer"></span><a href="/sessions{#if query}?{query}{/if}">Refresh</a></p>
+{#if done}<p class="notice ok">{done}.</p>{/if}
+{#if problem}<p class="notice warn">{problem}</p>{/if}
+<div class="split cert-split{#if chosen} cert-open{/if}">
+  <section class="card">
+    <form class="filters" method="get" action="/sessions">
+      <input type="search" name="q" value="{f.q}" placeholder="User, MAC, IP, SSID or port" title="A user, MAC, IP address, range (10.20.64.0/20), port, SSID or session ID" aria-label="Search sessions">
+      <select name="vs" aria-label="Virtual server"><option value="">All virtual servers</option>{#for v in virtualServers}<option value="{v}"{#if f.vs == v} selected{/if}>{v}</option>{/for}</select>
+      <input name="nas" list="nas-clients" data-suggest="/sessions/nas-names" value="{f.nas}" placeholder="Any NAS client" aria-label="NAS client" autocomplete="off" spellcheck="false" class="u-w-12em"><datalist id="nas-clients">{#for n in nasNames}<option value="{n}">{/for}</datalist>
+      {#if f.ssid}<input type="hidden" name="ssid" value="{f.ssid}">{/if}{#if f.via}<input type="hidden" name="via" value="{f.via}">{/if}{#if f.started}<input type="hidden" name="started" value="{f.started}">{/if}{#if f.quiet}<input type="hidden" name="quiet" value="true">{/if}{#if f.big}<input type="hidden" name="big" value="true">{/if}{#if f.sort}<input type="hidden" name="sort" value="{f.sort}">{/if}
+      <span class="u-nowrap"><button type="submit" class="btn small">Show</button>{#if filtered} <a class="btn small" href="/sessions">Clear</a>{/if}</span>
+    </form>
+    <div class="chips"><span class="muted u-fs-12">Quick:</span>{#for c in chips}<a class="chip{#if c[1]} on{/if}" href="/sessions{#if c[2]}?{c[2]}{/if}">{c[0]}</a>{/for}{#if f.ssid}<a class="chip on" href="/sessions?{ssidOff}">SSID {f.ssid} ✕</a>{/if}</div>
+    {#if summary && !summary.empty}
+    <div class="summary-line"><span class="muted">SSIDs</span>{#for x in summary.ssids}{#if x_index < 3} <a href="/sessions?{x.query}">{x.label}</a> <b>{x.n.grouped}</b>{/if}{/for}{#if summary.ssids.size > 3}<details class="summary-more"><summary>+{summary.ssids.size - 3}</summary>{#for x in summary.ssids}{#if x_index >= 3} <a href="/sessions?{x.query}">{x.label}</a> <b>{x.n.grouped}</b>{/if}{/for}</details>{/if}<span class="summary-sep">·</span><span class="muted">NAS</span>{#for x in summary.nasClients}{#if x_index < 3} <a class="mono" href="/sessions?{x.query}">{x.label}</a> <b>{x.n.grouped}</b>{/if}{/for}{#if summary.nasClients.size > 3}<details class="summary-more"><summary>+{summary.nasClients.size - 3}</summary>{#for x in summary.nasClients}{#if x_index >= 3} <a class="mono" href="/sessions?{x.query}">{x.label}</a> <b>{x.n.grouped}</b>{/if}{/for}</details>{/if}{#if summary.virtualServers.size > 1}<span class="summary-sep">·</span><span class="muted">Virtual servers</span>{#for x in summary.virtualServers}{#if x_index < 3} <a href="/sessions?{x.query}">{x.label}</a> <b>{x.n.grouped}</b>{/if}{/for}{/if}<span class="spacer"></span><span class="muted u-fs-12">counted {summary.atText}</span></div>
+    {/if}
+    <div class="list-bar">{#if p.sessions.isEmpty}0{#else}{p.first.grouped}–{p.last.grouped}{/if} of <b>{p.total.grouped}</b><span class="muted"> {#if f.sort == 'longest'}the longest running first{#else if f.sort == 'traffic'}the most traffic first{#else}newest first{/if}{#if f.sort} · <a href="/sessions{#if unsorted}?{unsorted}{/if}">newest first</a>{/if}</span><span class="spacer"></span>{#if newerQuery != null}<a class="btn small" href="/sessions{#if newerQuery}?{newerQuery}{/if}">← Newer</a>{/if}{#if p.more}<a class="btn small" href="/sessions?{olderQuery}">Older →</a>{/if}</div>
+    {#if p.problem}<div class="body"><p class="notice warn">{p.problem}</p></div>{/if}
+    {#if operator}
+    <div class="sessions-bulk">
+      {#if narrowed && p.total > 0}
+      <span class="sessions-bulk-text"><b>{p.total.grouped} {#if p.total == 1}session matches{#else}sessions match{/if}</b>{#for part in filterParts}<span class="badge accent">{part}</span>{/for}</span>
+      {#if p.total == 1}<a class="btn small" href="/sessions/{p.sessions.get(0).key}/change">Change it…</a><a class="btn small danger" href="/sessions/{p.sessions.get(0).key}/disconnect">Disconnect it…</a>
+      {#else}<a class="btn small" href="/sessions/bulk?{query}&amp;action=change" title="Asks what to change, shows what will be sent, then confirms with the count; at most {rate} a second">Change all {p.total.grouped}…</a><a class="btn small danger" href="/sessions/bulk?{query}&amp;action=disconnect" title="Confirms with the count first; at most {rate} a second, so no NAS is flooded">Disconnect all {p.total.grouped}…</a>{/if}
+      {#else if narrowed}
+      <span class="sessions-bulk-text muted">Filter:{#for part in filterParts}<span class="badge">{part}</span>{/for}</span>
+      {#else}
+      <span class="sessions-bulk-text muted"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h18l-7 8.5V19l-4 2v-8.5z"/></svg><span>{p.total.grouped} {#if p.total == 1}session{#else}sessions{/if}. Filter the list to change or disconnect many at once.</span></span>
+      {/if}
+    </div>
+    {/if}
+    <div class="nas-scroll"><table class="list-wraps">
+      <thead><tr><th>User</th><th class="col-where">Where</th><th class="col-ip">IP address</th><th><a href="/sessions?{#if unsorted}{unsorted}&amp;{/if}sort=longest" title="The longest running first"{#if f.sort == 'longest'} aria-current="true"{/if}>Started{#if f.sort == 'longest'} ↓{/if}</a></th><th class="num"><a href="/sessions?{#if unsorted}{unsorted}&amp;{/if}sort=traffic" title="The most traffic first"{#if f.sort == 'traffic'} aria-current="true"{/if}>Traffic{#if f.sort == 'traffic'} ↓{/if}</a></th></tr></thead>
+      <tbody>
+      {#for s in p.sessions}
+        <tr{#if chosen && chosen.key == s.key} class="selected"{/if}>
+          <td><a href="/sessions?{#if query}{query}&amp;{/if}selected={s.key}#session">{#if s.user}{s.user}{#else}<span class="muted">no name</span>{/if}</a>{#if !f.vs} <span class="muted">· {s.virtualServer}</span>{/if}{#if s.mac}<div class="muted cert-sub mono u-nowrap">{s.mac}</div>{/if}<div class="muted cert-sub where-under"><span class="mono">{s.nas}</span>{#if s.ssid} · SSID {s.ssid}{#else if s.nasPortId} · {s.nasPortId}{/if}{#if s.ip} · <span class="mono">{s.ip}</span>{/if}</div></td>
+          <td class="col-where"><span class="mono">{s.nas}</span>{#if s.ssid} <span class="muted">· SSID {s.ssid}</span>{#else if s.nasPortId} <span class="muted">· {s.nasPortId}</span>{#else if s.kindText} <span class="muted">· {s.kindText}</span>{/if}{#if s.ip}<div class="muted cert-sub mono ip-under">{s.ip}</div>{/if}</td>
+          <td class="mono col-ip">{#if s.ip}{s.ip}{#else if s.ipv6Prefix}{s.ipv6Prefix}{#else}—{/if}{#if s.ip && s.ipv6Prefix}<div class="muted cert-sub">{s.ipv6Prefix}</div>{/if}</td>
+          <td class="u-nowrap">{s.startedShort} <span class="muted">· {s.durationText}</span>{#if s.quietText}<div><span class="badge warn" title="No update since {s.lastUpdateText}: the NAS may have lost it without a Stop">quiet {s.quietText}</span></div>{/if}</td>
+          <td class="num">{s.trafficText}</td>
+        </tr>
+      {/for}
+      {#if p.sessions.isEmpty && !p.problem}<tr><td colspan="5" class="muted">{#if f.page > 0 && p.total > 0}No more sessions on this page: there are {p.total.grouped}. <a href="/sessions{#if unsorted}?{unsorted}{/if}">Newest →</a>{#else if query}No session matches.{#else}No one is online.{/if}</td></tr>{/if}
+      </tbody>
+    </table></div>
+    <div class="table-foot"><span class="spacer"></span>{#if newerQuery != null}<a class="btn small" href="/sessions{#if newerQuery}?{newerQuery}{/if}">← Newer</a>{/if}{#if p.more}<a class="btn small" href="/sessions?{olderQuery}">Older →</a>{/if}</div>
+    <p class="note card-note">A session is open from its Start until its Stop arrives. Ended sessions and how they ended: <a href="/accounting/sessions">Accounting → Ended sessions</a>. Logins, accepted and rejected: <a href="/logins">Login log</a>.</p>
+  </section>
+
+  {#if chosen}
+  <aside class="card" id="session">
+    <header><h2>{#if chosen.user}{chosen.user}{#else}no name{/if}</h2>{#if chosen.quietText}<span class="badge warn" title="No update since {chosen.lastUpdateText}: the NAS may have lost it without a Stop">quiet {chosen.quietText}</span>{#else}<span class="badge ok"><span class="dot"></span>active</span>{/if}<span class="spacer"></span><a href="/sessions{#if query}?{query}{/if}" class="close-x" aria-label="Close">✕</a></header>
+    <div class="body">
+      <dl class="facts">
+        <dt>Session</dt><dd class="mono">{#if chosen.sessionId}{chosen.sessionId}{#else}—{/if}{#if chosen.multiSessionId}<div class="muted cert-sub">multi-session {chosen.multiSessionId}</div>{/if}</dd>
+        <dt>NAS</dt><dd><a class="mono" href="/nas?q={chosen.nas}">{chosen.nas}</a>{#if chosen.nasIp} <span class="mono muted">· {chosen.nasIp}</span>{/if}{#if chosen.device}<div class="muted cert-sub">device {chosen.device}</div>{/if}</dd>
+        <dt>Virtual server</dt><dd><a href="/vservers/{chosen.virtualServer}">{chosen.virtualServer}</a></dd>
+        <dt>IP address</dt><dd class="mono">{#if chosen.ip}{chosen.ip}{/if}{#if chosen.ip && chosen.ipv6Prefix} · {/if}{#if chosen.ipv6Prefix}{chosen.ipv6Prefix}{/if}{#if !chosen.ip}{#if !chosen.ipv6Prefix}—{/if}{/if}</dd>
+        {#if chosen.nasPortId || chosen.accessPoint || chosen.kindText}<dt>Connected at</dt><dd>{#if chosen.kindText}{chosen.kindText}{/if}{#if chosen.nasPortId}{#if chosen.kindText} · {/if}port <span class="mono">{chosen.nasPortId}</span>{/if}{#if chosen.accessPoint} · {chosen.stationWord} <span class="mono">{chosen.accessPoint}</span>{/if}{#if chosen.ssid} · SSID <span class="mono">{chosen.ssid}</span>{/if}</dd>
+        {#else if lastLogin}{#if lastLogin.nasPortId || lastLogin.accessPoint}<dt>Connected at</dt><dd>{#if lastLogin.nasPortId}port <span class="mono">{lastLogin.nasPortId}</span>{/if}{#if lastLogin.accessPoint}{#if lastLogin.nasPortId} · {/if}access point <span class="mono">{lastLogin.accessPoint}</span>{/if}{#if lastLogin.ssid} · SSID <span class="mono">{lastLogin.ssid}</span>{/if} <span class="note">· as its login said</span></dd>{/if}{/if}
+        <dt>MAC or caller</dt><dd>{#if chosen.mac}<a class="mono" href="/logins?q={chosen.mac}&amp;window=7d">{chosen.mac}</a> <span class="note">· its logins</span>{#else}—{/if}</dd>
+        <dt>Started</dt><dd>{chosen.startedText} <span class="muted">({chosen.durationText})</span> · last update {chosen.lastUpdateText}</dd>
+        <dt>Traffic</dt><dd>{chosen.downText} down · {chosen.upText} up</dd>
+        {#if lastLogin}
+        <dt>Logged in</dt><dd>{lastLogin.atText}{#if lastLogin.method} · {lastLogin.method}{/if}{#if lastLogin.store} · store <span class="mono">{lastLogin.store}</span>{/if}</dd>
+        {#if lastLogin.replySummary}<dt>The device got</dt><dd>{lastLogin.replySummary}</dd>{/if}
+        {/if}
+      </dl>
+      <p class="note u-mt-8"><a href="/accounting?session={chosen.key}">Its accounting records →</a>{#if chosen.user} · <a href="/accounting/sessions?q={chosen.user}&amp;window=7d{#if chosen.virtualServer}&amp;vs={chosen.virtualServer}{/if}">Earlier sessions of {chosen.user} →</a> · <a href="/logins?q={chosen.user}&amp;vs={chosen.virtualServer}&amp;window=7d">{chosen.user}'s logins →</a>{#if !lastLogin} · no accept of this user and device in the authentication log{/if}{/if}</p>
+    </div>
+    {#if operator}
+    <div class="body u-bt">
+      {#if canDisconnect}
+      <div class="muted u-panel-label">Change or end it</div>
+      {#if canClose}<div class="notice warn u-mb-10"><b>Its NAS no longer has this session.</b> It said so to the Disconnect, or did not answer: the Stop was lost, and radiusward still holds the session open — its user's place and its address. <div class="vs-buttons u-mt-8"><a class="btn small" href="/sessions/{chosen.key}/close">Close it in radiusward…</a></div></div>{/if}
+      <div class="vs-buttons"><a class="btn small" href="/sessions/{chosen.key}/change">Change…</a><a class="btn danger small" href="/sessions/{chosen.key}/disconnect">Disconnect…</a></div>
+      <p class="note">Disconnect ends this session only. Change can also reach the user's other sessions: VLAN, session time, speed, reauthentication or attributes of your own. Each asks for your password and is in the audit log.</p>
+      {#else}
+      <p class="note">To end sessions, give the console the servers' CoA token: set <span class="mono">RADIUSWARD_COA_API_TOKEN</span> to their <span class="mono">coa.api.token</span>.</p>
+      {/if}
+
+    </div>
+    {/if}
+  </aside>
+  {/if}
+</div>
+{#if selectedGone}<p class="note">The session you opened has ended since: its Stop has reached the cluster.</p>{/if}
+{/if}
+{/include}

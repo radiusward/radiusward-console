@@ -1,0 +1,268 @@
+{#include layout}
+{#title}Settings{/title}
+<div class="page-head" id="page-head">
+  <div><h1>Settings</h1><p>The console's own settings. A change applies at once, on every console within seconds. Admins only.</p></div>
+  <div class="actions"><button class="btn" type="button" data-discard disabled>Discard</button>
+    <button class="btn primary" type="submit" form="settings-form" data-save disabled>Save changes</button></div>
+</div>
+{#if notice}<p class="notice {#if notice.startsWith('Another')}warn{#else}ok{/if}" role="status">{notice}</p>{/if}
+{#if problems}<p class="notice bad" role="alert">Nothing was saved: check the fields marked below.</p>{/if}
+
+<div class="settings-layout">
+  <nav class="card settings-nav" aria-label="Settings sections">
+    <a href="#signin">Sign-in and security</a>
+    <a href="#sso">Sign-in with {ssoLabel.value}</a>
+    <a href="#mail">Mail server</a>
+    <a href="#retention">Keeping data</a>
+    <a href="#connections">Connections</a>
+    <a href="#modules">Modules</a>
+  </nav>
+
+  <form id="settings-form" class="settings-form" method="post" action="/settings" data-unsaved-bar{#if problems || confirm || testResult} data-start-dirty{/if}>
+    {#csrf /}
+    <input type="hidden" name="version" value="{version}">
+
+    {#if confirm}
+    <section class="card confirm-card" aria-labelledby="confirm-title">
+      <header><h2 id="confirm-title">Confirm it's you</h2></header>
+      <div class="body stack">
+        {#if confirm.error}<p class="notice bad" role="alert">{confirm.error}</p>{/if}
+        <p>These changes weaken security or delete data sooner:</p>
+        <ul>{#for c in confirm.changes}<li><b>{c.label}</b>: {c.before} → {c.after}{#if c.consequence} — <b>{c.consequence}</b>{/if}</li>{/for}</ul>
+        <label>Your password <input type="password" name="confirmPassword" autocomplete="current-password" required autofocus></label>
+        {#if confirm.needCode}<label>One-time code <input name="confirmCode" inputmode="numeric" autocomplete="one-time-code" required maxlength="9"></label>{/if}
+        <div class="row"><button class="btn primary" type="submit">Confirm and save</button><a class="btn" href="/settings">Cancel</a></div>
+      </div>
+    </section>
+    {/if}
+
+    <section class="card" id="signin">
+      <header><h2>Sign-in and security</h2><span class="spacer"></span><span class="badge accent">saved here · applies at once</span></header>
+      <div class="body">
+        <div class="setting-row">
+          <div class="setting-label">Session ends after<div class="note">logging out ends a session on every console at once</div></div>
+          <div class="setting-control">
+            <input class="mono w-s" name="{idle.key}" value="{idle.value}" aria-label="Session ends after this long unused"{#if idle.fixed} disabled{/if}> unused ·
+            <input class="mono w-s" name="{maxAge.key}" value="{maxAge.value}" aria-label="Session ends this long after login"{#if maxAge.fixed} disabled{/if}> at most
+            <span class="note">15M, 12H, 7D</span>
+            {#settingnote idle /}{#settingnote maxAge /}
+          </div>
+        </div>
+        <div class="setting-row">
+          <div class="setting-label">One-time code required for<div class="note">turning one off asks for your password</div></div>
+          <div class="setting-control">
+            {#if !codes.fixed}<input type="hidden" name="present.{codes.key}" value="1">{/if}
+            <label class="inline"><input type="checkbox" name="{codes.key}" value="admin"{#if codes.has('admin')} checked{/if}{#if codes.fixed} disabled{/if}> admins</label>
+            <label class="inline"><input type="checkbox" name="{codes.key}" value="operator"{#if codes.has('operator')} checked{/if}{#if codes.fixed} disabled{/if}> operators</label>
+            <label class="inline"><input type="checkbox" name="{codes.key}" value="viewer"{#if codes.has('viewer')} checked{/if}{#if codes.fixed} disabled{/if}> viewers</label>
+            {#settingnote codes /}
+          </div>
+        </div>
+        <div class="setting-row">
+          <div class="setting-label">Passwords<div class="note">bcrypt cost 10–14: each step doubles the time a login takes (12 ≈ 0.25 s); weaker hashes are redone at the next login</div></div>
+          <div class="setting-control">
+            at least <input class="mono w-xs" type="number" min="12" max="64" name="{minLength.key}" value="{minLength.value}" aria-label="Shortest password"{#if minLength.fixed} disabled{/if}> characters ·
+            bcrypt cost <input class="mono w-xs" type="number" min="10" max="14" name="{bcrypt.key}" value="{bcrypt.value}" aria-label="bcrypt cost"{#if bcrypt.fixed} disabled{/if}>
+            {#settingnote minLength /}{#settingnote bcrypt /}
+          </div>
+        </div>
+        <div class="setting-row">
+          <div class="setting-label">After wrong passwords</div>
+          <div class="setting-control">
+            lock for <input class="mono w-s" name="{lockFor.key}" value="{lockFor.value}" aria-label="Lock duration"{#if lockFor.fixed} disabled{/if}>
+            after <input class="mono w-xs" type="number" min="3" max="20" name="{lockAfter.key}" value="{lockAfter.value}" aria-label="Wrong passwords before the lock"{#if lockAfter.fixed} disabled{/if}> tries
+            {#settingnote lockFor /}{#settingnote lockAfter /}
+          </div>
+        </div>
+        <div class="setting-row">
+          <div class="setting-label">Password reset by e-mail<div class="note">needs the <a href="#mail">mail server</a> and the console's address; resets the password only, never the one-time code. A stolen mailbox must never open an admin account, so admins can't be chosen</div></div>
+          <div class="setting-control">
+            {#if !reset.fixed}<input type="hidden" name="present.{reset.key}" value="1">{/if}
+            <label class="switch-label"><input type="checkbox" class="switch" role="switch" name="{reset.key}" value="true" data-controls="reset-deps" aria-label="Password reset by e-mail"{#if reset.on} checked{/if}{#if reset.fixed} disabled{/if}></label>
+            <fieldset id="reset-deps" class="deps"{#if !reset.on} disabled{/if}>
+              {#if !resetRoles.fixed}<input type="hidden" name="present.{resetRoles.key}" value="1">{/if}
+              for <label class="inline"><input type="checkbox" name="{resetRoles.key}" value="viewer"{#if resetRoles.has('viewer')} checked{/if}{#if resetRoles.fixed} disabled{/if}> viewers</label>
+              <label class="inline"><input type="checkbox" name="{resetRoles.key}" value="operator"{#if resetRoles.has('operator')} checked{/if}{#if resetRoles.fixed} disabled{/if}> operators</label>
+              <span class="muted">· admins: never, another admin resets them</span>
+              · link valid <input class="mono w-s" name="{resetValid.key}" value="{resetValid.value}" aria-label="Reset link valid for"{#if resetValid.fixed} disabled{/if}>
+            </fieldset>
+            {#settingnote reset /}{#settingnote resetRoles /}{#settingnote resetValid /}
+          </div>
+        </div>
+        <div class="setting-row">
+          <div class="setting-label">Confirm the password before<div class="note">at most once every 5 minutes; recorded in the audit log</div></div>
+          <div class="setting-control">
+            <span class="badge ok">always on</span>
+            <span class="note">deleting team members, virtual servers and NAS clients · resetting passwords and one-time codes · rotating a secret · changing who may log in to a virtual server · disconnecting sessions · weakening security (a catch-all, VLANs from home servers, these settings)</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card" id="sso">
+      <header><h2>Sign-in with {ssoLabel.value}</h2><span class="spacer"></span>
+        {#if ssoConfigured}{#if ssoTested}<span class="badge ok">tested</span>{#else}<span class="badge warn">not tested</span>{/if}{/if}
+        <span class="badge accent">saved here · applies at once</span></header>
+      <div class="body">
+        <div class="setting-row">
+          <div class="setting-label">Team members log in with<div class="note">Keycloak or another OpenID Connect provider. Turning it on needs a test sign-in that worked with the saved settings; every change here asks for your password</div></div>
+          <div class="setting-control">
+            {#if !sso.fixed}<input type="hidden" name="present.{sso.key}" value="1">{/if}
+            <span role="radiogroup" aria-label="Team members log in with">
+              <label class="inline"><input type="radio" name="{sso.key}" value="false"{#if !sso.on} checked{/if}{#if sso.fixed} disabled{/if}> console accounts</label>
+              <label class="inline"><input type="radio" name="{sso.key}" value="true"{#if sso.on} checked{/if}{#if sso.fixed} disabled{/if}> {ssoLabel.value} (OpenID Connect)</label>
+            </span>
+            <span class="note">shown as “Sign in with</span><input class="w-m" name="{ssoLabel.key}" value="{ssoLabel.value}" aria-label="Provider's name on the login page"{#if ssoLabel.fixed} disabled{/if}><span class="note">” on the login page</span>
+            {#settingnote sso /}{#settingnote ssoLabel /}
+          </div>
+        </div>
+        <div class="setting-row">
+          <div class="setting-label">Provider<div class="note">the issuer: for Keycloak https://host/realms/name. The console reads the provider's endpoints and keys from it</div></div>
+          <div class="setting-control">
+            <input class="mono w-full" name="{ssoIssuer.key}" value="{ssoIssuer.value}" aria-label="Provider's issuer" placeholder="https://sso.example.org/realms/harbour"{#if ssoIssuer.fixed} disabled{/if}>
+            {#settingnote ssoIssuer /}
+          </div>
+        </div>
+        <div class="setting-row">
+          <div class="setting-label">Client<div class="note">a confidential client in the provider; the secret is stored encrypted and never shown</div></div>
+          <div class="setting-control">
+            <input class="mono w-m" name="{ssoClient.key}" value="{ssoClient.value}" aria-label="Client ID" placeholder="radiusward-console"{#if ssoClient.fixed} disabled{/if}>
+            <input type="password" class="w-m" name="{ssoSecret.key}" value="{ssoSecret.typedSecret}" placeholder="{#if ssoSecret.value}set · type to replace{#else}client secret{/if}" aria-label="Client secret" autocomplete="new-password"{#if ssoSecret.fixed} disabled{/if}>
+            {#settingnote ssoClient /}{#settingnote ssoSecret /}
+          </div>
+        </div>
+        <div class="setting-row">
+          <div class="setting-label">Redirect addresses<div class="note">enter both as the client's valid redirect URIs in {ssoLabel.value}: the sign-in, and an admin's test sign-in{#if ssoRedirectGuessed}. Taken from this page's address: set the <a href="#mail">console's address</a> if people reach it under another{/if}</div></div>
+          <div class="setting-control">
+            <span class="secret"><input id="sso-redirect" class="mono w-full" value="{ssoRedirect}" readonly aria-label="Redirect address of the sign-in"><button class="btn small" type="button" data-copy="sso-redirect">Copy</button></span>
+            <span class="secret"><input id="sso-redirect-test" class="mono w-full" value="{ssoRedirect}/test" readonly aria-label="Redirect address of the test sign-in"><button class="btn small" type="button" data-copy="sso-redirect-test">Copy</button></span>
+          </div>
+        </div>
+        <div class="setting-row">
+          <div class="setting-label">Roles<div class="note">the provider's roles, comma-separated, for each console role; the highest that matches wins. Someone with none can't sign in, and the audit log says why</div></div>
+          <div class="setting-control">
+            from the claim <input class="mono w-m" name="{ssoClaim.key}" value="{ssoClaim.value}" aria-label="Token claim with the roles"{#if ssoClaim.fixed} disabled{/if}>
+            <table class="mini">
+              <tr><td>admin</td><td><input class="mono w-m" name="{ssoAdmin.key}" value="{ssoAdmin.value}" aria-label="Provider roles for admin" placeholder="radius-admins"{#if ssoAdmin.fixed} disabled{/if}></td></tr>
+              <tr><td>operator</td><td><input class="mono w-m" name="{ssoOperator.key}" value="{ssoOperator.value}" aria-label="Provider roles for operator" placeholder="radius-operators"{#if ssoOperator.fixed} disabled{/if}></td></tr>
+              <tr><td>viewer</td><td><input class="mono w-m" name="{ssoViewer.key}" value="{ssoViewer.value}" aria-label="Provider roles for viewer" placeholder="radius-viewers"{#if ssoViewer.fixed} disabled{/if}></td></tr>
+            </table>
+            {#settingnote ssoClaim /}{#settingnote ssoAdmin /}{#settingnote ssoOperator /}{#settingnote ssoViewer /}
+          </div>
+        </div>
+        <div class="setting-row">
+          <div class="setting-label">Console passwords too, for<div class="note">console accounts stay for when the provider can't be reached</div></div>
+          <div class="setting-control">
+            <select name="{ssoPasswords.key}" aria-label="Who may still sign in with a console password"{#if ssoPasswords.fixed} disabled{/if}>
+              <option value="admins"{#if ssoPasswords.value == 'admins'} selected{/if}>admins only (break-glass)</option>
+              <option value="everyone"{#if ssoPasswords.value == 'everyone'} selected{/if}>everyone</option>
+            </select>
+            {#settingnote ssoPasswords /}
+          </div>
+        </div>
+        <div class="setting-row">
+          <div class="setting-label">Check it<div class="note">signs you in at the provider with the saved settings, in a new window, and shows the console role that comes out; nobody else is affected</div></div>
+          <div class="setting-control">
+            {#if ssoConfigured}<a class="btn" href="/login/sso/test" target="_blank" rel="noopener" hx-boost="false">Test sign-in…</a>{#else}<span class="note">save the provider and the client first</span>{/if}
+            {#if ssoConfigured && !ssoTested}<span class="note">not tested with these settings yet</span>{/if}
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card" id="mail">
+      <header><h2>Mail server</h2>{#if mailStatus}<span class="badge {#if mailOk}ok{#else}bad{/if}" title="{mailWhy}">{mailStatus}</span>{/if}<span class="spacer"></span><span class="badge accent">saved here · applies at once</span></header>
+      <div class="body">
+        <div class="setting-row">
+          <div class="setting-label">Server</div>
+          <div class="setting-control">
+            <input class="mono w-m" name="{mailHost.key}" value="{mailHost.value}" aria-label="Mail server host" placeholder="smtp.example.org"{#if mailHost.fixed} disabled{/if}>
+            port <input class="mono w-s" type="number" min="1" max="65535" name="{mailPort.key}" value="{mailPort.value}" aria-label="Mail server port"{#if mailPort.fixed} disabled{/if}>
+            <select name="{mailSecurity.key}" aria-label="Mail server security"{#if mailSecurity.fixed} disabled{/if}>
+              <option value="starttls"{#if mailSecurity.value == 'starttls'} selected{/if}>STARTTLS</option>
+              <option value="tls"{#if mailSecurity.value == 'tls'} selected{/if}>TLS</option>
+              <option value="none"{#if mailSecurity.value == 'none'} selected{/if}>none (only on a trusted network)</option>
+            </select>
+            {#settingnote mailHost /}{#settingnote mailPort /}{#settingnote mailSecurity /}
+          </div>
+        </div>
+        <div class="setting-row">
+          <div class="setting-label">Login<div class="note">the password is stored encrypted and never shown; leave it empty to keep it</div></div>
+          <div class="setting-control">
+            <input class="mono w-m" name="{mailUser.key}" value="{mailUser.value}" aria-label="Mail server user" autocomplete="off"{#if mailUser.fixed} disabled{/if}>
+            <input class="w-m" type="password" name="{mailPassword.key}" value="{mailPassword.typedSecret}" placeholder="{#if mailPassword.value}set · type to replace{#else}password{/if}" aria-label="Mail server password" autocomplete="new-password"{#if mailPassword.fixed} disabled{/if}>
+            {#settingnote mailUser /}{#settingnote mailPassword /}
+          </div>
+        </div>
+        <div class="setting-row">
+          <div class="setting-label">From<div class="note">used for password reset mails</div></div>
+          <div class="setting-control">
+            <input class="w-full" name="{mailFrom.key}" value="{mailFrom.value}" aria-label="From address" placeholder="radiusward console &lt;console@example.org&gt;"{#if mailFrom.fixed} disabled{/if}>
+            {#settingnote mailFrom /}
+          </div>
+        </div>
+        <div class="setting-row">
+          <div class="setting-label">Console address in mails<div class="note">links in mails are built from this, never from the request</div></div>
+          <div class="setting-control">
+            <input class="mono w-full" name="{publicUrl.key}" value="{publicUrl.value}" aria-label="Console address in mails" placeholder="https://console.example.org"{#if publicUrl.fixed} disabled{/if}>
+            {#settingnote publicUrl /}
+          </div>
+        </div>
+        <div class="setting-row">
+          <div class="setting-label">Check it<div class="note">uses the settings as typed above, not saved</div></div>
+          <div class="setting-control">
+            <input class="w-m" type="email" name="testTo" data-no-dirty value="" placeholder="{#if myEmail}{myEmail}{#else}your e-mail address{/if}" aria-label="Where to send the test mail">
+            <button class="btn" type="submit" formaction="/settings/mail-test" formnovalidate>Send a test mail</button>
+            {#if testResult}<span class="note" role="status">{testResult}</span>{/if}
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="card" id="retention">
+      <header><h2>Keeping data</h2><span class="spacer"></span><span class="badge accent">saved here · applies at once</span></header>
+      <div class="body">
+        <div class="setting-row">
+          <div class="setting-label">Audit log<div class="note">nobody can delete entries from the console; the nightly clean-up removes older ones. Shortening it asks for your password and says how many go</div></div>
+          <div class="setting-control">
+            <input class="mono w-s" name="{auditKeep.key}" value="{auditKeep.value}" aria-label="Audit log kept for"{#if auditKeep.fixed} disabled{/if}>
+            <span class="note">at least 30D, e.g. 400D</span>
+            {#settingnote auditKeep /}
+          </div>
+        </div>
+        <div class="setting-row">
+          <div class="setting-label">Fixed by the console</div>
+          <div class="setting-control"><span class="note">deleted team members can be restored for 30 days, then go · password reset links go a day after they were made · sessions go when they end</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card" id="connections">
+      <header><h2>Connections</h2><span class="spacer"></span><span class="badge">from the console's configuration · read-only</span></header>
+      <div hx-get="/settings/connections" hx-trigger="load" hx-swap="outerHTML" class="body"><p class="note">Checking each connection…</p></div>
+    </section>
+
+    <section class="card" id="modules">
+      <header><h2>Modules</h2><span class="spacer"></span><span class="badge warn">applies after a restart</span></header>
+      <table>
+        <thead><tr><th>After a restart</th><th>Module</th><th>Now</th><th>Setting</th></tr></thead>
+        <tbody>
+        {#for m in modules}
+          <tr>
+            <td>{#if m.switchable}{#if !m.fixed}<input type="hidden" name="present.{m.key}" value="1">{/if}<label class="switch-label"><input type="checkbox" class="switch" role="switch" name="{m.key}" value="true"{#if m.after} checked{/if}{#if m.fixed} disabled{/if} aria-label="{m.label} after a restart"></label>{#else}<span class="muted">always on</span>{/if}</td>
+            <td>{m.label}</td>
+            <td>{#if m.now}on{#else}off{/if}{#if m.pending} <span class="badge warn">{#if m.after}on{#else}off{/if} after a restart</span>{/if}</td>
+            <td class="mono muted">{#if m.switchable}{m.key}{#else}{m.note}{/if}{#if m.fixed} · {m.note}{/if}</td>
+          </tr>
+        {/for}
+        </tbody>
+      </table>
+      <div class="body note">A module switched off disappears from the menu and its pages answer 404, from the next restart; until then the menu shows what runs now.</div>
+    </section>
+  </form>
+</div>
+
+<div class="savebar" id="savebar" hidden role="region" aria-label="Unsaved changes">
+  <span><b>Unsaved changes</b> <span class="muted" data-dirty-where></span></span><span class="spacer"></span>
+  <button type="button" class="btn" data-discard>Discard</button><button type="submit" form="settings-form" class="btn primary" data-save>Save changes</button>
+</div>
+{/include}

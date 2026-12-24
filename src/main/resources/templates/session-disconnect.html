@@ -1,0 +1,29 @@
+{#include layout}
+{#title}Disconnect {#if s.user}{s.user}{#else}a session{/if} · Active sessions{/title}
+<div class="page-head">
+  <div><h1>Disconnect <span class="mono">{#if s.user}{s.user}{#else}no name{/if}</span></h1>
+    <p>A Disconnect-Request goes to NAS <span class="mono">{s.nas}</span> for this session only (<span class="mono">{s.sessionId}</span>{#if s.ip}, <span class="mono">{s.ip}</span>{/if}{#if s.mac}, <span class="mono">{s.mac}</span>{/if}). The NAS ends it and sends its Accounting-Stop. The device may log in again at once: to keep it out, change the user in its identity store first.</p></div>
+</div>
+{#if !canDisconnect}
+<section class="card"><div class="body"><p class="notice warn">The console has no token for the servers' CoA API: set RADIUSWARD_COA_API_TOKEN to their <span class="mono">coa.api.token</span> (with <span class="mono">coa.enabled</span> on the servers).</p></div></section>
+{#else}
+<div class="action-layout">
+<section class="card">
+  <form class="body vs-form" method="post" action="/sessions/{s.key}/disconnect">
+    {#csrf /}
+    {#if stepUp}
+    <div class="notice warn vs-confirm">
+      <b>Confirm it's you.</b> <span>This ends someone's session. After this you won't be asked again for 5 minutes.</span>
+      <label>Your password<input name="confirmPassword" type="password" autocomplete="current-password" required autofocus>
+        {#if problem}<span class="field-problem">{problem}</span>{/if}</label>
+      {#if needsCode}<label>Code from your app<input name="code" inputmode="numeric" autocomplete="one-time-code" required maxlength="11" spellcheck="false"></label>{/if}
+    </div>
+    {/if}
+    <p class="note">Recorded in the audit log with what the NAS answered.</p>
+    <div class="vs-buttons"><button type="submit" class="btn danger">Disconnect this session</button><a class="btn" href="/sessions?selected={s.key}">Cancel</a></div>
+  </form>
+</section>
+{#include session-summary /}
+</div>
+{/if}
+{/include}

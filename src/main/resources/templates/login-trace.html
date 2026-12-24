@@ -1,0 +1,21 @@
+{#include layout}
+{#title}Trace of {#if t.user}{t.user}{#else}a login{/if} · Login log{/title}
+<div class="page-head">
+  <div><h1>Trace · <span class="mono">{#if t.user}{t.user}{#else}no name{/if}</span></h1>
+    <p>{first.atText} · {#if login.accepted}<span class="badge ok">accept</span>{#else if login.ended}<span class="badge bad">{login.decisionWord}</span>{#else}<span class="badge warn">going on</span>{/if}{#if t.tacacs} · <span class="badge">TACACS+</span>{/if}{#if login.method} · {login.method}{/if}{#if rounds.size > 1} · {rounds.size} rounds{/if} · {login.tookText} on the server · NAS <span class="mono">{t.nas}</span>{#if t.station} · device <span class="mono">{t.station}</span>{/if} · server {t.serverId}{#if t.virtualServer != 'default'} · {t.virtualServer}{/if}</p></div>
+  <div class="actions"><textarea id="trace-text" hidden readonly>{copyText}</textarea><button type="button" class="btn" data-copy="trace-text">Copy</button><a class="btn" href="{back}">← Login log</a></div>
+</div>
+{#for r in rounds}
+<section class="card">
+  <header><h2>{#if rounds.size > 1}Round {r.round}{#else}Step by step{/if}</h2><span class="spacer"></span><span class="muted u-fs-12">{r.atText} · {#if r.decision == 'Access-Challenge'}challenge{#else}{r.decisionWord}{/if}{#if r.micros > 0} · {r.tookText}{/if}</span></header>
+  <div class="nas-scroll"><table>
+    <tbody>
+    {#for st in r.steps}
+      <tr><td class="u-cell"><span class="badge{#if st.stage == 'decision'} bad{#else if st.stage == 'reply'} ok{#else if st.stage == 'tls'} info{/if}">{st.stageText}</span></td><td class="mono u-cell u-cell-wrap">{st.text}</td></tr>
+    {/for}
+    </tbody>
+  </table></div>
+</section>
+{/for}
+<p class="note card-note">Kept 7 days. Passwords, keys and EAP payloads appear as their length. The rounds of an EAP login are kept together from servers that record them; a login its device gave up ends with a round that says where.</p>
+{/include}
