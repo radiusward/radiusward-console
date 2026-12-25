@@ -1,0 +1,21 @@
+{#include layout}
+{#title}{#if action == 'disable'}{#if u.device}Block{#else}Disable{/if}{#else if action == 'enable'}{#if u.device}Unblock{#else}Enable{/if}{#else}Delete{/if} {u.name}? · Users{/title}
+<div class="page-head">
+  <div><h1>{#if action == 'disable'}{#if u.device}Block{#else}Disable{/if}{#else if action == 'enable'}{#if u.device}Unblock{#else}Enable{/if}{#else}Delete{/if} <span class="mono">{u.name}</span>?</h1>{#if u.fullName}<p>{u.fullName}</p>{/if}</div>
+  <div class="actions"><a class="btn" href="/users{#if u.device}/devices{/if}?store={store.id}&amp;selected={u.name}">Cancel</a></div>
+</div>
+<section class="card{#if action != 'enable'} vs-danger{/if} narrow-card"><form class="body vs-form" method="post" action="/users/{u.name}/{action}">
+  {#csrf /}
+  <input type="hidden" name="store" value="{store.id}">
+  <ul>{#for p in points}<li>{p}</li>{/for}</ul>
+  {#if action != 'enable' && online > 0}
+  {#if canDisconnect}<label class="inline"><input type="checkbox" name="disconnect" checked> Also disconnect {#if online == 1}its open session{#else}its {online} open sessions{/if} now (CoA Disconnect-Request to the NAS)</label>
+  {#else}<p class="note">The console cannot disconnect sessions without the servers' CoA token (RADIUSWARD_COA_API_TOKEN): end them on the NAS.</p>{/if}
+  {/if}
+  {#if problem}<p class="notice bad" role="alert">{problem}</p>{/if}
+  <label>Your password<input name="confirmPassword" type="password" autocomplete="current-password" required autofocus></label>
+  {#if needsCode}<label>Code from your app<input name="code" inputmode="numeric" autocomplete="one-time-code" required maxlength="11" spellcheck="false"></label>{/if}
+  <div class="vs-buttons"><button type="submit" class="btn {#if action == 'enable'}primary{#else}danger{/if}">{#if action == 'disable'}{#if u.device}Block{#else}Disable{/if}{#else if action == 'enable'}{#if u.device}Unblock{#else}Enable{/if}{#else}Delete{/if} {u.name}</button><a class="btn" href="/users{#if u.device}/devices{/if}?store={store.id}&amp;selected={u.name}">Cancel</a></div>
+  <p class="note">Recorded in the audit log.</p>
+</form></section>
+{/include}

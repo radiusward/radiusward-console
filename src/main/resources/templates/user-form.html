@@ -1,0 +1,54 @@
+{#include layout}
+{#title}Add user · Users{/title}
+<div class="page-head">
+  <div><h1>Add user</h1><p>A person in the RADIUS servers' SQL store{#if store} <span class="mono">{store.name}</span>, asked by {store.virtualServersText}{/if}. Active Directory users are added in Active Directory.</p></div>
+  <div class="actions"><a class="btn" href="/users{#if store}?store={store.id}{/if}">Cancel</a></div>
+</div>
+{#if message}<p class="notice bad" role="alert">{message}</p>{/if}
+{#if problems.get('')}<p class="notice bad" role="alert">{problems.get('')}</p>{/if}
+<section class="card narrow-card"><form class="body vs-form" method="post" action="/users/new">
+  {#csrf /}
+  {#if store}<input type="hidden" name="store" value="{store.id}">{/if}
+  <label>Name<input class="mono" name="name" value="{f.name}" required autofocus maxlength="253" spellcheck="false" autocomplete="off"{#if problems.get('name')} aria-invalid="true"{/if}>
+    <span class="note">the login name, as the device sends it</span>
+    {#if problems.get('name')}<span class="field-problem">{problems.get('name')}</span>{/if}</label>
+  <label>Full name<input name="fullName" value="{f.fullName}" maxlength="200">
+    {#if problems.get('fullName')}<span class="field-problem">{problems.get('fullName')}</span>{/if}</label>
+  <label>Groups, in order<input name="groups" value="{f.groups}" list="user-groups" spellcheck="false" data-chips="user-groups" aria-label="Groups, in order"{#if problems.get('groups')} aria-invalid="true"{/if}>
+    <span class="note">comma-separated; where two set the same attribute, the first group's value wins</span>
+    {#if problems.get('groups')}<span class="field-problem">{problems.get('groups')}</span>{/if}</label>
+  <datalist id="user-groups">{#for g in groups}<option value="{g}">{/for}</datalist>
+  <fieldset><legend>Logs in with</legend>
+    <div class="vs-choices" role="radiogroup" aria-label="Logs in with">
+      <label><input type="radio" name="logsInWith" value="password"{#if f.logsInWith == 'password'} checked{/if}><span><b>A password</b></span></label>
+      <label><input type="radio" name="logsInWith" value="certificate"{#if f.logsInWith == 'certificate'} checked{/if}><span><b>A certificate</b> <span class="note">· EAP-TLS: no password is kept; the certificate's common name, or its e-mail, DNS or UPN name, must be this user's name</span></span></label>
+    </div>
+  </fieldset>
+  <fieldset data-shown-when="logsInWith=password"><legend>Password</legend>
+    <div class="vs-choices" role="radiogroup" aria-label="The password works with">
+      <label><input type="radio" name="passwordWorksWith" value="peap"{#if f.passwordWorksWith == 'peap'} checked{/if}><span><b>PEAP, PAP and TACACS+</b> <span class="note">· kept as an NT hash: what MS-CHAPv2 inside PEAP needs; whoever reads it can log in with MS-CHAP, so the store's backups need the care of passwords</span></span></label>
+      <label><input type="radio" name="passwordWorksWith" value="pap"{#if f.passwordWorksWith == 'pap'} checked{/if}><span><b>PAP, TTLS-PAP and TACACS+ only</b> <span class="note">· kept with bcrypt; PEAP with MS-CHAPv2 then fails for this user</span></span></label>
+    </div>
+    <div class="vs-choices" role="radiogroup" aria-label="The first password">
+      <label><input type="radio" name="passwordFrom" value="generate" checked><span><b>Generate one</b> <span class="note">· 16 characters, shown once after Add user</span></span></label>
+      <label><input type="radio" name="passwordFrom" value="typed"><span><b>Type one</b></span></label>
+    </div>
+    <label data-shown-when="passwordFrom=typed">Password<input name="password" type="password" autocomplete="new-password" maxlength="128">
+      {#if problems.get('password')}<span class="field-problem">{problems.get('password')}</span>{/if}</label>
+    <p class="note">The cleartext is never kept, by the console or the servers.</p>
+  </fieldset>
+  <fieldset><legend>Rules <span class="note">· optional</span></legend>
+    <label>Allowed hours<input class="mono" name="loginTime" value="{f.loginTime}" placeholder="e.g. Wk0800-1800 — empty: always" spellcheck="false">
+      {#if problems.get('loginTime')}<span class="field-problem">{problems.get('loginTime')}</span>{/if}</label>
+    <label>Devices at once<input class="mono" name="simultaneousUse" value="{f.simultaneousUse}" inputmode="numeric" maxlength="3" placeholder="empty: as its groups say">
+      {#if problems.get('simultaneousUse')}<span class="field-problem">{problems.get('simultaneousUse')}</span>{/if}</label>
+    <label>Expires<input type="date" name="expiration" value="{f.expiration}"><span class="note">may log in until the end of that day; empty: never</span>
+      {#if problems.get('expiration')}<span class="field-problem">{problems.get('expiration')}</span>{/if}</label>
+    <label>Address pool<input class="mono" name="poolName" value="{f.poolName}" placeholder="e.g. vpn" spellcheck="false">
+      {#if problems.get('poolName')}<span class="field-problem">{problems.get('poolName')}</span>{/if}</label>
+    <label>Sent on accept<textarea class="mono" name="replies" rows="3" spellcheck="false" placeholder="one a line, e.g. Framed-IP-Address = 10.21.14.42">{f.replies}</textarea>
+      {#if problems.get('replies')}<span class="field-problem">{problems.get('replies')}</span>{/if}</label>
+  </fieldset>
+  <div class="vs-buttons"><button type="submit" class="btn primary">Add user</button><a class="btn" href="/users{#if store}?store={store.id}{/if}">Cancel</a></div>
+</form></section>
+{/include}

@@ -1,0 +1,63 @@
+{#include layout}
+{#title}{store.name} · Users{/title}
+<div class="page-head">
+  <div><h1>Users</h1><p>People of the directory <span class="mono">{store.name}</span>, asked by {store.virtualServersText}: read-only here — they, their passwords and groups are changed in the directory.</p></div>
+  <div class="actions"><a class="btn" href="/vservers/{testVs}/login-test">Test a login</a></div>
+</div>
+{#if done}<p class="notice ok" role="status">{done}</p>{/if}
+{#if problem}<p class="notice bad" role="alert">{problem}</p>{/if}
+<div class="split cert-split{#if chosen} cert-open{/if}">
+  <section class="card">
+    <div class="filters"><div class="seg"><a href="/users?store={store.id}" aria-current="true">People</a>{#if !all.writable.isEmpty}<a href="/users/devices">Devices (MAC)</a><a href="/users/groups">Groups</a>{/if}</div></div>
+    <form class="filters cert-filters" method="get" action="/users" role="search">
+      <select name="store" aria-label="Store">{#for s in all.stores}<option value="{s.id}"{#if s.id == store.id} selected{/if}>{s.name}{#if s.directory} · directory, read-only{/if} ({s.virtualServersText})</option>{/for}</select>
+      <input type="search" name="q" value="{q}" placeholder="Login name" aria-label="Find a user">
+      <button type="submit" class="btn small">Find</button>{#if q} <a class="btn small" href="/users?store={store.id}">Clear</a>{/if}
+    </form>
+    {#if found.problem}<p class="notice warn">{found.problem}</p>{/if}
+    <div class="nas-scroll"><table>
+      <thead><tr><th>Name</th><th>Groups</th><th>Account</th></tr></thead>
+      <tbody>
+      {#for u in found.users}
+        <tr{#if chosen && chosen.name == u.name} class="selected"{/if}><td><a href="/users?store={store.id}&amp;selected={u.name}{#if q}&amp;q={q}{/if}">{u.name}</a>{#if u.fullName}<div class="muted cert-sub">{u.fullName}</div>{/if}</td>
+          <td class="cert-wrap">{#if u.groups.isEmpty}<span class="muted">none</span>{#else}{u.groupsText}{/if}</td>
+          <td>{#if blocked.contains(u.name)}<span class="badge bad">blocked here</span>{#else if u.enabled}<span class="badge ok">enabled</span>{#else}<span class="badge bad">disabled in the directory</span>{/if}</td></tr>
+      {/for}
+      {#if found.users.isEmpty && !found.problem}<tr><td colspan="3" class="muted">{#if q}No one's login name holds {q}.{#else}No people found.{/if}</td></tr>{/if}
+      </tbody>
+    </table></div>
+    <div class="table-foot">{found.users.size} shown{#if found.more} · the directory has more: type part of a name{/if}</div>
+  </section>
+
+  {#if chosen}
+  <aside class="card">
+    <header><h2>{chosen.name}</h2><span class="badge">directory</span>{#if blocked.contains(chosen.name)}<span class="badge bad">blocked here</span>{#else if chosen.enabled}<span class="badge ok">enabled</span>{#else}<span class="badge bad">disabled</span>{/if}<a href="/users?store={store.id}" class="close-x" aria-label="Close">✕</a></header>
+    <div class="body">
+      <p class="note">From the directory, read-only: change the person, the password and the groups there.</p>
+      <dl class="facts">
+        {#if chosen.fullName}<dt>Full name</dt><dd>{chosen.fullName}</dd>{/if}
+        {#if chosen.principal}<dt>Principal</dt><dd class="mono">{chosen.principal}</dd>{/if}
+        <dt>Entry</dt><dd class="mono cert-wrap">{chosen.dn}</dd>
+        <dt>Groups</dt><dd>{#if chosen.groups.isEmpty}none{#else}{chosen.groupsText}{/if}</dd>
+        <dt>Account</dt><dd>{#if chosen.enabled}enabled in the directory{#else}disabled or expired in the directory: refused{/if}</dd>
+        <dt>Active sessions</dt><dd>{#if online.isEmpty}none{#else}{online.size} — {#for s in online}{s.nas} since {s.startedShort}{#if s_hasNext}, {/if}{/for}{/if} · <a href="/sessions?q={chosen.name}">Active sessions →</a></dd>
+        <dt>Last logins</dt><dd><a href="/logins?q={chosen.name}&amp;window=7d">Login log →</a></dd>
+      </dl>
+    </div>
+    <div class="body u-bt">
+      <h3>In radiusward</h3>
+      {#if in}
+      <p>{#if blocked.contains(chosen.name)}<b>Blocked here</b>: an entry refusing {chosen.name} in store <span class="mono">{in.name}</span>, asked before the directory.{#else}Not blocked. Block here refuses {chosen.name} at once while the directory still lets them in — for an incident, until the directory is changed.{/if}</p>
+      {#else}
+      <p class="note">Block here needs a writable store asked before {store.name} on every virtual server that asks it: there is none.</p>
+      {/if}
+    </div>
+    <div class="body u-bt vs-buttons">
+      <a class="btn" href="/vservers/{testVs}/login-test?user={chosen.name}">Test {chosen.name} →</a>
+      {#if admin && in}{#if blocked.contains(chosen.name)}<a class="btn" href="/users/{chosen.name}/unblock?store={store.id}">Unblock…</a>{#else}<a class="btn danger" href="/users/{chosen.name}/block?store={store.id}">Block here…</a>{/if}{/if}
+      <a href="/audit?object={chosen.name}">History of changes →</a>
+    </div>
+  </aside>
+  {/if}
+</div>
+{/include}

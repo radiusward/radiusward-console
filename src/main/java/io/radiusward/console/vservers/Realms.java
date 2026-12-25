@@ -519,6 +519,13 @@ public class Realms {
                 "Disconnected " + user + " on virtual server " + virtualServer);
     }
 
+    /** As {@link #disconnect(io.radiusward.console.operator.Operators.Actor, String, String)}, filed under {@code area}. */
+    public Done disconnect(io.radiusward.console.operator.Operators.Actor actor, String user, String virtualServer,
+            String area) {
+        return disconnect(actor, () -> coa.disconnect(user, virtualServer), area, user,
+                "Disconnected " + user + " on virtual server " + virtualServer);
+    }
+
     /**
      * A Disconnect-Request to one session: {@code session} (its Acct-Session-Id) on NAS entry {@code nas} (ADR 0036),
      * from Active sessions; in the audit log as {@code user}'s.
