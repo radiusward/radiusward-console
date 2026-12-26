@@ -72,7 +72,7 @@ public final class DeviceSnippet {
     static String server(VirtualServers.VirtualServer v) {
         // all addresses, or a loopback one no device reaches (127.0.0.1 would point the device at itself)
         return v.host().isEmpty() || v.host().equals("0.0.0.0") || v.host().equals("::")
-                        || VirtualServersResource.loopback(v.host()) != null
+                        || VirtualServerLookup.loopback(v.host()) != null
                 ? "<radius server>"
                 : v.host();
     }

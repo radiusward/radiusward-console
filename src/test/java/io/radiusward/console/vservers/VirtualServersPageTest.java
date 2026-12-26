@@ -208,8 +208,8 @@ class VirtualServersPageTest {
     @Test
     void theHeaderCountsTheTransportsLeftToGeneral() {
         VirtualServers.VirtualServer v = servers.one("harbour").servers().getFirst();
-        assertEquals("UDP 21812 / 21813", VirtualServersResource.mainPorts(v));
-        assertEquals(v.otherPortCount(), VirtualServersResource.moreTransports(v), "the others beside UDP");
+        assertEquals("UDP 21812 / 21813", VirtualServerTabs.mainPorts(v));
+        assertEquals(v.otherPortCount(), VirtualServerTabs.moreTransports(v), "the others beside UDP");
     }
 
     /** Authorization: one user's last reply asked right on the tab, apart from Test a login (which needs a password). */
@@ -244,7 +244,7 @@ class VirtualServersPageTest {
     void aRadsecOnlyServerSaysRadsec() {
         FakeServerApi.put("tlsonly", java.util.Map.of("radsec.port", "22520"));
         VirtualServers.VirtualServer v = servers.one("tlsonly").servers().getFirst();
-        assertEquals("RadSec 22520", VirtualServersResource.mainPorts(v));
+        assertEquals("RadSec 22520", VirtualServerTabs.mainPorts(v));
         assertTrue(get(session("otto"), "/vservers/tlsonly").contains("<span class=\"mono\">RadSec 22520</span>"));
     }
 
