@@ -4,6 +4,7 @@
  */
 package io.radiusward.console.vservers;
 
+import static io.radiusward.console.TestForms.session;
 import static io.restassured.RestAssured.given;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -17,11 +18,9 @@ import io.radiusward.console.TestForms;
 import io.radiusward.console.session.SessionTokens;
 import java.sql.Connection;
 import java.sql.DriverManager;
-import java.sql.ResultSet;
 import java.sql.Statement;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
@@ -103,16 +102,8 @@ class LoginsPagesDatabaseTest {
         }
     }
 
-    private static final AtomicInteger NEXT = new AtomicInteger();
-
-    private static String cookie(String name) {
-        return TestForms.form().header("X-Forwarded-For", "198.51.108." + (NEXT.incrementAndGet() % 250 + 1))
-                .formParam("name", name).formParam("password", name).redirects().follow(false).when().post("/login")
-                .getCookie(SessionTokens.COOKIE);
-    }
-
     private static String get(String who, String path) {
-        return given().cookie(SessionTokens.COOKIE, cookie(who)).when().get(path).then().statusCode(200).extract()
+        return given().cookie(SessionTokens.COOKIE, session(who)).when().get(path).then().statusCode(200).extract()
                 .asString();
     }
 
@@ -158,18 +149,18 @@ class LoginsPagesDatabaseTest {
 
     @Test
     void theLogIsExportedAndTheLoginTestLeadsBack() {
-        String csv = given().cookie(SessionTokens.COOKIE, cookie("vera")).when().get("/logins/export?window=7d").then()
+        String csv = given().cookie(SessionTokens.COOKIE, session("vera")).when().get("/logins/export?window=7d").then()
                 .statusCode(200).header("Content-Disposition", "attachment; filename=\"logins.csv\"").extract().asString();
         assertEquals(4, csv.split("\r\n").length, "a header and the three logins: " + csv);
         assertTrue(get("ada", "/logins?window=7d").contains("/login-test?back=%2Flogins%3Fwindow%3D7d\">Test a login</a>"),
                 "Test a login in the head, for admins");
         assertFalse(get("vera", "/logins?window=7d").contains(">Test a login</a>"), "not for viewers");
-        String test = given().cookie(SessionTokens.COOKIE, cookie("ada")).queryParam("user", "j.meyer")
+        String test = given().cookie(SessionTokens.COOKIE, session("ada")).queryParam("user", "j.meyer")
                 .queryParam("back", "/logins?window=7d").when().get("/vservers/harbour/login-test").then().statusCode(200)
                 .extract().asString();
         assertTrue(test.contains("<a class=\"btn\" href=\"/logins?window=7d\">← Login log</a>")
                 && test.contains("<input type=\"hidden\" name=\"back\" value=\"/logins?window=7d\">"), test);
-        assertFalse(given().cookie(SessionTokens.COOKIE, cookie("ada")).queryParam("back", "https://evil.example")
+        assertFalse(given().cookie(SessionTokens.COOKIE, session("ada")).queryParam("back", "https://evil.example")
                 .when().get("/vservers/harbour/login-test").then().statusCode(200).extract().asString()
                 .contains("← Login log"),
                 "back leads to the Login log only");
@@ -196,7 +187,7 @@ class LoginsPagesDatabaseTest {
         } finally {
             FakeServerApi.TRACES.clear();
         }
-        String location = given().cookie(SessionTokens.COOKIE, cookie("vera")).redirects().follow(false).when()
+        String location = given().cookie(SessionTokens.COOKIE, session("vera")).redirects().follow(false).when()
                 .get("/logins/trace/1").then().statusCode(303).extract().header("Location");
         assertTrue(location.endsWith("/traces/1"), "an old link still leads there: " + location);
     }
@@ -230,7 +221,7 @@ class LoginsPagesDatabaseTest {
                 && plain.contains(">Groups</span>"), plain);
         int command = Integer.parseInt(get("vera", "/traces?stop=rule").replaceAll("(?s).*selected=(\\d+)#trace.*", "$1"));
         assertTrue(get("vera", "/traces/" + command).contains("<span class=\"badge\">TACACS+</span>"));
-        given().cookie(SessionTokens.COOKIE, cookie("vera")).when().get("/traces/999999").then().statusCode(404);
+        given().cookie(SessionTokens.COOKIE, session("vera")).when().get("/traces/999999").then().statusCode(404);
 
         // each kind started, by an operator, with who and why
         String form = get("otto", "/traces/new?kind=nas");
@@ -262,14 +253,14 @@ class LoginsPagesDatabaseTest {
         assertEquals(403, start("vera", "user", "x", "vera").extract().statusCode(), "viewers read traces, they start none");
         assertEquals(calls, FakeServerApi.TRACE_CALLS.size(), "nothing refused reached the servers");
 
-        TestForms.form().cookie(SessionTokens.COOKIE, cookie("ada")).formParam("whom", "j.meyer").redirects().follow(false)
+        TestForms.form().cookie(SessionTokens.COOKIE, session("ada")).formParam("whom", "j.meyer").redirects().follow(false)
                 .when().post("/traces/t1/stop").then().statusCode(303);
         assertEquals("DELETE /trace/t1", FakeServerApi.TRACE_CALLS.getLast(), "that one stopped");
         FakeServerApi.TRACES.clear();
     }
 
     private static io.restassured.response.ValidatableResponse start(String who, String kind, String name, String password) {
-        return TestForms.form().cookie(SessionTokens.COOKIE, cookie(who)).formParam("kind", kind).formParam("name", name)
+        return TestForms.form().cookie(SessionTokens.COOKIE, session(who)).formParam("kind", kind).formParam("name", name)
                 .formParam("duration", "1h").formParam("reason", "ticket 4711").formParam("confirmPassword", password)
                 .redirects().follow(false).when().post("/traces").then();
     }
@@ -394,7 +385,7 @@ class LoginsPagesDatabaseTest {
             }
         }
         String open = get("ada", "/logins?window=7d&selected=2");
-        String test = given().cookie(SessionTokens.COOKIE, cookie("ada")).queryParam("user", "j.meyer")
+        String test = given().cookie(SessionTokens.COOKIE, session("ada")).queryParam("user", "j.meyer")
                 .queryParam("nas", "ap-hall-03").queryParam("called", "A4-83-E7-00-11-20:Lobby")
                 .queryParam("back", "/logins?window=7d").when().get("/vservers/default/login-test").then().statusCode(200)
                 .extract().asString();
@@ -417,7 +408,7 @@ class LoginsPagesDatabaseTest {
                 "days marked under the bars");
         assertTrue(page.matches("(?s).*href=\"/logins\\?[^\"]*window=custom[^\"]*was=7d[^\"]*\" data-label.*"),
                 "a bar remembers the window it came from");
-        String slice = given().cookie(SessionTokens.COOKIE, cookie("vera")).queryParam("window", "custom")
+        String slice = given().cookie(SessionTokens.COOKIE, session("vera")).queryParam("window", "custom")
                 .queryParam("from", "2026-12-01T00:00").queryParam("to", "2026-12-02T00:00").queryParam("was", "7d")
                 .when().get("/logins").then().statusCode(200).extract().asString();
         assertTrue(slice.contains(">← 7 days</a>"), "and leads back out: " + slice);
@@ -458,7 +449,7 @@ class LoginsPagesDatabaseTest {
                         && grouped.matches("(?s).*<a href=\"/logins\\?[^\"]*gsort=last[^\"]*\">First – last</a>.*"), "sortable");
                 assertTrue(grouped.contains("user=r.peat&amp;device=AA-BB-CC-00-00-01&amp;reason=wrong+password"
                         + "&amp;result=rejected\" title=\"These 3 attempts\">"), "× 3 opens these three");
-                String three = given().cookie(SessionTokens.COOKIE, cookie("vera")).queryParam("window", "7d")
+                String three = given().cookie(SessionTokens.COOKIE, session("vera")).queryParam("window", "7d")
                         .queryParam("user", "r.peat").queryParam("device", "AA-BB-CC-00-00-01")
                         .queryParam("reason", "wrong password").queryParam("result", "rejected").when().get("/logins")
                         .then().statusCode(200).extract().asString();
@@ -555,15 +546,15 @@ class LoginsPagesDatabaseTest {
         java.util.regex.Matcher bar = java.util.regex.Pattern.compile("<a href=\"/logins\\?([^\"]*was=7d[^\"]*)\" data-label")
                 .matcher(page);
         assertTrue(bar.find(), "a bar link");
-        String slice = given().cookie(SessionTokens.COOKIE, cookie("vera")).urlEncodingEnabled(false).when()
+        String slice = given().cookie(SessionTokens.COOKIE, session("vera")).urlEncodingEnabled(false).when()
                 .get("/logins?" + bar.group(1).replace("&amp;", "&")).then().statusCode(200).extract().asString();
         assertTrue(slice.contains(">← 7 days</a>"), "a clicked bar leads back out: " + slice);
-        String attempts = given().cookie(SessionTokens.COOKIE, cookie("vera")).queryParam("window", "7d")
+        String attempts = given().cookie(SessionTokens.COOKIE, session("vera")).queryParam("window", "7d")
                 .queryParam("user", "j.meyer").queryParam("device", "3C-22-FB-91-0E-4A").when().get("/logins").then()
                 .statusCode(200).extract().asString();
         assertTrue(attempts.contains(">user j.meyer ✕</a>") && attempts.contains(">device 3C-22-FB-91-0E-4A ✕</a>"),
                 "each filter of a group's attempts its own ✕: " + attempts);
-        String withReason = given().cookie(SessionTokens.COOKIE, cookie("vera")).queryParam("window", "7d")
+        String withReason = given().cookie(SessionTokens.COOKIE, session("vera")).queryParam("window", "7d")
                 .queryParam("user", "j.meyer").queryParam("reason", "wrong password").when().get("/logins").then()
                 .statusCode(200).extract().asString();
         assertTrue(withReason.matches("(?s).*<a class=\"chip on\" href=\"/logins\\?[^\"]*\">reason wrong password ✕</a>.*")

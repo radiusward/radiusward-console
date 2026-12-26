@@ -4,7 +4,9 @@
  */
 package io.radiusward.console.vservers;
 
-import static io.restassured.RestAssured.given;
+import static io.radiusward.console.TestForms.get;
+import static io.radiusward.console.TestForms.post;
+import static io.radiusward.console.TestForms.session;
 import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -12,13 +14,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.quarkus.test.common.QuarkusTestResource;
 import io.quarkus.test.junit.QuarkusTest;
-import io.radiusward.console.TestForms;
 import io.radiusward.console.audit.AuditEntry;
 import io.radiusward.console.audit.AuditLog;
-import io.radiusward.console.session.SessionTokens;
 import io.vertx.core.json.JsonObject;
 import jakarta.inject.Inject;
-import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -27,31 +26,14 @@ import org.junit.jupiter.api.Test;
 @QuarkusTestResource(value = FakeServerApi.class, restrictToAnnotatedClass = true)
 class GroupsPageTest {
 
-    private static final AtomicInteger NEXT = new AtomicInteger();
-
     @Inject
     AuditLog audit;
 
-    private static String session(String name) {
-        return TestForms.form().header("X-Forwarded-For", "198.51.100." + (NEXT.incrementAndGet() % 250 + 1))
-                .formParam("name", name).formParam("password", name).redirects().follow(false).when().post("/login")
-                .getCookie(SessionTokens.COOKIE);
-    }
-
-    private static String get(String session, String path) {
-        return given().cookie(SessionTokens.COOKIE, session).when().get(path).then().statusCode(200).extract().asString();
-    }
-
-    private static io.restassured.specification.RequestSpecification post(String session) {
-        return TestForms.form().cookie(SessionTokens.COOKIE, session).redirects().follow(false)
-                .header("X-Forwarded-For", "203.0.113." + (NEXT.incrementAndGet() % 250 + 1));
-    }
-
     @BeforeEach
     void reset() {
-        FakeServerApi.GROUPS.clear();
-        FakeServerApi.USER_WRITES.clear();
-        FakeServerApi.GROUPS.put("staff", new JsonObject().put("name", "staff").put("vlan", "120")
+        FakeUsers.GROUPS.clear();
+        FakeUsers.USER_WRITES.clear();
+        FakeUsers.GROUPS.put("staff", new JsonObject().put("name", "staff").put("vlan", "120")
                 .put("loginTime", "Wk0800-1800").put("simultaneousUse", "2").put("sessionTimeout", "28800")
                 .put("onlyWhen", "").put("replies", "").put("members", 12L).put("version", 1L));
     }
@@ -73,12 +55,12 @@ class GroupsPageTest {
                 .formParam("loginTime", "Wk0800-1800").formParam("simultaneousUse", "2").formParam("sessionTime", "8h")
                 .when().post("/users/groups/staff/edit").then().statusCode(303)
                 .header("Location", containsString("done=unchanged"));
-        assertTrue(FakeServerApi.USER_WRITES.isEmpty(), "nothing changed: nothing written");
+        assertTrue(FakeUsers.USER_WRITES.isEmpty(), "nothing changed: nothing written");
         post(ada).formParam("store", "staff").formParam("version", "1").formParam("vlan", "130")
                 .formParam("loginTime", "Wk0800-1800").formParam("simultaneousUse", "2").formParam("sessionTime", "90m")
                 .formParam("onlyWhen", "NAS-Port-Type == Ethernet").when().post("/users/groups/staff/edit").then()
                 .statusCode(303).header("Location", containsString("done=saved&name=staff"));
-        String sent = FakeServerApi.USER_WRITES.getLast();
+        String sent = FakeUsers.USER_WRITES.getLast();
         assertTrue(sent.startsWith("PUT /users/groups/staff/staff 1 ") && sent.contains("\"sessionTimeout\":\"5400\"")
                 && sent.contains("\"vlan\":\"130\""), sent);
         AuditEntry changed = audit.recent(20).stream().filter(e -> "staff".equals(e.objectId())
@@ -97,7 +79,7 @@ class GroupsPageTest {
         post(ada).formParam("store", "staff").formParam("name", "cameras").formParam("vlan", "170")
                 .formParam("sessionTime", "4h").when().post("/users/groups/new").then().statusCode(303)
                 .header("Location", containsString("done=added&name=cameras"));
-        assertTrue(FakeServerApi.GROUPS.containsKey("cameras"));
+        assertTrue(FakeUsers.GROUPS.containsKey("cameras"));
         assertTrue(audit.recent(20).stream().anyMatch(e -> e.sentence().equals("Added group cameras to store staff")
                 && "170".equals(e.details().get("VLAN"))));
 
@@ -106,11 +88,11 @@ class GroupsPageTest {
                 && sure.contains("name=\"confirmPassword\""), sure);
         String wrong = post(ada).formParam("store", "staff").formParam("confirmPassword", "nope")
                 .when().post("/users/groups/staff/delete").then().statusCode(200).extract().asString();
-        assertTrue(wrong.contains("That password or code is not right.") && FakeServerApi.GROUPS.containsKey("staff"));
+        assertTrue(wrong.contains("That password or code is not right.") && FakeUsers.GROUPS.containsKey("staff"));
         post(ada).formParam("store", "staff").formParam("confirmPassword", "ada").when()
                 .post("/users/groups/staff/delete").then().statusCode(303)
                 .header("Location", containsString("done=deleted&name=staff"));
-        assertFalse(FakeServerApi.GROUPS.containsKey("staff"));
+        assertFalse(FakeUsers.GROUPS.containsKey("staff"));
         assertTrue(audit.recent(20).stream().anyMatch(e -> e.sentence().equals("Deleted group staff of store staff")
                 && e.kind() == AuditEntry.Kind.DELETE && "12 taken out of it".equals(e.details().get("members"))));
     }

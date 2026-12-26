@@ -4,6 +4,7 @@
  */
 package io.radiusward.console.vservers;
 
+import static io.radiusward.console.TestForms.session;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -35,9 +36,7 @@ class ConfirmationsPageTest {
     }
 
     private static String signedIn() {
-        return form().formParam("name", "ada")
-                .formParam("password", "ada").redirects().follow(false).when().post("/login")
-                .getCookie(SessionTokens.COOKIE);
+        return session("ada");
     }
 
     private static String post(String cookie, String path, String... form) {
@@ -84,7 +83,7 @@ class ConfirmationsPageTest {
     /** A form sent without the password asks for it, rather than calling it wrong; nothing is counted or done. */
     @Test
     void anEmptyPasswordIsAskedForNotCalledWrong() {
-        FakeServerApi.GROUPS.put("staff-old", new JsonObject().put("name", "staff-old").put("members", 0L).put("version", 1L));
+        FakeUsers.GROUPS.put("staff-old", new JsonObject().put("name", "staff-old").put("members", 0L).put("version", 1L));
         try {
             String ada = signedIn();
             long before = audit.recent(200).stream().filter(e -> e.sentence().startsWith("Wrong password")).count();
@@ -94,10 +93,10 @@ class ConfirmationsPageTest {
                 assertFalse(page.contains("is not right"), page);
             }
             assertEquals(before, audit.recent(200).stream().filter(e -> e.sentence().startsWith("Wrong password")).count());
-            assertTrue(FakeServerApi.GROUPS.containsKey("staff-old"), "and nothing is deleted");
+            assertTrue(FakeUsers.GROUPS.containsKey("staff-old"), "and nothing is deleted");
             assertTrue(signedIn() != null, "not locked out");
         } finally {
-            FakeServerApi.GROUPS.remove("staff-old");
+            FakeUsers.GROUPS.remove("staff-old");
         }
     }
 }

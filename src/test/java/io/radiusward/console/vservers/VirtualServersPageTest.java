@@ -4,6 +4,8 @@
  */
 package io.radiusward.console.vservers;
 
+import static io.radiusward.console.TestForms.get;
+import static io.radiusward.console.TestForms.session;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
@@ -13,11 +15,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.quarkus.test.common.QuarkusTestResource;
 import io.quarkus.test.junit.QuarkusTest;
-import io.radiusward.console.TestForms;
 import io.radiusward.console.session.SessionTokens;
 import jakarta.inject.Inject;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
 /** Virtual servers, read-only (VS1), against a stand-in for the RADIUS server's management API. */
@@ -27,19 +27,6 @@ class VirtualServersPageTest {
 
     @Inject
     VirtualServers servers;
-
-
-    private static final AtomicInteger NEXT = new AtomicInteger();
-
-    private static String session(String name) {
-        return TestForms.form().header("X-Forwarded-For", "198.51.100." + (NEXT.incrementAndGet() % 250 + 1))
-                .formParam("name", name).formParam("password", name).redirects().follow(false).when().post("/login")
-                .getCookie(SessionTokens.COOKIE);
-    }
-
-    private static String get(String session, String path) {
-        return given().cookie(SessionTokens.COOKIE, session).when().get(path).then().statusCode(200).extract().asString();
-    }
 
     @Test
     void everyRoleSeesTheListWithPortsNasClientsAndARateFromTheNextReading() {
@@ -59,7 +46,7 @@ class VirtualServersPageTest {
         assertTrue(page.contains("3 from unknown addresses"));
         assertTrue(page.contains("<th>Status</th>") && page.contains("read from the RADIUS server at"), "the review's wording");
         assertTrue(page.contains("hx-trigger=\"every 10s\""));
-        FakeServerApi.HARBOUR_AUTH.addAndGet(1000);
+        FakeVirtualServers.HARBOUR_AUTH.addAndGet(1000);
         String again = get(vera, "/vservers/table");
         assertTrue(again.contains("<th class=\"num\">Online</th>"), "the same columns: " + again);
         assertTrue(given().cookie(SessionTokens.COOKIE, vera).queryParam("q", "harbour").when().get("/vservers").then()
@@ -157,7 +144,7 @@ class VirtualServersPageTest {
                 && defaultAuthz.contains("a rules file decides"), "pools and rules on Authorization: " + defaultAuthz);
         assertFalse(auth.contains("Compared with default"), "it uses default's: nothing to compare");
 
-        FakeServerApi.HARBOUR_OWN_AUTH.set(true);
+        FakeVirtualServers.HARBOUR_OWN_AUTH.set(true);
         try {
             String own = get(otto, "/vservers/harbour/auth");
             assertTrue(own.contains("its own: it decides with those only"), own);
@@ -179,13 +166,13 @@ class VirtualServersPageTest {
             assertTrue(own.contains("lobby</span> · users file <span class=\"mono\">/etc/radiusward/lobby-users</span>"),
                     "where its users are: " + own);
         } finally {
-            FakeServerApi.HARBOUR_OWN_AUTH.set(false);
+            FakeVirtualServers.HARBOUR_OWN_AUTH.set(false);
         }
     }
 
     @Test
     void anOlderServerReportsOnlyTheStoresNames() {
-        FakeServerApi.put("cove", java.util.Map.of("accounting.port", "21993"));
+        FakeVirtualServers.put("cove", java.util.Map.of("accounting.port", "21993"));
         String auth = get(session("otto"), "/vservers/cove/auth");
         assertTrue(auth.contains("<span class=\"mono\">users</span></div>")
                 && auth.contains("report only the stores&#39; names") || auth.contains("report only the stores' names"),
@@ -230,19 +217,19 @@ class VirtualServersPageTest {
     /** General: what to set on the device folds when a server has many transports. */
     @Test
     void manyTransportsFoldWhatToSetOnTheDevice() {
-        FakeServerApi.put("manyways", java.util.Map.of("accounting.port", "22301", "auth.port", "22300", "radsec.port",
+        FakeVirtualServers.put("manyways", java.util.Map.of("accounting.port", "22301", "auth.port", "22300", "radsec.port",
                 "22302", "dtls.port", "22303", "tcp.auth.port", "22304", "tcp.accounting.port", "22305"));
         String general = get(session("otto"), "/vservers/manyways");
         assertTrue(general.matches("(?s).*<details class=\"vs-device\"><summary>\\d+ transports: what to set on each</summary>.*"),
                 "folded: " + general);
-        FakeServerApi.put("fewways", java.util.Map.of("accounting.port", "22311", "auth.port", "22310"));
+        FakeVirtualServers.put("fewways", java.util.Map.of("accounting.port", "22311", "auth.port", "22310"));
         assertFalse(get(session("otto"), "/vservers/fewways").contains("class=\"vs-device\""), "a few stay open");
     }
 
     /** A server on RadSec only says so in its header, not "TCP". */
     @Test
     void aRadsecOnlyServerSaysRadsec() {
-        FakeServerApi.put("tlsonly", java.util.Map.of("radsec.port", "22520"));
+        FakeVirtualServers.put("tlsonly", java.util.Map.of("radsec.port", "22520"));
         VirtualServers.VirtualServer v = servers.one("tlsonly").servers().getFirst();
         assertEquals("RadSec 22520", VirtualServerTabs.mainPorts(v));
         assertTrue(get(session("otto"), "/vservers/tlsonly").contains("<span class=\"mono\">RadSec 22520</span>"));

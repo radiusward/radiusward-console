@@ -4,6 +4,7 @@
  */
 package io.radiusward.console.settingspage;
 
+import static io.radiusward.console.TestForms.session;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.endsWith;
@@ -28,7 +29,6 @@ import io.restassured.response.Response;
 import jakarta.inject.Inject;
 import java.time.Duration;
 import java.util.Map;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
@@ -45,8 +45,6 @@ class SettingsPageTest {
         }
     }
 
-    private static final AtomicInteger NEXT = new AtomicInteger();
-
     @Inject
     Settings settings;
 
@@ -61,12 +59,6 @@ class SettingsPageTest {
 
     @Inject
     AuditLog audit;
-
-    private static String session(String name) {
-        return TestForms.form().header("X-Forwarded-For", "192.0.2." + (NEXT.incrementAndGet() % 250 + 1))
-                .formParam("name", name).formParam("password", name).redirects().follow(false).when().post("/login")
-                .getCookie(SessionTokens.COOKIE);
-    }
 
     private static String page(String session) {
         return given().cookie(SessionTokens.COOKIE, session).when().get("/settings").then().statusCode(200).extract().asString();

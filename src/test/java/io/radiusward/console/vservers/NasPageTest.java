@@ -4,16 +4,16 @@
  */
 package io.radiusward.console.vservers;
 
+import static io.radiusward.console.TestForms.get;
+import static io.radiusward.console.TestForms.session;
 import static io.restassured.RestAssured.given;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.quarkus.test.common.QuarkusTestResource;
 import io.quarkus.test.junit.QuarkusTest;
-import io.radiusward.console.TestForms;
 import io.radiusward.console.session.SessionTokens;
 import java.util.Map;
-import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -24,21 +24,9 @@ import org.junit.jupiter.api.Test;
 @QuarkusTestResource(value = FakeServerApi.class, restrictToAnnotatedClass = true)
 class NasPageTest {
 
-    private static final AtomicInteger NEXT = new AtomicInteger();
-
-    private static String session(String name) {
-        return TestForms.form().header("X-Forwarded-For", "198.51.100." + (NEXT.incrementAndGet() % 250 + 1))
-                .formParam("name", name).formParam("password", name).redirects().follow(false).when().post("/login")
-                .getCookie(SessionTokens.COOKIE);
-    }
-
-    private static String get(String session, String path) {
-        return given().cookie(SessionTokens.COOKIE, session).when().get(path).then().statusCode(200).extract().asString();
-    }
-
     @Test
     void everyVirtualServersClientsAreListedWithTheirVirtualServer() {
-        FakeServerApi.NAS.put("pier-sw", new FakeServerApi.NasRow(
+        FakeNasClients.NAS.put("pier-sw", new FakeNasClients.NasRow(
                 Map.of("address", "10.0.7.2", "vendor", "cisco", "virtual-server", "harbour", "tcp", "true"),
                 java.util.Set.of("secret"), 3));
         String otto = session("otto");
@@ -61,7 +49,7 @@ class NasPageTest {
 
     @Test
     void oneShownBesideTheListIsChangedInItsVirtualServer() {
-        FakeServerApi.NAS.put("dock-ap", new FakeServerApi.NasRow(
+        FakeNasClients.NAS.put("dock-ap", new FakeNasClients.NasRow(
                 Map.of("address", "10.0.8.4", "virtual-server", "harbour", "access.message-authenticator", "optional"),
                 java.util.Set.of("secret"), 2));
         String ada = session("ada");
@@ -131,7 +119,7 @@ class NasPageTest {
 
     @Test
     void aVirtualServerOnLoopbackIsNeverGivenToADeviceAsItsAddress() {
-        FakeServerApi.put("lido", Map.of("accounting.port", "22241", "auth.port", "22240", "listen.host", "127.0.0.1"));
+        FakeVirtualServers.put("lido", Map.of("accounting.port", "22241", "auth.port", "22240", "listen.host", "127.0.0.1"));
         String form = get(session("ada"), "/vservers/lido/nas/new");
         assertTrue(form.contains("lido listens on 127.0.0.1, a loopback address"), "said before adding: " + form);
         String device = form.substring(form.indexOf("id=\"nas-device\""));

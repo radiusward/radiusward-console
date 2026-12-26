@@ -4,6 +4,7 @@
  */
 package io.radiusward.console.vservers;
 
+import static io.radiusward.console.TestForms.session;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -18,7 +19,6 @@ import io.quarkus.test.common.QuarkusTestResource;
 import io.quarkus.test.common.http.TestHTTPResource;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.TestProfile;
-import io.radiusward.console.TestForms;
 import io.radiusward.console.session.SessionTokens;
 import java.net.URL;
 import java.util.List;
@@ -41,8 +41,6 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 @EnabledIfEnvironmentVariable(named = "CONSOLE_TEST_DB_URL", matches = ".+")
 class BrowserScriptTest {
 
-    private static final AtomicInteger NEXT = new AtomicInteger();
-
     @TestHTTPResource("/")
     URL base;
 
@@ -52,9 +50,7 @@ class BrowserScriptTest {
 
     @BeforeEach
     void open() throws Exception {
-        String cookie = TestForms.form().header("X-Forwarded-For", "198.51.121." + NEXT.incrementAndGet())
-                .formParam("name", "ada").formParam("password", "ada").redirects().follow(false).when().post("/login")
-                .getCookie(SessionTokens.COOKIE);
+        String cookie = session("ada");
         PageLayoutTest.installChromium();
         playwright = Playwright.create(new Playwright.CreateOptions().setEnv(Map.of("PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD", "1")));
         context = playwright.chromium().launch().newContext(new Browser.NewContextOptions().setViewportSize(1440, 900));
@@ -125,7 +121,7 @@ class BrowserScriptTest {
 
     @Test
     void nasNamesAreSuggestedOnAPageOpenedByTheMenu() {
-        FakeServerApi.NAS.put("quay-ap-1", new FakeServerApi.NasRow(Map.of("address", "10.9.9.9", "virtual-server",
+        FakeNasClients.NAS.put("quay-ap-1", new FakeNasClients.NasRow(Map.of("address", "10.9.9.9", "virtual-server",
                 "harbour"), java.util.Set.of("secret"), 1));
         go("/logins");
         byMenu("/sessions");
@@ -137,7 +133,7 @@ class BrowserScriptTest {
             page.locator("input[data-suggest]").pressSequentially("qua");
         });
         page.waitForFunction("() => [...document.querySelectorAll('#nas-clients option')].some(o => o.value === 'quay-ap-1')");
-        FakeServerApi.NAS.remove("quay-ap-1");
+        FakeNasClients.NAS.remove("quay-ap-1");
     }
 
     @Test
@@ -228,7 +224,7 @@ class BrowserScriptTest {
 
     @Test
     void fieldsOfAnotherChoiceAreHiddenAndNotSent() {
-        FakeServerApi.put("browservs", Map.of("accounting.port", "22701", "auth.port", "22700", "auth.stores", "staff",
+        FakeVirtualServers.put("browservs", Map.of("accounting.port", "22701", "auth.port", "22700", "auth.stores", "staff",
                 "auth.store.staff.type", "file", "auth.store.staff.path", "/etc/staff")); // a pool needs its own settings
         go("/realms/pools/new");
         for (String[] k : new String[][] {{"ipv6", "ipv4"}, {"ipv4", "ipv6"}}) {

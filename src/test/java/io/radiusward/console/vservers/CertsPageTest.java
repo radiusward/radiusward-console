@@ -4,6 +4,9 @@
  */
 package io.radiusward.console.vservers;
 
+import static io.radiusward.console.TestForms.get;
+import static io.radiusward.console.TestForms.post;
+import static io.radiusward.console.TestForms.session;
 import static io.restassured.RestAssured.given;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -11,15 +14,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.quarkus.test.common.QuarkusTestResource;
 import io.quarkus.test.junit.QuarkusTest;
-import io.radiusward.console.TestForms;
 import io.radiusward.console.audit.AuditEntry;
 import io.radiusward.console.audit.AuditLog;
 import io.radiusward.console.session.SessionTokens;
-import io.restassured.specification.RequestSpecification;
 import jakarta.inject.Inject;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -31,8 +31,6 @@ import org.junit.jupiter.api.Test;
 @QuarkusTestResource(value = FakeServerApi.class, restrictToAnnotatedClass = true)
 class CertsPageTest {
 
-    private static final AtomicInteger NEXT = new AtomicInteger();
-
     private static final String PEM = "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n";
     private static final String KEY = "-----BEGIN PRIVATE KEY-----\nMIGHAgEA-the-key\n-----END PRIVATE KEY-----\n";
 
@@ -41,22 +39,7 @@ class CertsPageTest {
 
     @BeforeEach
     void fixture() {
-        FakeServerApi.certificatesFixture();
-    }
-
-    private static String session(String name) {
-        return TestForms.form().header("X-Forwarded-For", "198.51.100." + (NEXT.incrementAndGet() % 250 + 1))
-                .formParam("name", name).formParam("password", name).redirects().follow(false).when().post("/login")
-                .getCookie(SessionTokens.COOKIE);
-    }
-
-    private static String get(String session, String path) {
-        return given().cookie(SessionTokens.COOKIE, session).when().get(path).then().statusCode(200).extract().asString();
-    }
-
-    private static RequestSpecification post(String session) {
-        return TestForms.form().cookie(SessionTokens.COOKIE, session).redirects().follow(false)
-                .header("X-Forwarded-For", "203.0.113." + (NEXT.incrementAndGet() % 250 + 1));
+        FakeCertificates.certificatesFixture();
     }
 
     private List<AuditEntry> auditOf(String name) {
@@ -94,7 +77,7 @@ class CertsPageTest {
     void oneOpenedBesideTheListShowsItsDetailsAndHowToRenewIt() {
         String otto = session("otto");
         String stored = get(otto, "/certs?selected=db:guest.harbour");
-        assertTrue(stored.contains("<h2>guest.harbour.example</h2>") && stored.contains(FakeServerApi.GUEST_SHA),
+        assertTrue(stored.contains("<h2>guest.harbour.example</h2>") && stored.contains(FakeCertificates.GUEST_SHA),
                 "its fingerprint: " + stored);
         assertTrue(stored.contains("server 1: ✓ serves it")
                 && stored.contains("server 2: serves another one, BB:11:22:…; a change did not load: radsec.key: is not"
@@ -108,11 +91,11 @@ class CertsPageTest {
 
         assertTrue(stored.contains("20 Dec 2026 10:00 <span"), "when it changed, in words");
 
-        FakeServerApi.CERTS.put("lone", new FakeServerApi.CertRow("server", FakeServerApi.cert("lone.example",
+        FakeCertificates.CERTS.put("lone", new FakeCertificates.CertRow("server", FakeCertificates.cert("lone.example",
                 "Harbour Devices CA", "AB:01", 200, false), "", 41));
         assertFalse(get(otto, "/certs?selected=db:lone").contains("if Harbour Devices CA is an intermediate CA"),
                 "issued by a root the servers know: no warning about an intermediate");
-        FakeServerApi.CERTS.put("lone", new FakeServerApi.CertRow("server", FakeServerApi.cert("lone.example",
+        FakeCertificates.CERTS.put("lone", new FakeCertificates.CertRow("server", FakeCertificates.cert("lone.example",
                 "Unknown Issuing CA", "AB:02", 200, false), "", 42));
         assertTrue(get(otto, "/certs?selected=db:lone").contains("if Unknown Issuing CA is an intermediate CA"),
                 "an issuer it does not know: said");
@@ -149,7 +132,7 @@ class CertsPageTest {
         post(ada).formParam("kind", "server").formParam("name", "lounge").formParam("pem", PEM).formParam("key", KEY)
                 .when().post("/certs/new").then().statusCode(303)
                 .header("Location", org.hamcrest.Matchers.endsWith("/certs?done=added&selected=db%3Alounge"));
-        assertEquals(1, FakeServerApi.CERT_WRITES.stream().filter(w -> w.contains("MIGHAgEA-the-key")).count(),
+        assertEquals(1, FakeCertificates.CERT_WRITES.stream().filter(w -> w.contains("MIGHAgEA-the-key")).count(),
                 "the key goes to the servers once, in the write");
         AuditEntry e = auditOf("lounge").getFirst();
         assertEquals("Added server certificate lounge (lounge.airport.example)", e.sentence());
@@ -174,7 +157,7 @@ class CertsPageTest {
         post(ada).formParam("version", "5").formParam("pem", PEM).formParam("confirmPassword", "ada") // no key again
                 .when().post("/certs/guest.harbour/renew").then().statusCode(303)
                 .header("Location", org.hamcrest.Matchers.containsString("done=renewed"));
-        String renewal = FakeServerApi.CERT_WRITES.getLast();
+        String renewal = FakeCertificates.CERT_WRITES.getLast();
         assertTrue(renewal.startsWith("PUT guest.harbour ") && renewal.contains(KEY.substring(30, 60).replace("\n", "\\n")),
                 "the key pasted before the password step is the one sent: " + renewal.substring(0, Math.min(120, renewal.length())));
         AuditEntry renewed = auditOf("guest.harbour").getFirst();
@@ -194,7 +177,7 @@ class CertsPageTest {
         assertTrue(java.net.URLDecoder.decode(refused, java.nio.charset.StandardCharsets.UTF_8)
                 .contains("is in use: virtual-server.harbour.radsec.ca name it"), refused);
 
-        FakeServerApi.CERTS.put("spare", new FakeServerApi.CertRow("ca", FakeServerApi.cert("Spare CA", "Spare CA",
+        FakeCertificates.CERTS.put("spare", new FakeCertificates.CertRow("ca", FakeCertificates.cert("Spare CA", "Spare CA",
                 "EE:09", 400, true), "", 40));
         assertTrue(get(ada, "/certs?selected=db:spare").contains("href=\"/certs/spare/delete\">Delete spare…</a>")
                 && !get(ada, "/certs?selected=db:spare").contains("data-confirm"), "a Delete page, not a browser dialog");
@@ -203,7 +186,7 @@ class CertsPageTest {
                 && delete.contains("name=\"password\""), "what goes, and the password: " + delete);
         String wrong = post(ada).formParam("version", "40").formParam("password", "not-it")
                 .when().post("/certs/spare/delete").then().statusCode(200).extract().asString();
-        assertTrue(wrong.contains("That password or code is not right.") && FakeServerApi.CERTS.containsKey("spare"),
+        assertTrue(wrong.contains("That password or code is not right.") && FakeCertificates.CERTS.containsKey("spare"),
                 "a wrong password deletes nothing");
         post(ada).formParam("version", "40").formParam("password", "ada").when().post("/certs/spare/delete").then()
                 .statusCode(303)
@@ -215,8 +198,8 @@ class CertsPageTest {
 
     @Test
     void aVirtualServerUsingDefaultsCertificateIsShownAmongItsUsersAndOnItsOwnPage() {
-        FakeServerApi.put("quay3", Map.of("accounting.port", "22301", "radsec.port", "22304"));
-        FakeServerApi.CERTS.put("soon-ca", new FakeServerApi.CertRow("ca", FakeServerApi.cert("Soon CA", "Soon CA",
+        FakeVirtualServers.put("quay3", Map.of("accounting.port", "22301", "radsec.port", "22304"));
+        FakeCertificates.CERTS.put("soon-ca", new FakeCertificates.CertRow("ca", FakeCertificates.cert("Soon CA", "Soon CA",
                 "EE:02", 20, true), "", 50));
         String otto = session("otto");
         String page = get(otto, "/certs");
@@ -238,15 +221,15 @@ class CertsPageTest {
 
     @Test
     void theSameCertificateStoredTwiceIsSaidInTheListThePanelAndBeforeSaving() {
-        FakeServerApi.CERTS.put("guest-copy", new FakeServerApi.CertRow("server", FakeServerApi.cert(
-                "guest.harbour.example", "Harbour Issuing CA", FakeServerApi.GUEST_SHA, 79, false), "", 60));
+        FakeCertificates.CERTS.put("guest-copy", new FakeCertificates.CertRow("server", FakeCertificates.cert(
+                "guest.harbour.example", "Harbour Issuing CA", FakeCertificates.GUEST_SHA, 79, false), "", 60));
         String ada = session("ada");
         String page = get(ada, "/certs");
         assertTrue(page.contains("<span class=\"badge warn\">same as guest-copy</span>")
                 && page.contains("<span class=\"badge warn\">same as guest.harbour</span>"), "both rows say so: " + page);
         assertTrue(get(ada, "/certs?selected=db:guest-copy").contains("The same certificate is stored as"),
                 "the panel says what to do");
-        FakeServerApi.CERTS.put("lounge-old", new FakeServerApi.CertRow("server", FakeServerApi.cert(
+        FakeCertificates.CERTS.put("lounge-old", new FakeCertificates.CertRow("server", FakeCertificates.cert(
                 "lounge.airport.example", "Airport Issuing CA", "FF:01", 330, false), "", 61));
         String read = post(ada).formParam("kind", "server").formParam("pem", PEM).formParam("key", KEY)
                 .when().post("/certs/check").then().statusCode(200).extract().asString();

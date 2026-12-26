@@ -4,6 +4,8 @@
  */
 package io.radiusward.console.vservers;
 
+import static io.radiusward.console.TestForms.get;
+import static io.radiusward.console.TestForms.session;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -21,7 +23,6 @@ import io.restassured.specification.RequestSpecification;
 import jakarta.inject.Inject;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -32,20 +33,8 @@ import org.junit.jupiter.api.Test;
 @QuarkusTestResource(value = FakeServerApi.class, restrictToAnnotatedClass = true)
 class VirtualServerWritesPageTest {
 
-    private static final AtomicInteger NEXT = new AtomicInteger();
-
     @Inject
     AuditLog audit;
-
-    private static String session(String name) {
-        return TestForms.form().header("X-Forwarded-For", "198.51.100." + (NEXT.incrementAndGet() % 250 + 1))
-                .formParam("name", name).formParam("password", name).redirects().follow(false).when().post("/login")
-                .getCookie(SessionTokens.COOKIE);
-    }
-
-    private static String get(String session, String path) {
-        return given().cookie(SessionTokens.COOKIE, session).when().get(path).then().statusCode(200).extract().asString();
-    }
 
     /** A form post from an address of its own: wrong passwords on purpose must not slow other tests' right ones. */
     private static RequestSpecification post(String session) {
@@ -53,12 +42,11 @@ class VirtualServerWritesPageTest {
     }
 
     private static RequestSpecification postWithoutUdp(String session) {
-        return TestForms.form().cookie(SessionTokens.COOKIE, session).redirects().follow(false)
-                .header("X-Forwarded-For", "203.0.113." + (NEXT.incrementAndGet() % 250 + 1));
+        return TestForms.post(session);
     }
 
     private static String lastWrite() {
-        return FakeServerApi.WRITES.getLast();
+        return FakeVirtualServers.WRITES.getLast();
     }
 
     private List<AuditEntry> auditOf(String name) {
@@ -91,13 +79,13 @@ class VirtualServerWritesPageTest {
     @Test
     void aNewOneWithIndividualNasClientsIsCreatedAndRecorded() {
         String ada = session("ada");
-        int before = FakeServerApi.WRITES.size();
+        int before = FakeVirtualServers.WRITES.size();
         post(ada).formParam("name", "staff-vpn").formParam("authPort", "21832").formParam("accountingPort", "21833")
                 .formParam("tacacsPlainPort", "21838") // pre-filled but not ticked: not sent
                 .formParam("nasMode", "individual").formParam("catchAllAddress", "10.0.0.0/8") // not a catch-all
                 .when().post("/vservers/new").then().statusCode(303)
                 .header("Location", containsString("/vservers/staff-vpn/created"));
-        assertEquals(before + 1, FakeServerApi.WRITES.size());
+        assertEquals(before + 1, FakeVirtualServers.WRITES.size());
         assertEquals("POST /virtual-servers null {\"name\":\"staff-vpn\",\"settings\":{\"accounting.port\":\"21833\","
                 + "\"auth.port\":\"21832\"}}", lastWrite());
         String created = get(ada, "/vservers/staff-vpn/created");
@@ -148,23 +136,23 @@ class VirtualServerWritesPageTest {
         Response first = given().cookie(SessionTokens.COOKIE, ada).when().get("/vservers/lounge/created");
         assertEquals(200, first.statusCode());
         assertEquals("no-store", first.header("Cache-Control"));
-        assertTrue(first.asString().contains("value=\"" + FakeServerApi.SECRET + "\"") && first.asString().contains("shown once"));
-        assertTrue(first.asString().contains("--secret &#39;" + FakeServerApi.SECRET + "&#39;")
-                || first.asString().contains("--secret '" + FakeServerApi.SECRET + "'"), "the test command with its secret");
+        assertTrue(first.asString().contains("value=\"" + FakeVirtualServers.SECRET + "\"") && first.asString().contains("shown once"));
+        assertTrue(first.asString().contains("--secret &#39;" + FakeVirtualServers.SECRET + "&#39;")
+                || first.asString().contains("--secret '" + FakeVirtualServers.SECRET + "'"), "the test command with its secret");
         assertTrue(first.asString().contains("from 198.51.100.0/28") || first.asString().contains("198.51.100.0/28 → every"));
         String again = get(ada, "/vservers/lounge/created");
-        assertFalse(again.contains(FakeServerApi.SECRET), "shown once only");
+        assertFalse(again.contains(FakeVirtualServers.SECRET), "shown once only");
         assertTrue(again.contains("not again"));
-        assertFalse(get(session("ada"), "/vservers/lounge/created").contains(FakeServerApi.SECRET), "nor in another session");
+        assertFalse(get(session("ada"), "/vservers/lounge/created").contains(FakeVirtualServers.SECRET), "nor in another session");
         AuditEntry e = auditOf("lounge").getFirst();
         assertEquals("made", e.details().get("catch-all secret"));
-        assertFalse(e.details().toString().contains(FakeServerApi.SECRET) || e.sentence().contains(FakeServerApi.SECRET));
+        assertFalse(e.details().toString().contains(FakeVirtualServers.SECRET) || e.sentence().contains(FakeVirtualServers.SECRET));
     }
 
     @Test
     void theFormAndTheServerRefuseWhereTheProblemIs() {
         String ada = session("ada");
-        int before = FakeServerApi.WRITES.size();
+        int before = FakeVirtualServers.WRITES.size();
         String page = post(ada).formParam("name", "Bad_Name").formParam("authPort", "21852").formParam("accountingPort", "21852")
                 .formParam("nasMode", "catch-all").formParam("catchAllAddress", "0.0.0.0/0")
                 .when().post("/vservers/new").then().statusCode(200).extract().asString();
@@ -172,7 +160,7 @@ class VirtualServerWritesPageTest {
         assertTrue(page.contains("the same port as RADIUS authentication (UDP)"));
         assertTrue(page.contains("every address: name the sites"));
         assertTrue(page.contains("value=\"Bad_Name\""), "what was typed stays");
-        assertEquals(before, FakeServerApi.WRITES.size(), "nothing sent");
+        assertEquals(before, FakeVirtualServers.WRITES.size(), "nothing sent");
         page = post(ada).formParam("name", "marina").formParam("authPort", "21812").formParam("accountingPort", "21863")
                 .formParam("nasMode", "individual").when().post("/vservers/new").then().statusCode(200).extract().asString();
         assertTrue(page.contains("authentication: UDP port 21812 is already used by the virtual server harbour"), page);
@@ -181,7 +169,7 @@ class VirtualServerWritesPageTest {
 
     @Test
     void anEditKeepsTheSettingsTheFormDoesNotOwnAndRefusesAStaleVersion() {
-        long version = FakeServerApi.put("garden", Map.of("accounting.port", "21873", "auth.port", "21872",
+        long version = FakeVirtualServers.put("garden", Map.of("accounting.port", "21873", "auth.port", "21872",
                 "auth.reject.delay", "0s"));
         String ada = session("ada");
         String form = get(ada, "/vservers/garden/edit");
@@ -207,9 +195,9 @@ class VirtualServerWritesPageTest {
 
     @Test
     void addingACatchAllAsksForThePasswordAndShowsItsSecretOnce() {
-        long version = FakeServerApi.put("pier", Map.of("accounting.port", "21883", "auth.port", "21882"));
+        long version = FakeVirtualServers.put("pier", Map.of("accounting.port", "21883", "auth.port", "21882"));
         String ada = session("ada");
-        int before = FakeServerApi.WRITES.size();
+        int before = FakeVirtualServers.WRITES.size();
         var fields = Map.of("version", Long.toString(version), "authPort", "21882", "accountingPort", "21883",
                 "nasMode", "catch-all", "catchAllAddress", "203.0.113.0/29", "catchAllIdentity", "nas-identifier");
         String ask = post(ada).formParams(fields).when().post("/vservers/pier/edit").then().statusCode(200).extract().asString();
@@ -217,10 +205,10 @@ class VirtualServerWritesPageTest {
         String wrong = post(ada).formParams(fields).formParam("password", "nope").when().post("/vservers/pier/edit")
                 .then().statusCode(200).extract().asString();
         assertTrue(wrong.contains("That password or code is not right."));
-        assertEquals(before, FakeServerApi.WRITES.size(), "nothing sent before the password");
+        assertEquals(before, FakeVirtualServers.WRITES.size(), "nothing sent before the password");
         post(ada).formParams(fields).formParam("password", "ada").when().post("/vservers/pier/edit").then().statusCode(303)
                 .header("Location", containsString("/vservers/pier/created"));
-        assertTrue(get(ada, "/vservers/pier/created").contains(FakeServerApi.SECRET));
+        assertTrue(get(ada, "/vservers/pier/created").contains(FakeVirtualServers.SECRET));
     }
 
     @Test
@@ -229,20 +217,20 @@ class VirtualServerWritesPageTest {
         given().cookie(SessionTokens.COOKIE, ada).when().get("/vservers/harbour/edit").then().statusCode(404);
         given().cookie(SessionTokens.COOKIE, ada).when().get("/vservers/harbour/delete").then().statusCode(404);
         assertFalse(get(ada, "/vservers/harbour").contains("/vservers/harbour/edit"));
-        FakeServerApi.put("vault", Map.of("accounting.port", "21893", "auth.store.db.password", "s3cret"));
+        FakeVirtualServers.put("vault", Map.of("accounting.port", "21893", "auth.store.db.password", "s3cret"));
         String page = get(ada, "/vservers/vault");
         assertFalse(page.contains("/vservers/vault/edit"), "a write would store (hidden)");
         assertTrue(page.contains("change it with the admin tool"));
         given().cookie(SessionTokens.COOKIE, ada).when().get("/vservers/vault/edit").then().statusCode(404);
-        FakeServerApi.put("bay", Map.of("accounting.port", "21903"));
+        FakeVirtualServers.put("bay", Map.of("accounting.port", "21903"));
         assertTrue(get(session("otto"), "/vservers/bay").contains("UDP 21903") && !get(session("otto"), "/vservers/bay").contains("Delete…"),
                 "operators read only");
     }
 
     @Test
     void anOldPortIsShownWithItsTrafficAndClosed() {
-        FakeServerApi.put("quay", Map.of("accounting.port", "21913"));
-        FakeServerApi.DRAINING.put("quay", 21910);
+        FakeVirtualServers.put("quay", Map.of("accounting.port", "21913"));
+        FakeVirtualServers.DRAINING.put("quay", 21910);
         String ada = session("ada");
         String page = get(ada, "/vservers/quay");
         assertTrue(page.contains("old port, still open") && page.contains("3 requests") && page.contains("Close UDP 21910"), page);
@@ -267,7 +255,7 @@ class VirtualServerWritesPageTest {
 
     @Test
     void deleteNeedsTheTypedNameAndThePasswordAndSaysWhatStops() {
-        long version = FakeServerApi.put("dock", Map.of("accounting.port", "21923", "catch-all.address", "192.0.2.0/28"));
+        long version = FakeVirtualServers.put("dock", Map.of("accounting.port", "21923", "catch-all.address", "192.0.2.0/28"));
         String ada = session("ada");
         String page = get(ada, "/vservers/dock/delete");
         assertTrue(page.contains("21923/udp") && page.contains("dock-catch-all") && page.contains("12 requests")
@@ -282,12 +270,12 @@ class VirtualServerWritesPageTest {
         String wrongPassword = post(ada).formParam("version", version).formParam("typed", "dock").formParam("password", "x")
                 .when().post("/vservers/dock/delete").then().statusCode(200).extract().asString();
         assertTrue(wrongPassword.contains("That password or code is not right."));
-        assertTrue(FakeServerApi.ROWS.containsKey("dock"));
+        assertTrue(FakeVirtualServers.ROWS.containsKey("dock"));
         post(ada).formParam("version", version).formParam("typed", "dock").formParam("password", "ada")
                 .when().post("/vservers/dock/delete").then().statusCode(303)
                 .header("Location", containsString("/vservers?deleted=dock"));
         assertEquals("DELETE /virtual-servers/dock " + version + " ", lastWrite());
-        assertFalse(FakeServerApi.ROWS.containsKey("dock"));
+        assertFalse(FakeVirtualServers.ROWS.containsKey("dock"));
         assertTrue(get(ada, "/vservers?deleted=dock").contains("dock is deleted"));
         AuditEntry e = auditOf("dock").getFirst();
         assertEquals(AuditEntry.Kind.DELETE, e.kind());
@@ -304,8 +292,8 @@ class VirtualServerWritesPageTest {
 
     @Test
     void theFirewallRuleNamesItsNasClientsAndALoopbackAddressIsFlagged() {
-        FakeServerApi.put("cove", Map.of("accounting.port", "21943", "auth.port", "21942"));
-        FakeServerApi.NAS.put("cove-sw", new FakeServerApi.NasRow(Map.of("address", "10.44.0.0/24", "virtual-server", "cove"),
+        FakeVirtualServers.put("cove", Map.of("accounting.port", "21943", "auth.port", "21942"));
+        FakeNasClients.NAS.put("cove-sw", new FakeNasClients.NasRow(Map.of("address", "10.44.0.0/24", "virtual-server", "cove"),
                 java.util.Set.of("secret"), 900));
         String ada = session("ada");
         assertTrue(get(ada, "/vservers/cove").contains("allow udp 10.44.0.0/24 → every RADIUS server : 21942,21943"));
@@ -339,7 +327,7 @@ class VirtualServerWritesPageTest {
 
     @Test
     void aStoredVirtualServersApiTokenIsMadeRotatedAndItsOverlapEnded() {
-        FakeServerApi.put("lagoon", Map.of("accounting.port", "21975"));
+        FakeVirtualServers.put("lagoon", Map.of("accounting.port", "21975"));
         String ada = session("ada");
         String acct = get(ada, "/vservers/lagoon"); // on General, under Access
         assertTrue(acct.contains("none: only the cluster&#39;s token reaches it") || acct.contains("none: only the cluster's"
@@ -355,9 +343,9 @@ class VirtualServerWritesPageTest {
                 .statusCode(303).header("Location", containsString("/vservers/lagoon/api-token/rotated"));
         String made = given().cookie(SessionTokens.COOKIE, ada).when().get("/vservers/lagoon/api-token/rotated").then()
                 .statusCode(200).header("Cache-Control", "no-store").extract().asString();
-        assertTrue(made.contains("value=\"" + FakeServerApi.ROTATED_TOKEN + "\"") && made.contains("no: only the new one"),
+        assertTrue(made.contains("value=\"" + FakeVirtualServers.ROTATED_TOKEN + "\"") && made.contains("no: only the new one"),
                 made);
-        assertFalse(get(ada, "/vservers/lagoon/api-token/rotated").contains(FakeServerApi.ROTATED_TOKEN), "shown once");
+        assertFalse(get(ada, "/vservers/lagoon/api-token/rotated").contains(FakeVirtualServers.ROTATED_TOKEN), "shown once");
 
         acct = get(ada, "/vservers/lagoon");
         assertTrue(acct.contains("set: CoA, Disconnect and traces of lagoon only") && acct.contains(">Rotate…</a>"), acct);
@@ -384,9 +372,9 @@ class VirtualServerWritesPageTest {
 
     @Test
     void theCatchAllsSecretIsRotatedWithAnOverlapAndTheOverlapEnded() {
-        FakeServerApi.put("reef", Map.of("accounting.port", "21973", "catch-all.address", "192.0.2.64/28",
+        FakeVirtualServers.put("reef", Map.of("accounting.port", "21973", "catch-all.address", "192.0.2.64/28",
                 "catch-all.identity", "called-station-id"));
-        FakeServerApi.put("shoal", Map.of("accounting.port", "21974", "catch-all.address", "192.0.2.80/28"));
+        FakeVirtualServers.put("shoal", Map.of("accounting.port", "21974", "catch-all.address", "192.0.2.80/28"));
         String byAddress = get(session("ada"), "/vservers/shoal/nas");
         assertTrue(byAddress.contains("its address: devices behind one NAT address are one device")
                 && !byAddress.contains(":SSID</span> after it dropped"), "no identity: by address, not MAC: " + byAddress);
@@ -398,13 +386,13 @@ class VirtualServerWritesPageTest {
         String wrong = post(ada).formParam("overlap", "24h").formParam("password", "x").when().post("/vservers/reef/rotate")
                 .then().statusCode(200).extract().asString();
         assertTrue(wrong.contains("That password or code is not right."));
-        assertFalse(FakeServerApi.PREVIOUS_UNTIL.containsKey("reef"), "nothing rotated");
+        assertFalse(FakeVirtualServers.PREVIOUS_UNTIL.containsKey("reef"), "nothing rotated");
         post(ada).formParam("overlap", "24h").formParam("password", "ada").when().post("/vservers/reef/rotate").then()
                 .statusCode(303).header("Location", containsString("/vservers/reef/rotated"));
         String rotated = given().cookie(SessionTokens.COOKIE, ada).when().get("/vservers/reef/rotated").then().statusCode(200)
                 .header("Cache-Control", "no-store").extract().asString();
-        assertTrue(rotated.contains("value=\"" + FakeServerApi.ROTATED + "\"") && rotated.contains("until 2 Jan, 03:04 UTC"), rotated);
-        assertFalse(get(ada, "/vservers/reef/rotated").contains(FakeServerApi.ROTATED), "shown once");
+        assertTrue(rotated.contains("value=\"" + FakeVirtualServers.ROTATED + "\"") && rotated.contains("until 2 Jan, 03:04 UTC"), rotated);
+        assertFalse(get(ada, "/vservers/reef/rotated").contains(FakeVirtualServers.ROTATED), "shown once");
         general = get(ada, "/vservers/reef");
         assertTrue(general.contains("the previous one is accepted until 2 Jan, 03:04 UTC") && general.contains("/vservers/reef/end-overlap"));
         assertFalse(general.contains("href=\"/vservers/reef/rotate\""), "no second rotation during an overlap");
@@ -427,13 +415,13 @@ class VirtualServerWritesPageTest {
         assertTrue(get(ada, "/vservers/reef?done=overlap").contains("only the new secret is accepted"));
         List<AuditEntry> entries = auditOf("reef");
         assertTrue(entries.stream().allMatch(x -> x.kind() == AuditEntry.Kind.SECURITY) && entries.size() == 2, entries.toString());
-        assertTrue(entries.stream().noneMatch(x -> x.details().toString().contains(FakeServerApi.ROTATED)));
+        assertTrue(entries.stream().noneMatch(x -> x.details().toString().contains(FakeVirtualServers.ROTATED)));
         given().cookie(SessionTokens.COOKIE, ada).when().get("/vservers/harbour/rotate").then().statusCode(404);
     }
 
     @Test
     void portsAreNamedByTheirPurposeAndTransportTogether() {
-        FakeServerApi.put("tide", Map.of("accounting.port", "21983", "auth.port", "21982", "tcp.auth.port", "21986",
+        FakeVirtualServers.put("tide", Map.of("accounting.port", "21983", "auth.port", "21982", "tcp.auth.port", "21986",
                 "tcp.accounting.port", "21987", "tacacs.tls.port", "21989", "tacacs.plain.port", "21988"));
         String general = get(session("ada"), "/vservers/tide");
         assertTrue(general.contains("TCP 21986</span> authentication over TCP")
@@ -447,7 +435,7 @@ class VirtualServerWritesPageTest {
 
     @Test
     void eachTransportHasItsOwnSourcesTestsAndANoticeWhileNoDeviceUsesIt() {
-        FakeServerApi.put("quartz", Map.of("accounting.port", "22003", "auth.port", "22002", "radsec.port", "22004",
+        FakeVirtualServers.put("quartz", Map.of("accounting.port", "22003", "auth.port", "22002", "radsec.port", "22004",
                 "tacacs.plain.port", "22008", "catch-all.address", "198.51.100.0/28"));
         String ada = session("ada");
         String general = get(ada, "/vservers/quartz");
@@ -463,7 +451,7 @@ class VirtualServerWritesPageTest {
         assertTrue(general.contains("radclient auth --transport radsec") && general.contains("radclient tacacs login"),
                 "a test for each transport");
         assertTrue(get(ada, "/vservers/quartz/nas").contains("Listening, but no device can use it yet"));
-        FakeServerApi.NAS.put("quartz-ap", new FakeServerApi.NasRow(Map.of("radsec", "true", "radsec.identity",
+        FakeNasClients.NAS.put("quartz-ap", new FakeNasClients.NasRow(Map.of("radsec", "true", "radsec.identity",
                 "ap.quartz.example", "virtual-server", "quartz"), java.util.Set.of(), 990));
         general = get(ada, "/vservers/quartz");
         assertTrue(general.contains("allow tcp any address → every RADIUS server : 22004   # quartz-ap: known by certificate"),
@@ -506,7 +494,7 @@ class VirtualServerWritesPageTest {
 
     @Test
     void theListNamesACatchAllAndMarksTransportsNoDeviceUses() {
-        FakeServerApi.put("cove-ca", Map.of("accounting.port", "22113", "catch-all.address", "192.0.2.128/28",
+        FakeVirtualServers.put("cove-ca", Map.of("accounting.port", "22113", "catch-all.address", "192.0.2.128/28",
                 "radsec.port", "22114"));
         String list = get(session("vera"), "/vservers");
         assertTrue(list.contains("<th>Ports</th>"), "not only UDP any more");
@@ -518,11 +506,11 @@ class VirtualServerWritesPageTest {
 
     @Test
     void tacacsPlainAndTlsAreTickedApart() {
-        FakeServerApi.TACACS.set(true);
+        FakeVirtualServers.TACACS.set(true);
         try {
             tacacsApart();
         } finally {
-            FakeServerApi.TACACS.set(false);
+            FakeVirtualServers.TACACS.set(false);
         }
     }
 
@@ -533,7 +521,7 @@ class VirtualServerWritesPageTest {
                 .formParam("tacacsTlsPort", "22104") // pre-filled, its box not ticked: not opened
                 .formParam("nasMode", "individual")
                 .when().post("/vservers/new").then().statusCode(303);
-        String sent = FakeServerApi.WRITES.getLast();
+        String sent = FakeVirtualServers.WRITES.getLast();
         assertTrue(sent.contains("\"tacacs.plain.port\":\"22103\"") && !sent.contains("tacacs.tls.port"), sent);
         String form = get(ada, "/vservers/new");
         assertTrue(form.contains("name=\"tacacsTls\"") && form.contains("name=\"tacacsPlain\"")
@@ -543,7 +531,7 @@ class VirtualServerWritesPageTest {
 
     @Test
     void anEditOffersAnOffTransportAPortNextToItsOwn() {
-        FakeServerApi.put("cove2", Map.of("accounting.port", "22263", "auth.port", "22262"));
+        FakeVirtualServers.put("cove2", Map.of("accounting.port", "22263", "auth.port", "22262"));
         String edit = get(session("ada"), "/vservers/cove2/edit");
         assertTrue(edit.contains("name=\"radsecPort\" type=\"number\" min=\"1\" max=\"65535\" value=\"22264\"")
                 && edit.contains("name=\"dtlsPort\" type=\"number\" min=\"1\" max=\"65535\" value=\"22265\""),
@@ -554,15 +542,15 @@ class VirtualServerWritesPageTest {
 
     @Test
     void itsCertificatesArePickedFromTheStoredOnesAndAFilesKeyGoesWithItsFile() {
-        FakeServerApi.certificatesFixture();
-        long version = FakeServerApi.put("quay", Map.of("accounting.port", "22093", "tacacs.tls.port", "22094",
+        FakeCertificates.certificatesFixture();
+        long version = FakeVirtualServers.put("quay", Map.of("accounting.port", "22093", "tacacs.tls.port", "22094",
                 "tacacs.tls.certificate", "/etc/radiusward/tls/quay.pem", "tacacs.tls.key", "/etc/radiusward/tls/quay.key",
                 "tacacs.tls.ca", "/etc/radiusward/tls/quay-ca.pem"));
-        FakeServerApi.TACACS.set(true);
+        FakeVirtualServers.TACACS.set(true);
         try {
             picked(version);
         } finally {
-            FakeServerApi.TACACS.set(false);
+            FakeVirtualServers.TACACS.set(false);
         }
     }
 
@@ -605,7 +593,7 @@ class VirtualServerWritesPageTest {
                 e.details().toString());
         assertEquals("/etc/radiusward/tls/quay.key → none", e.details().get("TACACS+ over TLS key file"));
 
-        long now = FakeServerApi.ROWS.get("quay").version();
+        long now = FakeVirtualServers.ROWS.get("quay").version();
         var revoked = post(ada).formParam("version", now).formParam("accountingPort", "22093").formParam("udp", "on")
                 .formParam("tacacsTls", "on").formParam("tacacsTlsPort", "22094")
                 .formParam("tacacsCertificate", "db:guest.harbour").formParam("tacacsCa", "db:harbour-devices")
@@ -623,7 +611,7 @@ class VirtualServerWritesPageTest {
     /** Delete names everything that goes: its own authentication settings and IP pools too, ports in order. */
     @Test
     void deleteListsItsAuthenticationAndPoolsAndPortsInOrder() {
-        FakeServerApi.put("berth", Map.of("accounting.port", "22513", "auth.port", "22512", "radsec.port", "22510",
+        FakeVirtualServers.put("berth", Map.of("accounting.port", "22513", "auth.port", "22512", "radsec.port", "22510",
                 "auth.stores", "staff", "auth.store.staff.type", "file", "auth.store.staff.path", "/etc/staff",
                 "auth.pools", "berth-pool", "auth.pool.berth-pool.range", "10.77.0.10-10.77.0.20",
                 "auth.counters", "daily"));
@@ -685,13 +673,13 @@ class VirtualServerWritesPageTest {
                 .formParam("accountingPort", "22731").formParam("nasMode", "entries").when().post("/vservers/new/preview")
                 .then().statusCode(200).extract().asString();
         assertTrue(ready.contains("Ready to save.") && !ready.contains("no certificate of its own"), "UDP only: " + ready);
-        FakeServerApi.put("taken", Map.of("accounting.port", "22711"));
+        FakeVirtualServers.put("taken", Map.of("accounting.port", "22711"));
         String clash = post(ada).formParam("name", "pier2").formParam("udp", "on").formParam("authPort", "22710")
                 .formParam("accountingPort", "22711").formParam("nasMode", "entries").when().post("/vservers/new/preview")
                 .then().statusCode(200).extract().asString();
         assertTrue(clash.contains("Not ready to save:") && clash.contains("22711"), "a port in use, before saving: " + clash);
-        int writes = FakeServerApi.WRITES.size();
-        assertEquals(writes, FakeServerApi.WRITES.size(), "a preview writes nothing");
+        int writes = FakeVirtualServers.WRITES.size();
+        assertEquals(writes, FakeVirtualServers.WRITES.size(), "a preview writes nothing");
         given().cookie(SessionTokens.COOKIE, session("vera")).redirects().follow(false).when().get("/vservers/new").then()
                 .statusCode(403);
     }
@@ -699,7 +687,7 @@ class VirtualServerWritesPageTest {
     /** The panel's firewall rule is General's for the same settings: the same code, not a copy of it. */
     @Test
     void thePanelAgreesWithTheGeneralTab() {
-        FakeServerApi.put("quay2", Map.of("accounting.port", "22721", "auth.port", "22720", "radsec.port", "22722",
+        FakeVirtualServers.put("quay2", Map.of("accounting.port", "22721", "auth.port", "22720", "radsec.port", "22722",
                 "tcp.auth.port", "22723", "tcp.accounting.port", "22724", "catch-all.address", "192.0.2.0/28"));
         VirtualServers.VirtualServer v = previewServers.one("quay2").servers().getFirst();
         NasClients.Listing nas = previewNas.of("quay2");
@@ -713,13 +701,13 @@ class VirtualServerWritesPageTest {
     /** Edit with nothing changed: nothing sent, nothing recorded, "Nothing to save". */
     @Test
     void anEditWithNothingChangedSavesNothing() {
-        long version = FakeServerApi.put("still", Map.of("accounting.port", "22951", "auth.port", "22950"));
-        int writes = FakeServerApi.WRITES.size();
+        long version = FakeVirtualServers.put("still", Map.of("accounting.port", "22951", "auth.port", "22950"));
+        int writes = FakeVirtualServers.WRITES.size();
         post(session("ada")).formParam("version", version).formParam("udp", "on").formParam("authPort", "22950")
                 .formParam("accountingPort", "22951").formParam("nasMode", "individual")
                 .when().post("/vservers/still/edit").then().statusCode(303)
                 .header("Location", containsString("/vservers/still?done=unchanged"));
-        assertEquals(writes, FakeServerApi.WRITES.size(), "nothing sent");
+        assertEquals(writes, FakeVirtualServers.WRITES.size(), "nothing sent");
         assertTrue(auditOf("still").isEmpty(), "nothing recorded");
         assertTrue(get(session("ada"), "/vservers/still?done=unchanged").contains("Nothing to save: it is as it was."));
     }

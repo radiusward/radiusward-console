@@ -4,17 +4,17 @@
  */
 package io.radiusward.console.vservers;
 
+import static io.radiusward.console.TestForms.get;
+import static io.radiusward.console.TestForms.post;
+import static io.radiusward.console.TestForms.session;
 import static io.restassured.RestAssured.given;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.quarkus.test.common.QuarkusTestResource;
 import io.quarkus.test.junit.QuarkusTest;
-import io.radiusward.console.TestForms;
 import io.radiusward.console.session.SessionTokens;
-import io.restassured.specification.RequestSpecification;
 import java.util.Map;
-import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
 /** The Authorization tab's Edit: usage counters and the rules file of a virtual server with its own settings. */
@@ -22,26 +22,9 @@ import org.junit.jupiter.api.Test;
 @QuarkusTestResource(value = FakeServerApi.class, restrictToAnnotatedClass = true)
 class LimitsFormPageTest {
 
-    private static final AtomicInteger NEXT = new AtomicInteger();
-
-    private static String session(String name) {
-        return TestForms.form().header("X-Forwarded-For", "198.51.101." + (NEXT.incrementAndGet() % 250 + 1))
-                .formParam("name", name).formParam("password", name).redirects().follow(false).when().post("/login")
-                .getCookie(SessionTokens.COOKIE);
-    }
-
-    private static String get(String session, String path) {
-        return given().cookie(SessionTokens.COOKIE, session).when().get(path).then().statusCode(200).extract().asString();
-    }
-
-    private static RequestSpecification post(String session) {
-        return TestForms.form().cookie(SessionTokens.COOKIE, session).redirects().follow(false)
-                .header("X-Forwarded-For", "203.0.114." + (NEXT.incrementAndGet() % 250 + 1));
-    }
-
     @Test
     void anAdminSetsACounterAndTheRulesFileWithTheirPasswordAgain() {
-        long version = FakeServerApi.put("shoal", Map.of("accounting.port", "22401", "auth.port", "22400",
+        long version = FakeVirtualServers.put("shoal", Map.of("accounting.port", "22401", "auth.port", "22400",
                 "auth.stores", "staff", "auth.store.staff.type", "file", "auth.store.staff.path", "/etc/staff"));
         String ada = session("ada");
         String tab = get(ada, "/vservers/shoal/authz");
@@ -62,7 +45,7 @@ class LimitsFormPageTest {
         assertTrue(ask.contains("Confirm and save"), "who gets in and for how long: the password again: " + ask);
         post(ada).formParams(filled).formParam("sqlPassword", "").formParam("confirmPassword", "ada").when()
                 .post("/vservers/shoal/authz/edit").then().statusCode(303);
-        String sent = FakeServerApi.WRITES.getLast();
+        String sent = FakeVirtualServers.WRITES.getLast();
         assertTrue(sent.startsWith("PUT /virtual-servers/shoal " + version + " ") && sent.contains("\"auth.counters\":\"daily\"")
                 && sent.contains("\"auth.counter.daily.check\":\"Max-Daily-Session\"")
                 && sent.contains("\"auth.counter.daily.reply\":\"Session-Timeout\"")
@@ -72,9 +55,9 @@ class LimitsFormPageTest {
 
     @Test
     void aWrongRowSaysWhatAndSavesNothing() {
-        long version = FakeServerApi.put("sandbar", Map.of("accounting.port", "22411", "auth.stores", "staff",
+        long version = FakeVirtualServers.put("sandbar", Map.of("accounting.port", "22411", "auth.stores", "staff",
                 "auth.store.staff.type", "file", "auth.store.staff.path", "/etc/staff"));
-        int writes = FakeServerApi.WRITES.size();
+        int writes = FakeVirtualServers.WRITES.size();
         String page = post(session("ada")).formParam("version", Long.toString(version))
                 .formParam("counter0.name", "Daily!").formParam("counter0.check", "Max-Daily-Session")
                 .formParam("counter0.kind", "time").formParam("counter0.reset", "daily").formParam("counter0.reply", "")
@@ -83,17 +66,17 @@ class LimitsFormPageTest {
                 .when().post("/vservers/sandbar/authz/edit").then().statusCode(200).extract().asString();
         assertTrue(page.contains("Not saved: 1 thing to fix below") && page.contains("counter 0, name: a name of lower-case")
                 && page.contains("aria-invalid=\"true\""), "the row's field marked: " + page);
-        assertTrue(FakeServerApi.WRITES.size() == writes, "nothing sent");
+        assertTrue(FakeVirtualServers.WRITES.size() == writes, "nothing sent");
     }
 
     @Test
     void onlyItsOwnSettingsAndOnlyForAdmins() {
-        FakeServerApi.put("lagoon2", Map.of("accounting.port", "22421")); // default's authentication
+        FakeVirtualServers.put("lagoon2", Map.of("accounting.port", "22421")); // default's authentication
         String ada = session("ada");
         assertFalse(get(ada, "/vservers/lagoon2/authz").contains("/authz/edit"), "default's: nothing here");
         given().cookie(SessionTokens.COOKIE, ada).redirects().follow(false).when().get("/vservers/lagoon2/authz/edit")
                 .then().statusCode(303);
-        FakeServerApi.put("shoal2", Map.of("accounting.port", "22431", "auth.stores", "staff", "auth.store.staff.type",
+        FakeVirtualServers.put("shoal2", Map.of("accounting.port", "22431", "auth.stores", "staff", "auth.store.staff.type",
                 "file", "auth.store.staff.path", "/etc/staff"));
         String vera = session("vera");
         assertFalse(get(vera, "/vservers/shoal2/authz").contains("href=\"/vservers/shoal2/authz/edit\""), "a viewer may not");
