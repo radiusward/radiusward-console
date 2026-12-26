@@ -117,6 +117,7 @@ public class UsersResource {
                 .data("done", doneText)
                 .data("problem", problem)
                 .data("admin", identity.hasRole(Roles.ADMIN))
+                .data("operator", identity.hasRole(Roles.OPERATOR))
                 .data("testVs", store == null || store.virtualServers().isEmpty() ? "default"
                         : store.virtualServers().getFirst());
     }

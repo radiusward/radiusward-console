@@ -27,11 +27,14 @@ public interface TraceApi {
     @Path("/trace")
     Response conditions();
 
-    /** A user's next logins, for {@code duration} ({@code 15m}, {@code 1h}, {@code 24h}). */
+    /**
+     * The next logins of a user, through a NAS client or of a device (one of them, the others {@code null}), for
+     * {@code duration} ({@code 15m}, {@code 1h}, {@code 24h}).
+     */
     @POST
     @Path("/trace")
-    Response traceUser(@QueryParam("user") String user, @QueryParam("for") String duration, @QueryParam("by") String by,
-            @QueryParam("reason") String reason);
+    Response start(@QueryParam("user") String user, @QueryParam("nas") String nas, @QueryParam("station") String station,
+            @QueryParam("for") String duration, @QueryParam("by") String by, @QueryParam("reason") String reason);
 
     /** Stops one condition. */
     @DELETE

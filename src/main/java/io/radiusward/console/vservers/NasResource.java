@@ -176,6 +176,7 @@ public class NasResource {
                         .filter(v -> !v.isEmpty()).toList()))
                 .data("transports", List.of("UDP", "RadSec", "DTLS", "TCP", "TACACS+ (TLS)", "TACACS+ (plain)"))
                 .data("admin", identity.hasRole(Roles.ADMIN))
+                .data("operator", identity.hasRole(Roles.OPERATOR))
                 .data("databaseServers", reading.ok() && reading.servers().stream().anyMatch(
                         VirtualServers.VirtualServer::fromDatabase));
     }

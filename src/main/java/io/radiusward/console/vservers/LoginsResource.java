@@ -48,24 +48,13 @@ public class LoginsResource {
     Template page;
 
     @Inject
-    @Location("login-trace")
-    Template tracePage;
-
-    @Inject
     Traces traces;
-
-    @Inject
-    io.radiusward.console.operator.Operators operators;
-
-    @Inject
-    io.vertx.core.http.HttpServerRequest request;
 
     @GET
     public TemplateInstance list(@QueryParam("q") String q, @QueryParam("vs") String vs, @QueryParam("nas") String nas,
             @QueryParam("kind") String kind, @QueryParam("result") String result, @QueryParam("reason") String reason,
             @QueryParam("window") String window, @QueryParam("from") String from, @QueryParam("to") String to,
             @QueryParam("before") Long before, @QueryParam("selected") Long selected,
-            @QueryParam("traceDone") String traceDone, @QueryParam("traceProblem") String traceProblem,
             @QueryParam("why") String why, @QueryParam("ssid") String ssid, @QueryParam("user") String user,
             @QueryParam("group") String group, @QueryParam("device") String device, @QueryParam("gsort") String gsort,
             @QueryParam("gpage") Integer gpage, @QueryParam("was") String was, @QueryParam("ingroup") String inGroup,
@@ -123,13 +112,10 @@ public class LoginsResource {
                 .data("fromText", from == null ? "" : from)
                 .data("toText", to == null ? "" : to)
                 .data("traces", traces.running())
-                .data("traceDone", traceDone)
-                .data("traceProblem", traceProblem)
-                .data("hereRaw", "/logins?" + query(f, null, from, to) + (chosen == null ? "" : "&selected=" + chosen.id()))
+                .data("chosenMac", chosen == null || DeviceLog.hex(chosen.device()) == null ? null
+                        : DeviceLog.colons(DeviceLog.hex(chosen.device())))
                 .data("chosenTraces", chosen == null || chosen.user() == null ? List.of() : traces.loginsOf(chosen.user(), 10))
                 .data("operator", identity.hasRole(Roles.OPERATOR))
-                .data("stepUp", !actor().stepUpFresh(Instant.now()))
-                .data("needsCode", operators.needsCode(identity.getPrincipal().getName()))
                 // a device's or user's logins over the same time as this page
                 .data("windowQuery", windowQuery(f, from, to))
                 // "Test this login" leads back here, the login still open
@@ -359,86 +345,10 @@ public class LoginsResource {
         return m;
     }
 
-    // ---- traces (ADR 0052, amended): start, stop, read ----
-
-    private io.radiusward.console.operator.Operators.Actor actor() {
-        String address = request.remoteAddress() == null ? null : request.remoteAddress().hostAddress();
-        return new io.radiusward.console.operator.Operators.Actor(identity.getPrincipal().getName(),
-                identity.getAttribute(io.radiusward.console.session.SessionMechanism.SESSION), address,
-                identity.getAttribute(io.radiusward.console.session.SessionMechanism.STEP_UP_AT));
-    }
-
-    /** Back to the Login log as it was left, and nowhere else. */
-    private static String back(String back) {
-        return back != null && back.matches("/logins(\\?[A-Za-z0-9_.~%&=:+\\-]*)?") ? back : "/logins";
-    }
-
-    private static jakarta.ws.rs.core.Response to(String back, String what, String message) {
-        String b = back(back);
-        return jakarta.ws.rs.core.Response.seeOther(java.net.URI.create(b + (b.contains("?") ? "&" : "?") + what + "="
-                + URLEncoder.encode(message, StandardCharsets.UTF_8))).build();
-    }
-
-    /** Traces {@code user}'s next logins for 15 minutes, an hour or a day: operators and admins, the password again. */
-    @jakarta.ws.rs.POST
-    @Path("traces")
-    @jakarta.annotation.security.RolesAllowed(Roles.OPERATOR)
-    @jakarta.ws.rs.Consumes(MediaType.APPLICATION_FORM_URLENCODED)
-    public jakarta.ws.rs.core.Response startTrace(@jakarta.ws.rs.FormParam("user") String user,
-            @jakarta.ws.rs.FormParam("duration") String duration, @jakarta.ws.rs.FormParam("reason") String reason,
-            @jakarta.ws.rs.FormParam("confirmPassword") String password, @jakarta.ws.rs.FormParam("code") String code,
-            @jakarta.ws.rs.FormParam("back") String back) {
-        if (user == null || user.isBlank()) {
-            return to(back, "traceProblem", "Whose logins to trace?");
-        }
-        io.radiusward.console.operator.Operators.Actor actor = actor();
-        if (!actor.stepUpFresh(Instant.now())) { // it records someone's logins: your password again
-            if (password == null || password.isEmpty() || !operators.confirm(actor, password, code)) {
-                return to(back, "traceProblem", password == null || password.isEmpty() ? "Your password, to start the trace"
-                        : "That password or code is not right.");
-            }
-            actor = new io.radiusward.console.operator.Operators.Actor(actor.name(), actor.sessionHash(),
-                    actor.address(), Instant.now());
-        }
-        String problem = traces.start(actor, user.trim(), duration, reason);
-        return problem == null ? to(back, "traceDone", "Tracing the next logins of " + user.trim()
-                + ": they appear here as they come") : to(back, "traceProblem", problem);
-    }
-
-    @jakarta.ws.rs.POST
-    @Path("traces/{id}/stop")
-    @jakarta.annotation.security.RolesAllowed(Roles.OPERATOR)
-    @jakarta.ws.rs.Consumes(MediaType.APPLICATION_FORM_URLENCODED)
-    public jakarta.ws.rs.core.Response stopTrace(@jakarta.ws.rs.PathParam("id") String id,
-            @jakarta.ws.rs.FormParam("whom") String whom, @jakarta.ws.rs.FormParam("back") String back) {
-        String problem = traces.stop(actor(), id, whom == null ? id : whom);
-        return problem == null ? to(back, "traceDone", "Stopped tracing " + (whom == null ? id : whom))
-                : to(back, "traceProblem", problem);
-    }
-
-    /** One kept trace, with every step: who may read the log may read it. */
+    /** A kept trace, as the log linked to it before the Traces page. */
     @GET
     @Path("trace/{id}")
-    public TemplateInstance trace(@jakarta.ws.rs.PathParam("id") long id, @QueryParam("back") String back) {
-        Traces.Kept k = traces.one(id);
-        if (k == null) {
-            throw new jakarta.ws.rs.NotFoundException();
-        }
-        // an EAP login: every round of its conversation, in order
-        List<Traces.Kept> rounds = k.conversation() == null ? List.of(k) : traces.conversation(k.conversation());
-        if (rounds.isEmpty()) {
-            rounds = List.of(k);
-        }
-        Traces.Login login = Traces.logins(rounds.reversed()).getFirst();
-        StringBuilder text = new StringBuilder();
-        for (Traces.Kept r : rounds) {
-            text.append(rounds.size() > 1 ? "Round " + r.round() + " · " : "").append(r.text()).append('\n');
-        }
-        return tracePage.data("t", rounds.getLast())
-                .data("rounds", rounds)
-                .data("login", login)
-                .data("first", rounds.getFirst())
-                .data("copyText", text.toString())
-                .data("back", back(back));
+    public jakarta.ws.rs.core.Response trace(@jakarta.ws.rs.PathParam("id") long id) {
+        return jakarta.ws.rs.core.Response.seeOther(java.net.URI.create("/traces/" + id)).build();
     }
 }

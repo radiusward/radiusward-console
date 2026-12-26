@@ -1,0 +1,73 @@
+{#include layout}
+{#title}Traces{/title}
+<div class="page-head">
+  <div><h1>Traces</h1><p>See step by step why a login was accepted or refused: start a trace, then ask for the login to be tried again.</p></div>
+  {#if operator && !reading.problem}<div class="actions"><a class="btn primary" href="/traces/new">Start a trace</a></div>{/if}
+</div>
+{#if done}<p class="notice ok" role="status">{done}</p>{/if}
+{#if problem}<p class="notice warn" role="alert">{problem}</p>{/if}
+{#if reading.problem}<p class="notice warn">{reading.problem} Traces kept before are listed below.</p>{#else}
+<section class="card" id="running">
+  <header><h2>Running now</h2><span class="badge{#if !running.isEmpty} info{/if}">{running.size}</span><span class="spacer"></span><span class="muted u-fs-12">each ends by itself</span></header>
+  {#if running.isEmpty}<div class="body"><p class="muted">None.{#if operator} Start one for a user, a device or a NAS client.{/if}</p></div>{#else}
+  <div class="nas-scroll"><table class="list-wraps">
+    <thead><tr><th>What</th><th>Why</th><th>Started by</th><th>Caught</th><th>Ends</th><th></th></tr></thead>
+    <tbody>
+    {#for r in running}
+      <tr><td>{r.trace.kindText} <b class="mono">{r.trace.name}</b></td><td>{#if r.trace.reason}{r.trace.reason}{#else}<span class="muted">—</span>{/if}</td><td>{#if r.trace.by}{r.trace.by}{#else}<span class="muted">—</span>{/if}</td>
+        <td>{#if r.trace.id}<a href="/traces?trace={r.trace.id}#caught">{r.caught} {#if r.caught == 1}login{#else}logins{/if}</a>{#else}<span class="muted">—</span>{/if}</td><td>{r.trace.leftText}</td>
+        <td class="u-nowrap">{#if operator && r.trace.id}<form method="post" action="/traces/{r.trace.id}/stop">{#csrf /}<input type="hidden" name="whom" value="{r.trace.whom}"><button type="submit" class="btn small">Stop</button></form>{/if}</td></tr>
+    {/for}
+    </tbody>
+  </table></div>{/if}
+  {#if reading.capped > 0}<p class="note card-note">{reading.capped} requests were left out since the servers started: each records at most {reading.maxPerSecond} a second, so a busy NAS client is traced as a sample.</p>{/if}
+</section>
+{/if}
+{#if p.off}
+<section class="card"><div class="body"><p>The console reads kept traces from the RADIUS servers' PostgreSQL, read-only: set <span class="mono">RADIUSWARD_ACCOUNTING_DB_URL</span> when installing it, and let the RADIUS servers write there (<span class="mono">auth.log.sql.url</span>).</p></div></section>
+{#else}
+<div class="split cert-split{#if view} cert-open{/if}" id="caught">
+  <section class="card">
+    <header><h2>Traced logins</h2><span class="spacer"></span><span class="muted u-fs-12">kept 7 days, unless trace.retention says otherwise</span></header>
+    <form class="filters" method="get" action="/traces">
+      <input type="search" name="q" value="{f.q}" placeholder="User, MAC or NAS client" aria-label="Search traced logins">
+      <select name="result" aria-label="Result"><option value="">Every result</option><option value="refused"{#if f.result == 'refused'} selected{/if}>Not accepted</option><option value="accepted"{#if f.result == 'accepted'} selected{/if}>Accepted</option></select>
+      <select name="stop" aria-label="Where it stopped"><option value="">Stopped anywhere</option>{#for s in stops}<option value="{s[0]}"{#if f.stop == s[0]} selected{/if}>{s[1]}</option>{/for}</select>
+      <select name="vs" aria-label="Virtual server"><option value="">All virtual servers</option>{#for v in virtualServers}<option value="{v}"{#if f.vs == v} selected{/if}>{v}</option>{/for}</select>
+      <select name="window" aria-label="Time range"><option value="">7 days</option><option value="today"{#if f.window == 'today'} selected{/if}>Today</option><option value="hour"{#if f.window == 'hour'} selected{/if}>Last hour</option></select>
+      {#if f.trace}<input type="hidden" name="trace" value="{f.trace}">{/if}
+      <span class="u-nowrap"><button type="submit" class="btn small">Show</button>{#if f.any} <a class="btn small" href="/traces">Clear</a>{/if}</span>
+    </form>
+    {#if f.trace}<div class="chips"><span class="chip on">caught by one trace</span></div>{/if}
+    {#if p.problem}<div class="body"><p class="notice warn">{p.problem}</p></div>{/if}
+    <div class="nas-scroll"><table class="list-wraps">
+      <thead><tr><th>Time</th><th>Who</th><th class="col-where">NAS client</th><th>Method</th><th>Result</th></tr></thead>
+      <tbody>
+      {#for r in p.rows}
+        <tr{#if chosen && chosen.id == r.id} class="selected"{/if}>
+          <td class="mono"><a href="/traces?{#if query}{query}&amp;{/if}selected={r.id}#trace">{r.last.atText}</a></td>
+          <td>{#if r.last.user}<a href="/traces?{#if query}{query}&amp;{/if}selected={r.id}#trace">{r.last.user}</a>{#else}<span class="muted">no name</span>{/if}{#if r.last.station}<div class="muted cert-sub mono">{r.last.station}</div>{/if}<div class="muted cert-sub where-under mono">{r.last.nas}</div></td>
+          <td class="col-where mono">{r.last.nas}{#if r.last.virtualServer != 'default'}<div class="muted cert-sub">{r.last.virtualServer}</div>{/if}</td>
+          <td>{#if r.last.tacacs}TACACS+{#else if r.login.method}{r.login.method}{#else}<span class="muted">no EAP</span>{/if}<div class="muted cert-sub">{#if r.login.rounds > 1}{r.login.rounds} rounds · {/if}{r.login.tookText}</div></td>
+          <td>{#if r.login.accepted}<span class="badge ok">accept</span>{#else if r.login.ended}<span class="badge bad">{r.login.decisionWord}</span>{#if r.why}<div class="cert-sub">{r.why}</div>{/if}{#else}<span class="badge warn">going on</span>{/if}</td>
+        </tr>
+      {/for}
+      {#if p.rows.isEmpty}<tr><td colspan="5" class="muted">{#if f.any}No traced login matches.{#else}None yet: a trace catches the logins that come after it starts.{/if}</td></tr>{/if}
+      </tbody>
+    </table></div>
+    <div class="table-foot">{p.rows.size} shown, newest first<span class="spacer"></span>{#if f.before}<a class="btn small" href="/traces{#if query}?{query}{/if}#caught">Newest</a>{/if}{#if p.more}<a class="btn small" href="/traces?{olderQuery}#caught">Older →</a>{/if}</div>
+  </section>
+  {#if view}
+  <aside class="card login-panel" id="trace">
+    <header><h2>{#if chosen.user}{chosen.user}{#else}no name{/if}</h2>{#if login.accepted}<span class="badge ok">accept</span>{#else if login.ended}<span class="badge bad">{login.decisionWord}</span>{#else}<span class="badge warn">going on</span>{/if}<a href="/traces{#if query}?{query}{/if}#caught" class="close-x" aria-label="Close">✕</a></header>
+    <div class="body">
+      <p class="muted">{chosen.atText}{#if login.method} · {login.method}{/if}{#if login.rounds > 1} · {login.rounds} rounds{/if} · {login.tookText} on server {chosen.serverId}</p>
+      <h3 class="u-fs-14 u-mt-12">How far it got</h3>
+      {#include trace-path path=view.path /}
+      <div class="vs-buttons u-mt-12"><a class="btn small primary" href="/traces/{chosen.id}">Open every step</a><textarea id="trace-text" hidden readonly>{copyText}</textarea><button type="button" class="btn small" data-copy="trace-text">Copy</button>{#if chosen.user}<a class="btn small" href="/logins?q={chosen.user}&amp;window=7d">In the login log</a>{/if}</div>
+    </div>
+  </aside>
+  {/if}
+</div>
+{/if}
+{/include}

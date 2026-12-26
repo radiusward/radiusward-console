@@ -1,0 +1,40 @@
+{#include layout}
+{#title}Start a trace · Traces{/title}
+<div class="page-head">
+  <div><h1>Start a trace</h1><p>Records the next logins that match, on every RADIUS server, until it ends by itself.</p></div>
+  <div class="actions"><a class="btn" href="{back}">Cancel</a></div>
+</div>
+{#if unavailable}<p class="notice warn" role="alert">{unavailable}</p>{/if}
+{#if message}<p class="notice bad" role="alert">{message}</p>{/if}
+<div class="split trace-form">
+<section class="card"><form class="body vs-form" method="post" action="/traces">
+  {#csrf /}<input type="hidden" name="kind" value="{kind}"><input type="hidden" name="back" value="{back}">
+  <div><div>Trace the next logins of</div>
+    <div class="seg u-mt-8" role="group" aria-label="What to trace"><a href="/traces/new?kind=user"{#if kind == 'user'} aria-current="true"{/if}>A user</a><a href="/traces/new?kind=device"{#if kind == 'device'} aria-current="true"{/if}>A device</a><a href="/traces/new?kind=nas"{#if kind == 'nas'} aria-current="true"{/if}>A NAS client</a></div></div>
+  {#if kind == 'nas'}
+  <label>NAS client<select name="name" class="mono" required{#if nameProblem} aria-invalid="true"{/if}><option value="">Choose…</option>{#for n in nasClients}<option value="{n.name}"{#if name == n.name} selected{/if}>{n.label}</option>{/for}</select>
+    {#if nameProblem}<span class="field-problem">{nameProblem}</span>{/if}</label>
+  {#else if kind == 'device'}
+  <label>MAC address<input class="mono" name="name" value="{name}" required autofocus spellcheck="false" autocomplete="off" maxlength="40"{#if nameProblem} aria-invalid="true"{/if}>
+    <span class="note">in any form</span>
+    {#if nameProblem}<span class="field-problem">{nameProblem}</span>{/if}</label>
+  {#else}
+  <label>User name<input class="mono" name="name" value="{name}" required autofocus spellcheck="false" autocomplete="off" maxlength="253"{#if nameProblem} aria-invalid="true"{/if}>
+    <span class="note">as the device sends it: over PEAP and TTLS that is often anonymous@…, so trace the device instead</span>
+    {#if nameProblem}<span class="field-problem">{nameProblem}</span>{/if}</label>
+  {/if}
+  <label>For<select name="duration"><option value="15m">15 minutes</option><option value="1h"{#if duration == '1h'} selected{/if}>1 hour</option><option value="24h"{#if duration == '24h'} selected{/if}>24 hours</option></select></label>
+  <label>Why <span class="note">for the audit log and whoever sees it running</span><input name="reason" value="{reason}" maxlength="200" placeholder="ticket 4711" autocomplete="off"></label>
+  {#if stepUp}<label>Your password<input name="confirmPassword" type="password" autocomplete="current-password" required></label>
+  {#if needsCode}<label>Code from your app<input name="code" inputmode="numeric" autocomplete="one-time-code" required maxlength="11"></label>{/if}{/if}
+  <div class="vs-buttons"><button type="submit" class="btn primary">Start the trace</button><a class="btn" href="{back}">Cancel</a></div>
+</form></section>
+<section class="card"><header><h2>What you will get</h2></header><div class="body trace-side">
+  {#if kind == 'nas'}<p>Every login through this NAS client, whoever it is.</p>
+  <p class="notice warn">A busy one is recorded only as a sample: each server records at most {maxPerSecond} requests a second, and an EAP login takes about 10. To follow one person, trace the user or the device.</p>
+  {#else if kind == 'device'}<p>Every login of this device, whatever name it sends: Wi‑Fi, wired or by its MAC address.</p>
+  {#else}<p>Every login with this name, on any NAS client: RADIUS, and TACACS+ logins and commands.</p>{/if}
+  <p class="muted">Passwords, keys and EAP payloads are kept only as their length. Names, MAC addresses and what the device was sent are kept 7 days, unless trace.retention says otherwise.</p>
+</div></section>
+</div>
+{/include}

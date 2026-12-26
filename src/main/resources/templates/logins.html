@@ -18,23 +18,7 @@
   {/if}
 </section>
 
-{#if traceDone}<p class="notice ok">{traceDone}.</p>{/if}
-{#if traceProblem}<p class="notice warn">{traceProblem}</p>{/if}
-{#if !traces.running.isEmpty}
-<section class="card" id="traces">
-  <header><h2>Traces running</h2><span class="spacer"></span><span class="muted u-fs-12">each ends by itself when its time is up</span></header>
-  <div class="nas-scroll"><table class="list-wraps">
-    <thead><tr><th>Whose logins</th><th>Started by</th><th>Why</th><th>Ends</th><th></th></tr></thead>
-    <tbody>
-    {#for t in traces.running}
-      <tr><td><a class="mono" href="/logins?q={t.whom}&amp;window=today">{t.whom}</a></td><td>{#if t.by}{t.by}{#else}<span class="muted">—</span>{/if}</td><td class="wrap">{#if t.reason}{t.reason}{#else}<span class="muted">—</span>{/if}</td><td>{t.leftText}</td>
-        <td>{#if operator && t.id}<form method="post" action="/logins/traces/{t.id}/stop">{#csrf /}<input type="hidden" name="whom" value="{t.whom}"><input type="hidden" name="back" value="{hereRaw}"><button type="submit" class="btn small">Stop</button></form>{/if}</td></tr>
-    {/for}
-    </tbody>
-  </table></div>
-  {#if traces.capped > 0}<p class="note card-note">{traces.capped} traced logins were left out: a server keeps at most 50 a second, so a busy NAS client is traced as a sample.</p>{/if}
-</section>
-{/if}
+{#if !traces.running.isEmpty}<p class="note card-note"><a href="/traces">{traces.running.size} {#if traces.running.size == 1}trace{#else}traces{/if} running →</a> {#for t in traces.running}{#if t_index > 0}, {/if}{t.whom}{/for}</p>{/if}
 <div class="split cert-split{#if chosen} cert-open{/if}">
   <section class="card">
     <form class="filters" method="get" action="/logins">
@@ -120,18 +104,9 @@
       {#if chosen.user}
       <div class="u-bt u-mt-12">
         <h3 class="u-fs-14 u-mt-12">Traces of {chosen.user}</h3>
-        {#if chosenTraces.isEmpty}<p class="note">None kept: a trace records a user's next logins step by step, from when it is started.</p>{#else}
-        <table>{#for k in chosenTraces}<tr><td class="mono u-cell"><a href="/logins/trace/{k.id}?back={hereEncoded}">{k.atText}</a></td><td class="u-cell">{#if k.accepted}<span class="badge ok">accept</span>{#else if k.ended}<span class="badge bad">{k.decisionWord}</span>{#else}<span class="badge warn">going on</span>{/if}</td><td class="u-cell">{#if k.tacacs}TACACS+ · {/if}{#if k.method}{k.method} · {/if}{#if k.rounds > 1}{k.rounds} rounds · {/if}{k.tookText}</td><td class="mono u-cell">{k.nas}</td></tr>{/for}</table>{/if}
-        {#if operator && !traces.problem}
-        <details class="trace-fold u-mt-8"><summary class="btn small">Trace next logins…</summary>
-        <form method="post" action="/logins/traces" class="vs-form u-mt-8">
-          {#csrf /}<input type="hidden" name="user" value="{chosen.user}"><input type="hidden" name="back" value="{hereRaw}">
-          <div class="u-row"><label>Trace the next logins for<select name="duration"><option value="15m">15 minutes</option><option value="1h">1 hour</option><option value="24h">24 hours</option></select></label>
-          <label>Why <span class="note">· for the audit log</span><input name="reason" maxlength="200" placeholder="ticket 4711" autocomplete="off"></label></div>
-          {#if stepUp}<label>Your password<input name="confirmPassword" type="password" autocomplete="current-password" required></label>
-          {#if needsCode}<label>Code from your app<input name="code" inputmode="numeric" autocomplete="one-time-code" required maxlength="11"></label>{/if}{/if}
-          <div class="vs-buttons"><button type="submit" class="btn small">Start the trace</button><span class="note">ends by itself; passwords and keys are never recorded</span></div>
-        </form></details>{/if}
+        {#if chosenTraces.isEmpty}<p class="note">None kept: a trace records the next logins step by step, from when it is started.</p>{#else}
+        <table>{#for k in chosenTraces}<tr><td class="mono u-cell"><a href="/traces/{k.id}?back={hereEncoded}">{k.atText}</a></td><td class="u-cell">{#if k.accepted}<span class="badge ok">accept</span>{#else if k.ended}<span class="badge bad">{k.decisionWord}</span>{#else}<span class="badge warn">going on</span>{/if}</td><td class="u-cell">{#if k.tacacs}TACACS+ · {/if}{#if k.method}{k.method} · {/if}{#if k.rounds > 1}{k.rounds} rounds · {/if}{k.tookText}</td><td class="mono u-cell">{k.nas}</td></tr>{/for}</table>{/if}
+        {#if operator && !traces.problem}<div class="vs-buttons u-mt-8"><a class="btn small" href="/traces/new?kind=user&amp;name={chosen.user}&amp;back={hereEncoded}">Trace {chosen.user}…</a>{#if chosenMac}<a class="btn small" href="/traces/new?kind=device&amp;name={chosenMac}&amp;back={hereEncoded}">Trace the device…</a>{/if}</div>{/if}
       </div>
       {/if}
       {#if chosen.serverId == null}<p class="note u-mt-12">This entry is from a RADIUS server that did not yet record which server answered or the method.</p>{#else if chosen.store}{#else if chosen.tacacs}{#else if chosen.reason == 'user not in any store'}{#else}<p class="note u-mt-12">No store named: a proxied realm, an abandoned EAP conversation, or a RADIUS server that does not yet record the store and groups.</p>{/if}

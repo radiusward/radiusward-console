@@ -198,7 +198,21 @@ class PageLayoutTest {
         FakeServerApi.TACACS_RULES.set(TacacsPageTest.RULES);
         FakeServerApi.LOADED.set("{\"servers\":[" + TacacsPageTest.server(1, true, false, TacacsPageTest.SHA, null)
                 + "],\"same\":{\"tacacs\":true}}");
+        String traced = one("SELECT id FROM auth_trace WHERE decision = 'Access-Reject' AND protocol = 'radius'");
+        FakeServerApi.TRACES.clear();
+        for (String t : List.of("\"user\":\"harbour.long-name.contractor-17@corp.example.org\"",
+                "\"nas\":\"harbour-core-distribution-switch-07\"", "\"station\":\"001ba944207f\"")) {
+            FakeServerApi.TRACES.add("{\"id\":\"t" + (FakeServerApi.TRACES.size() + 1) + "\",\"by\":\"otto\",\"reason\":"
+                    + "\"handshakes break off since the update, ticket 4711\"," + t + ",\"until\":\""
+                    + java.time.Instant.now().plusSeconds(5000) + "\"}");
+        }
         List<String> pages = List.of(
+                "/traces",
+                "/traces?selected=" + traced,
+                "/traces/" + traced,
+                "/traces/new",
+                "/traces/new?kind=device",
+                "/traces/new?kind=nas&name=harbour-core-distribution-switch-07",
                 "/sessions",
                 "/sessions?selected=" + quiet,
                 "/sessions?quiet=true",

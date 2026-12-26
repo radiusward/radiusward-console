@@ -1,0 +1,33 @@
+{#include layout}
+{#title}Trace of {#if t.user}{t.user}{#else}a login{/if} · Traces{/title}
+<div class="page-head">
+  <div><h1>Trace · <span class="mono">{#if t.user}{t.user}{#else}no name{/if}</span></h1>
+    <p>{first.atText} · {#if login.accepted}<span class="badge ok">accept</span>{#else if login.ended}<span class="badge bad">{login.decisionWord}</span>{#else}<span class="badge warn">going on</span>{/if}{#if t.tacacs} · <span class="badge">TACACS+</span>{/if}{#if login.method} · {login.method}{/if}{#if login.rounds > 1} · {login.rounds} rounds{/if} · {login.tookText} on the server</p></div>
+  <div class="actions"><textarea id="trace-text" hidden readonly>{copyText}</textarea><button type="button" class="btn" data-copy="trace-text">Copy</button>{#if admin && !t.tacacs}{#if t.user}<a class="btn" href="/vservers/{t.virtualServer}/login-test?user={t.user}&amp;nas={t.nas}{#if t.station}&amp;calling={t.station}{/if}">Test this login</a>{/if}{/if}<a class="btn" href="{back}">← {backText}</a></div>
+</div>
+<div class="split trace-form">
+  <div class="trace-main">
+    <section class="card"><header><h2>How far it got</h2></header><div class="body">{#include trace-path path=view.path /}</div></section>
+    <section class="card"><header><h2>{#if login.rounds > 1}Round by round{#else}Step by step{/if}</h2></header>
+      {#for r in view.rounds}
+      {#if login.rounds > 1}<details class="trace-round"{#if r.open} open{/if}><summary>{r.label} · {#if r.title}<b>{r.title}</b>{#else}<span class="muted">going on, waiting for the device</span>{/if} <span class="muted">· {r.tookText}</span></summary>{#else}<div class="trace-round">{/if}
+        <div class="nas-scroll"><table><tbody>
+        {#for st in r.steps}
+          <tr><td class="u-cell"><span class="badge{#if st.stage == 'decision'} bad{#else if st.stage == 'reply'} ok{#else if st.stage == 'tls'} info{/if}">{st.stageText}</span></td><td class="mono u-cell u-cell-wrap">{st.text}</td></tr>
+        {/for}
+        </tbody></table></div>
+      {#if login.rounds > 1}</details>{#else}</div>{/if}
+      {/for}
+    </section>
+  </div>
+  <section class="card"><header><h2>This login</h2></header><div class="body"><dl class="facts">
+    {#if t.user}<dt>User</dt><dd><a class="mono" href="/traces?q={t.user}#caught">{t.user}</a> <span class="note">· its traced logins</span></dd>{/if}
+    {#if t.station}<dt>{#if t.tacacs}From{#else}Device{/if}</dt><dd><a class="mono" href="/logins?q={t.station}&amp;window=7d">{t.station}</a></dd>{/if}
+    <dt>NAS client</dt><dd><a class="mono" href="/nas?q={t.nas}">{t.nas}</a></dd>
+    <dt>Virtual server</dt><dd><a href="/vservers/{t.virtualServer}">{t.virtualServer}</a></dd>
+    <dt>Answered by</dt><dd>server {t.serverId}</dd>
+    {#if by}<dt>Traced by</dt><dd>{#if by.by}{by.by}{#else}the servers' configuration{/if}{#if by.reason}: {by.reason}{/if}</dd>{/if}
+  </dl></div></section>
+</div>
+<p class="note card-note">Kept 7 days, unless trace.retention says otherwise. Passwords, keys and EAP payloads appear as their length.</p>
+{/include}

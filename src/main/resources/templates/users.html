@@ -74,7 +74,7 @@
         <span class="note">attributes of the dictionary with =, := or +=; its groups' are added to these</span></label>
     </div>
     <div class="body u-bt vs-buttons">
-      {#if admin}<button type="submit" class="btn primary">Save</button>{/if}<a class="btn" href="/vservers/{testVs}/login-test?user={chosen.name}">Test {chosen.name} →</a>
+      {#if admin}<button type="submit" class="btn primary">Save</button>{/if}<a class="btn" href="/vservers/{testVs}/login-test?user={chosen.name}">Test {chosen.name} →</a>{#if operator}<a class="btn" href="/traces/new?kind=user&amp;name={chosen.name}">Trace…</a>{/if}
       {#if admin}{#if chosen.disabled}<a class="btn" href="/users/{chosen.name}/enable?store={store.id}">Enable…</a>{#else}<a class="btn" href="/users/{chosen.name}/disable?store={store.id}">Disable…</a>{/if}<a class="btn danger" href="/users/{chosen.name}/delete?store={store.id}">Delete…</a>{/if}
       <a href="/audit?object={chosen.name}">History of changes →</a>
     </div>

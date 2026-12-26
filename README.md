@@ -315,6 +315,23 @@ tables the servers read.
 
 Every change is in the audit log under "Users", never a password.
 
+## Traces
+
+Monitor → **Traces** (`/traces`) shows step by step why a login was accepted or refused. An operator or admin starts a
+trace for a user, a device (its MAC address in any notation) or a whole NAS client, for 15 minutes, an hour or a day,
+saying why; the RADIUS servers record the next logins that match and stop by themselves. Starting one asks for the
+password again and is in the audit log. Everyone who may read the login log reads the traces.
+
+- **Running now:** who started each, why, how many logins it caught, how long it has left, and Stop.
+- **Traced logins:** one line a login (an EAP login's rounds together) with the reason it was refused; found by user,
+  MAC or NAS client, by result, and by the step it stopped at.
+- **One login:** how far it got, in the order the server took the steps, then round by round; Copy for a ticket.
+- A NAS client with many logins is recorded as a sample: each server records at most `trace.max.per.second` requests.
+
+It needs `RADIUSWARD_TRACE_API_TOKEN` (the servers' `trace.api.token`) to start and stop traces, and the accounting
+database to read them (the servers' `auth.log.sql.url`). Passwords, keys and EAP payloads are kept only as their length,
+for the servers' `trace.retention` (7 days).
+
 ## Roles
 
 | Role | May |
