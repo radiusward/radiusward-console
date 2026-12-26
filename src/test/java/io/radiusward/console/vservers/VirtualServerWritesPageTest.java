@@ -703,7 +703,7 @@ class VirtualServerWritesPageTest {
                 "tcp.auth.port", "22723", "tcp.accounting.port", "22724", "catch-all.address", "192.0.2.0/28"));
         VirtualServers.VirtualServer v = previewServers.one("quay2").servers().getFirst();
         NasClients.Listing nas = previewNas.of("quay2");
-        VirtualServers.VirtualServer previewed = VirtualServersResource.previewed(VirtualServerForm.of("quay2",
+        VirtualServers.VirtualServer previewed = VirtualServerEditResource.previewed(VirtualServerForm.of("quay2",
                 v.settings()), v.settings());
         assertEquals(Reach.firewall(v, nas), Reach.firewall(previewed, nas));
         assertEquals(Reach.transports(v, nas).stream().map(Reach.Transport::portsText).toList(),
