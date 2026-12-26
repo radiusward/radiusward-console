@@ -153,12 +153,12 @@ public class LoginsResource {
             @QueryParam("user") String user) {
         LoginLog.Filter f = new LoginLog.Filter(q, vs, nas, kind, result, reason, window, local(from), local(to), null,
                 why, ssid, user, false);
-        LoginLog.Page probe = log.read(f, Times.zone());
-        if (probe.off() || probe.problem() != null) {
+        LoginLog.Export e = log.export(f, Times.zone(), EXPORT_MAX);
+        if (e.off() || e.problem() != null) { // never a file that looks as if nobody had logged in
             return jakarta.ws.rs.core.Response.status(503).type(MediaType.TEXT_PLAIN)
-                    .entity(probe.off() ? "no accounting database configured" : probe.problem()).build();
+                    .entity(e.off() ? "no accounting database configured" : e.problem()).build();
         }
-        return jakarta.ws.rs.core.Response.ok(LoginLog.csv(log.export(f, Times.zone(), EXPORT_MAX)))
+        return jakarta.ws.rs.core.Response.ok(LoginLog.csv(e.rows()))
                 .type("text/csv; charset=UTF-8")
                 .header("Content-Disposition", "attachment; filename=\"logins.csv\"")
                 .header("Cache-Control", "no-store")

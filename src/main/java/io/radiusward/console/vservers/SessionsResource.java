@@ -638,14 +638,14 @@ public class SessionsResource {
     @GET
     @Path("nas-names")
     @Produces(MediaType.APPLICATION_JSON)
-    public List<String> nasNameSuggestions(@QueryParam("q") String q) {
+    public String nasNameSuggestions(@QueryParam("q") String q) {
         String lower = q == null ? "" : q.trim().toLowerCase(java.util.Locale.ROOT);
         List<String> all = new java.util.TreeSet<>(nasNames(virtualServerNames()).values()).stream().toList();
         List<String> out = new ArrayList<>(all.stream().filter(n -> n.toLowerCase(java.util.Locale.ROOT).startsWith(lower))
                 .limit(20).toList());
         all.stream().filter(n -> !out.contains(n) && n.toLowerCase(java.util.Locale.ROOT).contains(lower))
                 .limit(20 - out.size()).forEach(out::add);
-        return out;
+        return new io.vertx.core.json.JsonArray(out).encode(); // written here: without a JSON writer, a list is sent as its toString
     }
 
     /** Above this many sessions, a bulk action asks for their number typed, as a second look at the scale. */

@@ -27,7 +27,7 @@ import org.jboss.logging.Logger;
  * month as one row per user. A month counts as finished three days after it ends (most of its sessions closed by
  * then); it is summed once, then again every day until 40 days after its end, for the records that arrive late (a
  * long session's last Interims, a Stop lost and closed by the idle timeout). Then it stays: when radiusward purges
- * the month's sessions, its use is still here. At most three months each run, so a long history fills over a few
+ * the month's sessions, its use is still here, also when it purges them within those 40 days. At most three months each run, so a long history fills over a few
  * hours rather than in one heavy burst.
  */
 @ApplicationScoped

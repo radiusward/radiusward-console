@@ -1,0 +1,256 @@
+/*
+ * Copyright 2026 The radiusward Authors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+package io.radiusward.console.vservers;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.microsoft.playwright.Browser;
+import com.microsoft.playwright.BrowserContext;
+import com.microsoft.playwright.Dialog;
+import com.microsoft.playwright.Page;
+import com.microsoft.playwright.Playwright;
+import com.microsoft.playwright.options.Cookie;
+import io.quarkus.test.common.QuarkusTestResource;
+import io.quarkus.test.common.http.TestHTTPResource;
+import io.quarkus.test.junit.QuarkusTest;
+import io.quarkus.test.junit.TestProfile;
+import io.radiusward.console.TestForms;
+import io.radiusward.console.session.SessionTokens;
+import java.net.URL;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+
+/**
+ * What the pages' script (app.js) does, in a headless Chromium. Pages are opened by a link as well as by their address:
+ * a link swaps the page's body only, so what the script sets up once for a page must be set up again.
+ */
+@Tag("layout")
+@QuarkusTest
+@TestProfile(PageLayoutTest.WithLongData.class)
+@QuarkusTestResource(value = FakeServerApi.class, restrictToAnnotatedClass = true)
+@EnabledIfEnvironmentVariable(named = "CONSOLE_TEST_DB_URL", matches = ".+")
+class BrowserScriptTest {
+
+    private static final AtomicInteger NEXT = new AtomicInteger();
+
+    @TestHTTPResource("/")
+    URL base;
+
+    private Playwright playwright;
+    private BrowserContext context;
+    private Page page;
+
+    @BeforeEach
+    void open() throws Exception {
+        String cookie = TestForms.form().header("X-Forwarded-For", "198.51.121." + NEXT.incrementAndGet())
+                .formParam("name", "ada").formParam("password", "ada").redirects().follow(false).when().post("/login")
+                .getCookie(SessionTokens.COOKIE);
+        PageLayoutTest.installChromium();
+        playwright = Playwright.create(new Playwright.CreateOptions().setEnv(Map.of("PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD", "1")));
+        context = playwright.chromium().launch().newContext(new Browser.NewContextOptions().setViewportSize(1440, 900));
+        context.setDefaultTimeout(10_000);
+        context.addCookies(List.of(new Cookie(SessionTokens.COOKIE, cookie).setDomain(base.getHost()).setPath("/")));
+        page = context.newPage();
+    }
+
+    @AfterEach
+    void close() {
+        playwright.close();
+    }
+
+    private void go(String path) {
+        page.navigate(base.toString().replaceAll("/$", "") + path);
+    }
+
+    /** By the menu, as an operator gets there: htmx swaps the body, the script is not loaded again. */
+    private void byMenu(String href) {
+        page.click(".side nav a[href='" + href + "']");
+        page.waitForFunction("href => document.querySelector(`.side nav a[href=\"${href}\"][aria-current=\"page\"]`)", href);
+    }
+
+    /** Accounting's Raw records tab, by the menu and the tab. */
+    private void rawRecords() {
+        page.click(".side nav a:has-text('Accounting')");
+        page.waitForURL(u -> u.contains("/accounting/sessions"));
+        page.click("a:has-text('Raw records')");
+        page.waitForSelector("#acct-live");
+    }
+
+    @Test
+    void newRecordsAreFollowedHoweverThePageWasOpenedAndOnlyThere() {
+        AtomicInteger reads = new AtomicInteger();
+        page.onRequest(r -> {
+            if ("1".equals(r.headers().get("x-live"))) {
+                reads.incrementAndGet();
+            }
+        });
+        page.clock().install();
+        go("/sessions");
+        page.clock().runFor(11_000);
+        assertEquals(0, reads.get(), "nothing to follow there");
+
+        rawRecords();
+        page.waitForFunction("() => document.querySelector('[data-live-state]')?.textContent === 'following new records'");
+        page.waitForResponse(r -> "1".equals(r.request().headers().get("x-live")), () -> page.clock().runFor(5_100));
+        assertEquals(1, reads.get(), "read again after five seconds, once");
+
+        page.click("[data-live-toggle]");
+        assertEquals("Resume", page.textContent("[data-live-toggle]"));
+        assertEquals("paused", page.textContent("[data-live-state]"));
+        page.clock().runFor(11_000);
+        assertEquals(1, reads.get(), "not while paused");
+        byMenu("/sessions");
+        rawRecords();
+        page.waitForFunction("() => document.querySelector('[data-live-state]')?.textContent === 'paused'");
+        page.waitForResponse(r -> "1".equals(r.request().headers().get("x-live")), () -> {
+            page.click("[data-live-toggle]");
+            page.clock().runFor(5_100);
+        });
+        assertEquals(2, reads.get(), "remembered for the tab; one timer, however often the page was opened");
+
+        byMenu("/sessions");
+        page.clock().runFor(11_000);
+        assertEquals(2, reads.get(), "and none on the page after it");
+    }
+
+    @Test
+    void nasNamesAreSuggestedOnAPageOpenedByTheMenu() {
+        FakeServerApi.NAS.put("quay-ap-1", new FakeServerApi.NasRow(Map.of("address", "10.9.9.9", "virtual-server",
+                "harbour"), java.util.Set.of("secret"), 1));
+        go("/logins");
+        byMenu("/sessions");
+        page.waitForResponse(r -> r.url().contains("/sessions/nas-names?q=zzz"),
+                () -> page.locator("input[data-suggest]").pressSequentially("zzz"));
+        page.waitForFunction("() => document.querySelectorAll('#nas-clients option').length === 0");
+        page.waitForResponse(r -> r.url().endsWith("/sessions/nas-names?q=qua"), () -> {
+            page.fill("input[data-suggest]", "");
+            page.locator("input[data-suggest]").pressSequentially("qua");
+        });
+        page.waitForFunction("() => [...document.querySelectorAll('#nas-clients option')].some(o => o.value === 'quay-ap-1')");
+        FakeServerApi.NAS.remove("quay-ap-1");
+    }
+
+    @Test
+    void theAuditSearchIsSentAsYouTypeAndKeepsTheCursor() {
+        go("/audit");
+        page.locator("#audit-search").pressSequentially("ad");
+        page.waitForTimeout(500);
+        assertFalse(page.url().contains("q="), "two letters are too few: " + page.url());
+        page.locator("#audit-search").pressSequentially("a");
+        page.waitForURL(u -> u.contains("q=ada"));
+        page.waitForFunction("() => document.activeElement.id === 'audit-search' && document.activeElement.selectionStart === 3");
+        assertFalse(page.url().contains("area="), "a filter left empty is not in the address: " + page.url());
+        page.selectOption("select[name=area]", new com.microsoft.playwright.options.SelectOption().setIndex(1));
+        page.waitForURL(u -> u.contains("area=") && u.contains("q=ada")); // a choice applies at once, with the search
+        assertFalse(page.locator("button.no-js").first().isVisible(), "Show is only for pages without the script");
+    }
+
+    @Test
+    void settingsSayWhatIsUnsavedAndAskBeforeLeaving() {
+        go("/settings");
+        assertTrue(page.locator(".page-head [data-save]").isDisabled() && !page.isVisible("#savebar"), "nothing changed yet");
+        String deps = "() => document.getElementById('reset-deps').disabled";
+        assertEquals(true, page.evaluate(deps), "its fields wait for the switch");
+        page.locator("input[data-controls=reset-deps]").check();
+        assertEquals(false, page.evaluate(deps));
+        assertFalse(page.locator(".page-head [data-save]").isDisabled());
+        assertTrue(page.isVisible("#savebar"));
+        assertEquals("in Sign-in and security", page.textContent("[data-dirty-where]"));
+
+        List<String> asked = new java.util.ArrayList<>();
+        page.onDialog(d -> {
+            asked.add(d.type());
+            d.accept();
+        });
+        page.reload();
+        assertEquals(List.of("beforeunload"), asked, "leaving with something unsaved asks");
+        page.locator("input[data-controls=reset-deps]").check();
+        page.click("#savebar [data-discard]");
+        page.waitForFunction("() => document.getElementById('savebar').hidden");
+        assertEquals(1, asked.size(), "Discard does not");
+        assertFalse(page.locator("input[data-controls=reset-deps]").isChecked(), "as it was saved");
+    }
+
+    @Test
+    void blockingAnAccessPointAsksFirst() {
+        AtomicInteger posts = new AtomicInteger();
+        page.onRequest(r -> {
+            if (r.method().equals("POST") && r.url().endsWith("/block")) {
+                posts.incrementAndGet();
+            }
+        });
+        go("/vservers/harbour/nas");
+        List<String> asked = new java.util.ArrayList<>();
+        java.util.function.Consumer<Dialog> no = d -> {
+            asked.add(d.message());
+            d.dismiss();
+        };
+        page.onDialog(no);
+        page.locator("form[data-confirm] button.danger").first().click();
+        page.waitForTimeout(300);
+        assertTrue(asked.size() == 1 && asked.getFirst().startsWith("Block "), asked.toString());
+        assertEquals(0, posts.get(), "Cancel sends nothing");
+        page.offDialog(no);
+        page.onDialog(Dialog::accept);
+        page.waitForRequest(r -> r.url().endsWith("/block"),
+                () -> page.locator("form[data-confirm] button.danger").first().click());
+        assertEquals(1, posts.get());
+    }
+
+    @Test
+    void theNasFormFollowsWhatIsChosen() {
+        go("/vservers/harbour/nas");
+        page.click("a[href='/vservers/harbour/nas/new']");
+        page.waitForSelector("input[name=radsecIdentity]");
+        assertTrue(page.locator("input[name=radsecIdentity]").isDisabled(), "no RadSec: no certificate name");
+        assertTrue(page.isChecked("input[name=udp]"));
+        page.check("input[name=radsec]");
+        assertFalse(page.locator("input[name=radsecIdentity]").isDisabled());
+        page.fill("input[name=radsecIdentity]", "ap-1.example.org");
+        assertFalse(page.isChecked("input[name=udp]"), "known by its certificate alone: UDP has no address to come from");
+        page.fill("input[name=address]", "10.1.2.3");
+        assertTrue(page.isChecked("input[name=udp]"), "an address: UDP again");
+        page.fill("input[name=address]", "");
+        page.check("input[name=udp]"); // the admin's own choice
+        page.fill("input[name=radsecIdentity]", "ap-2.example.org");
+        assertTrue(page.isChecked("input[name=udp]"), "is left alone from then on");
+    }
+
+    @Test
+    void fieldsOfAnotherChoiceAreHiddenAndNotSent() {
+        FakeServerApi.put("browservs", Map.of("accounting.port", "22701", "auth.port", "22700", "auth.stores", "staff",
+                "auth.store.staff.type", "file", "auth.store.staff.path", "/etc/staff")); // a pool needs its own settings
+        go("/realms/pools/new");
+        for (String[] k : new String[][] {{"ipv6", "ipv4"}, {"ipv4", "ipv6"}}) {
+            page.locator("[name=kind][value=" + k[0] + "]").check();
+            assertTrue(page.isVisible("[data-shown-when='kind=" + k[0] + "']"), k[0]);
+            assertFalse(page.isVisible("[data-shown-when='kind=" + k[1] + "']"), k[1] + " hidden");
+            assertTrue((Boolean) page.evaluate("kind => [...document.querySelectorAll(`[data-shown-when=\"kind=${kind}\"] input`)]"
+                    + ".every(i => i.disabled)", k[1]), k[1] + "'s fields not sent");
+        }
+    }
+
+    @Test
+    void aSecretIsCopiedAndTheCodeForTheAppIsDrawnHere() {
+        context.grantPermissions(List.of("clipboard-read", "clipboard-write"));
+        go("/traces");
+        page.evaluate("() => document.body.insertAdjacentHTML('beforeend', '<input id=\"c1\" value=\"s3cret\">"
+                + "<button data-copy=\"c1\">Copy</button>')");
+        page.click("[data-copy=c1]");
+        page.waitForFunction("() => document.querySelector('[data-copy=c1]').textContent === 'Copied'");
+        assertEquals("s3cret", page.evaluate("() => navigator.clipboard.readText()"));
+        go("/account");
+        page.click("a[href='/account/code'], button:has-text('Set up')");
+        page.waitForSelector(".qr svg");
+    }
+}

@@ -82,14 +82,14 @@ public final class JdbcUsageMonths implements UsageMonths {
     public void store(LocalDate month, List<Row> rows, Instant at) {
         try (Connection c = db.getConnection()) {
             c.setAutoCommit(false);
-            try (PreparedStatement del = c.prepareStatement("DELETE FROM usage_month WHERE month = ?");
-                    PreparedStatement ins = c.prepareStatement("INSERT INTO usage_month (month, virtual_server,"
-                            + " user_name, sessions, seconds, output_octets, input_octets) VALUES (?, ?, ?, ?, ?, ?, ?)");
+            try (PreparedStatement ins = c.prepareStatement("INSERT INTO usage_month (month, virtual_server,"
+                            + " user_name, sessions, seconds, output_octets, input_octets) VALUES (?, ?, ?, ?, ?, ?, ?)"
+                            + " ON CONFLICT (month, virtual_server, user_name) DO UPDATE SET sessions = EXCLUDED.sessions,"
+                            + " seconds = EXCLUDED.seconds, output_octets = EXCLUDED.output_octets,"
+                            + " input_octets = EXCLUDED.input_octets WHERE EXCLUDED.sessions >= usage_month.sessions");
                     PreparedStatement done = c.prepareStatement("INSERT INTO usage_month_summed (month, summed_at,"
-                            + " users) VALUES (?, ?, ?) ON CONFLICT (month) DO UPDATE SET summed_at = EXCLUDED.summed_at,"
+                            + " users) VALUES (?, ?, (SELECT count(*) FROM usage_month WHERE month = ?)) ON CONFLICT (month) DO UPDATE SET summed_at = EXCLUDED.summed_at,"
                             + " users = EXCLUDED.users")) {
-                del.setObject(1, month);
-                del.executeUpdate();
                 int n = 0;
                 for (Row r : rows) {
                     ins.setObject(1, month);
@@ -107,7 +107,7 @@ public final class JdbcUsageMonths implements UsageMonths {
                 ins.executeBatch();
                 done.setObject(1, month);
                 done.setTimestamp(2, Timestamp.from(at));
-                done.setInt(3, rows.size());
+                done.setObject(3, month);
                 done.executeUpdate();
                 c.commit();
             } catch (SQLException e) {

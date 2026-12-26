@@ -27,6 +27,10 @@ public interface UsageMonths {
      */
     List<Row> read(LocalDate from, LocalDate to, String virtualServer, String nameHolds);
 
-    /** Stores {@code month}'s use, replacing what it had: from then on it is read from here. */
+    /**
+     * Stores {@code month}'s use: from then on it is read from here. A month stored before is brought up to date, but no
+     * user's use shrinks: with fewer sessions than are stored, radiusward has deleted some since
+     * ({@code sessions.retention}), and what is stored stays.
+     */
     void store(LocalDate month, List<Row> rows, Instant at);
 }

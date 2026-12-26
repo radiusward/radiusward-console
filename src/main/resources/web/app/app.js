@@ -408,92 +408,97 @@ document.addEventListener('submit', (event) => {
 }, true);
 
 // A list that follows new records (data-live="seconds" on its cards): the page is read again in the background and its
-// cards and rows replaced, unless paused (Pause, remembered for this tab) or the window is in the background.
-(function live() {
+// cards and rows replaced, unless paused (Pause, remembered for this tab) or the window is in the background. Started
+// for every page that has one, also when a link brought it (htmx swaps the body, this script is not run again).
+let liveTimer = null;
+function livePaused() {
+  try {
+    return sessionStorage.getItem('live-paused:' + location.pathname) === '1';
+  } catch (e) {
+    return false; // no storage: not remembered
+  }
+}
+function showLive() {
+  const toggle = document.querySelector('[data-live-toggle]');
+  const state = document.querySelector('[data-live-state]');
+  if (toggle) {
+    toggle.textContent = livePaused() ? 'Resume' : 'Pause';
+  }
+  if (state) {
+    state.textContent = livePaused() ? 'paused' : 'following new records';
+  }
+}
+document.addEventListener('click', (event) => {
+  if (!event.target.closest('[data-live-toggle]')) {
+    return;
+  }
+  try {
+    sessionStorage.setItem('live-paused:' + location.pathname, livePaused() ? '0' : '1');
+  } catch (e) {
+    // no storage: it goes on following
+  }
+  showLive();
+});
+function readLive(cards, rows) {
+  if (livePaused() || document.hidden) {
+    return;
+  }
+  fetch(location.href, { credentials: 'same-origin', headers: { 'X-Live': '1' } })
+    .then((r) => (r.ok && !r.redirected ? r.text() : null))
+    .then((html) => {
+      if (!html || livePaused() || !cards.isConnected) { // paused, or another page by now
+        return;
+      }
+      const next = new DOMParser().parseFromString(html, 'text/html');
+      const nextCards = next.getElementById('acct-live');
+      const nextRows = next.getElementById('acct-rows');
+      if (nextCards && nextRows) {
+        cards.innerHTML = nextCards.innerHTML;
+        rows.innerHTML = nextRows.innerHTML;
+      }
+    })
+    .catch(() => {
+      // the next turn tries again
+    });
+}
+function startLive() {
+  clearInterval(liveTimer); // the page before may have had one
   const cards = document.querySelector('[data-live]');
   const rows = document.getElementById('acct-rows');
   if (!cards || !rows) {
     return;
   }
-  const key = 'live-paused:' + location.pathname;
-  let paused = false;
-  try {
-    paused = sessionStorage.getItem(key) === '1';
-  } catch (e) {
-    // no storage: not remembered
-  }
-  const toggle = document.querySelector('[data-live-toggle]');
-  const state = document.querySelector('[data-live-state]');
-  const show = () => {
-    if (toggle) {
-      toggle.textContent = paused ? 'Resume' : 'Pause';
-    }
-    if (state) {
-      state.textContent = paused ? 'paused' : 'following new records';
-    }
-  };
-  show();
-  if (toggle) {
-    toggle.addEventListener('click', () => {
-      paused = !paused;
-      try {
-        sessionStorage.setItem(key, paused ? '1' : '0');
-      } catch (e) {
-        // not remembered
-      }
-      show();
-    });
-  }
+  showLive();
   const seconds = Math.max(2, parseInt(cards.dataset.live, 10) || 5);
-  setInterval(() => {
-    if (paused || document.hidden) {
-      return;
-    }
-    fetch(location.href, { credentials: 'same-origin', headers: { 'X-Live': '1' } })
-      .then((r) => (r.ok && !r.redirected ? r.text() : null))
-      .then((html) => {
-        if (!html || paused) {
-          return;
-        }
-        const next = new DOMParser().parseFromString(html, 'text/html');
-        const nextCards = next.getElementById('acct-live');
-        const nextRows = next.getElementById('acct-rows');
-        if (nextCards && nextRows) {
-          cards.innerHTML = nextCards.innerHTML;
-          rows.innerHTML = nextRows.innerHTML;
-        }
-      })
-      .catch(() => {
-        // the next turn tries again
-      });
-  }, seconds * 1000);
-})();
+  liveTimer = setInterval(() => readLive(cards, rows), seconds * 1000);
+}
+document.addEventListener('DOMContentLoaded', startLive);
+document.addEventListener('htmx:after:settle', startLive);
 
 // A type-ahead that asks the server (data-suggest="/path"): its datalist filled with the names that match what is
 // typed, so a page with thousands of names to choose from carries only a few of them.
-document.querySelectorAll('input[data-suggest][list]').forEach((input) => {
-  const list = document.getElementById(input.getAttribute('list'));
+let suggestTimer = null;
+document.addEventListener('input', (event) => {
+  const input = event.target.closest('input[data-suggest][list]');
+  const list = input && document.getElementById(input.getAttribute('list'));
   if (!list) {
     return;
   }
-  let timer = null;
-  input.addEventListener('input', () => {
-    clearTimeout(timer);
-    timer = setTimeout(() => {
-      fetch(input.dataset.suggest + '?q=' + encodeURIComponent(input.value), { credentials: 'same-origin' })
-        .then((r) => (r.ok ? r.json() : []))
-        .then((names) => {
-          list.replaceChildren(...names.map((n) => {
-            const option = document.createElement('option');
-            option.value = n;
-            return option;
-          }));
-        })
-        .catch(() => {
-          // the names already in the page stay
-        });
-    }, 150);
-  });
+  clearTimeout(suggestTimer);
+  suggestTimer = setTimeout(() => {
+    fetch(input.dataset.suggest + '?q=' + encodeURIComponent(input.value), { credentials: 'same-origin' })
+      .then((r) => (r.ok ? r.json() : []))
+      .then((names) => {
+        list.replaceChildren(...names.map((n) => {
+          const option = document.createElement('option');
+          option.value = n;
+          return option;
+        }));
+      })
+      .catch(() => {
+        // the names already in the page stay
+      });
+  }, 150);
 });
 
 // The Login log's strip: what the bar under the pointer holds, in the line under it.

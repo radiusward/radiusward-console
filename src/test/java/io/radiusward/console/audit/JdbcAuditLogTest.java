@@ -127,4 +127,20 @@ class JdbcAuditLogTest {
         assertEquals(java.util.List.copyOf(written.keySet()),
                 java.util.List.copyOf(log.get(id).orElseThrow().entry().details().keySet()));
     }
+
+    /** What Settings says a shorter time to keep would delete. */
+    @Test
+    void theEntriesBeforeADayAreCounted() throws Exception {
+        java.time.Instant t = java.time.Instant.parse("2026-12-01T00:00:00Z");
+        var db = io.radiusward.console.TestDatabase.migrated("audit_count_test");
+        JdbcAuditLog log = new JdbcAuditLog(db);
+        for (int day = 0; day < 3; day++) {
+            log.record(new AuditEntry(t.plus(java.time.Duration.ofDays(day)), "ada", null, AuditEntry.Kind.CHANGE, "Settings",
+                    null, null, null, "entry " + day, java.util.Map.of()));
+        }
+        assertEquals(0, log.countBefore(t), "not the one at that very moment");
+        assertEquals(2, log.countBefore(t.plus(java.time.Duration.ofDays(2))));
+        assertEquals(2, log.purgeBefore(t.plus(java.time.Duration.ofDays(2))), "as many as are then deleted");
+        assertEquals(0, log.countBefore(t.plus(java.time.Duration.ofDays(2))));
+    }
 }
