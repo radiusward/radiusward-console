@@ -1,0 +1,7 @@
+<div id="user-preview" class="stack" aria-live="polite">
+  <p><b class="mono">{#if w.name}{w.name}{#else}<span class="muted">no name yet</span>{/if}</b><br>
+  {#if w.logsInWith == 'certificate'}Logs in with a certificate (EAP-TLS); no password is kept{#else}Logs in with a password, {#if w.passwordWorksWith == 'pap'}PAP and TTLS-PAP only{#else}PEAP and PAP{/if}, {#if w.generate}generated and shown once{#else}the one you type{/if}{/if}<br>
+  {#if until}Until the end of {until}{#else}Never expires{/if}</p>
+  {#include user-gets /}
+  <p class="note">Hours of the user and of every group must all hold. For the rest the user's own value wins, then the first group's.</p>
+</div>

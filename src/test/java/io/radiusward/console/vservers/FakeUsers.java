@@ -42,7 +42,9 @@ final class FakeUsers {
                             .put("groups", "Staff, VPN Users").put("enabled", true))
                     .add(new io.vertx.core.json.JsonObject().put("name", "s.okafor").put("fullName", "Sade Okafor")
                             .put("principal", "s.okafor@example.org").put("dn", "CN=Sade Okafor,OU=Staff,DC=example,DC=org")
-                            .put("groups", "VPN Users").put("enabled", false));
+                            .put("groups", "VPN Users").put("enabled", false))
+                    .add(new io.vertx.core.json.JsonObject().put("name", "krbtgt").put("dn", "CN=krbtgt,DC=example,DC=org")
+                            .put("groups", "").put("enabled", false));
             if (path.equals("/users/directory/ad")) {
                 FakeServerApi.respond(exchange, 200, new io.vertx.core.json.JsonObject().put("more", false).put("users", all).encode());
                 return;

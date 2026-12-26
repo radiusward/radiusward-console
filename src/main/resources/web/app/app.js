@@ -32,6 +32,10 @@ document.addEventListener('htmx:config:request', (event) => {
       }
     }
   }
+  // a preview says what a user will get: the password typed stays in the page
+  if (request.body instanceof FormData && String(request.action).endsWith('/users/preview')) {
+    request.body.delete('password');
+  }
   const meta = document.querySelector('meta[name="csrf-token"]');
   if (meta && meta.content) {
     event.detail.ctx.request.headers['X-CSRF-TOKEN'] = meta.content;

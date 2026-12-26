@@ -43,7 +43,7 @@ class GroupsPageTest {
         String vera = session("vera");
         String page = get(vera, "/users/groups");
         assertTrue(page.contains(">Devices (MAC)</a><a href=\"/users/groups?store=staff\" aria-current=\"true\">Groups</a>")
-                && page.contains(">staff</a>") && page.contains("<td class=\"mono\">120</td>")
+                && page.contains(">staff</a>") && page.contains("Wk0800-1800 · 2 devices · 8 h sessions") && page.contains("<td class=\"mono\">120</td>")
                 && page.contains("Wk0800-1800 · 2 devices") && page.contains("8 h sessions"), page);
         assertFalse(page.contains("+ New group"), "a viewer adds none");
         String drawer = get(vera, "/users/groups?store=staff&selected=staff");

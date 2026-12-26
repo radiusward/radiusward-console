@@ -1,0 +1,2 @@
+<div class="chips store-tabs">{#for t in tabs}<a class="chip{#if t.selected} on{/if}" href="{t.href}"{#if t.selected} aria-current="true"{/if}>{t.text}</a>{/for}
+  <details class="asked-by"><summary><span class="muted">asked by</span> <span class="linkish">{store.askedByText}</span></summary><div>{#for v in store.virtualServers}<a class="mono" href="/vservers/{v}">{v}</a>{/for}</div></details></div>

@@ -45,6 +45,11 @@ public class Users {
             return String.join(", ", virtualServers);
         }
 
+        /** "13 virtual servers": their names are a click away. */
+        public String askedByText() {
+            return virtualServers.size() + (virtualServers.size() == 1 ? " virtual server" : " virtual servers");
+        }
+
         /** Its users are read here, not changed: a directory. */
         public boolean readOnly() {
             return !writable;
@@ -136,6 +141,16 @@ public class Users {
             };
         }
 
+        /** How it logs in, in a word or two; what is out of the ordinary is said. */
+        public String logsInShort() {
+            return switch (password) {
+                case "none" -> "certificate";
+                case "bcrypt" -> "password (PAP only)";
+                case "cleartext" -> "password, in cleartext";
+                default -> "password";
+            };
+        }
+
         /** What its password works with, in words. */
         public String passwordText() {
             return switch (password) {
@@ -207,6 +222,9 @@ public class Users {
             if (!simultaneousUse.isEmpty()) {
                 out.add(simultaneousUse + (simultaneousUse.equals("1") ? " device" : " devices"));
             }
+            if (!sessionTimeout.isEmpty()) {
+                out.add(sessionText() + " sessions");
+            }
             if (!onlyWhen.isEmpty()) {
                 out.add("only when " + onlyWhen.replace("\n", ", "));
             }
@@ -216,9 +234,6 @@ public class Users {
         /** What it also sends, in a few words, for the list. */
         public String sendsText() {
             List<String> out = new ArrayList<>();
-            if (!sessionTimeout.isEmpty()) {
-                out.add(sessionText() + " sessions");
-            }
             if (!poolName.isEmpty()) {
                 out.add("IP pool " + poolName);
             }
@@ -394,6 +409,22 @@ public class Users {
             out.add(user(list.getJsonObject(i)));
         }
         return new Listing(List.copyOf(out), o.getLong("total", 0L), o.getString("next"), null);
+    }
+
+    /** A store's people read whole for the quick filters, {@link #MOST} at most; {@code more}: it has more. */
+    public record Everyone(List<User> users, boolean more) {}
+
+    static final int MOST = 2000;
+
+    public Everyone everyone(String store, String q, String group) {
+        List<User> out = new ArrayList<>();
+        String after = null;
+        do {
+            Listing l = list(store, q, group, 500, after);
+            out.addAll(l.users());
+            after = l.problem() != null || l.users().isEmpty() ? null : l.next();
+        } while (after != null && out.size() < MOST);
+        return new Everyone(List.copyOf(out), after != null);
     }
 
     public Optional<User> one(String store, String name) {

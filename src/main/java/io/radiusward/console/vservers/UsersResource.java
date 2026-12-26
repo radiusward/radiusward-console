@@ -47,6 +47,12 @@ public class UsersResource {
     Users users;
 
     @Inject
+    LastLogins lastLogins;
+
+    @Inject
+    StoreTabs storeTabs;
+
+    @Inject
     Sessions sessions;
 
     @Inject
@@ -70,6 +76,10 @@ public class UsersResource {
     Template formPage;
 
     @Inject
+    @Location("user-preview")
+    Template previewPage;
+
+    @Inject
     @Location("user-password")
     Template passwordPage;
 
@@ -89,23 +99,54 @@ public class UsersResource {
 
     @GET
     public TemplateInstance list(@QueryParam("store") String storeId, @QueryParam("q") String q,
-            @QueryParam("group") String group, @QueryParam("after") String after,
-            @QueryParam("selected") String selected, @QueryParam("done") String done,
+            @QueryParam("group") String group, @QueryParam("show") String show, @QueryParam("after") String after,
+            @QueryParam("selected") String selected, @QueryParam("edit") String edit,
+            @QueryParam("builtin") String builtIn, @QueryParam("done") String done,
             @QueryParam("name") String name, @QueryParam("note") String note, @QueryParam("problem") String problem) {
         Users.Stores all = users.stores();
         Users.Store store = shown(all, storeId);
         if (store != null && store.readOnly()) {
-            return directory(all, store, q, selected, done, name, note, problem);
+            return directory(all, store, q, "true".equals(builtIn), selected, done, name, note, problem);
         }
+        String find = nz(q).strip();
+        String from = after == null || after.isBlank() ? null : after;
         Users.Listing listing = store == null ? new Users.Listing(List.of(), 0, null, null)
-                : users.list(store.id(), q == null ? "" : q.strip(), group == null ? "" : group, PAGE,
-                        after == null || after.isBlank() ? null : after);
+                : users.list(store.id(), find, nz(group), PAGE, from);
+        Users.Everyone everyone = store == null || listing.problem() != null ? new Users.Everyone(List.of(), false)
+                : listing.next() == null && from == null ? new Users.Everyone(listing.users(), false)
+                : users.everyone(store.id(), find, nz(group));
+        java.util.Set<String> names = new java.util.LinkedHashSet<>();
+        everyone.users().forEach(u -> names.add(u.name()));
+        listing.users().forEach(u -> names.add(u.name()));
+        if (selected != null) {
+            names.add(selected);
+        }
+        LastLogins.Found last = store == null || names.isEmpty() ? LastLogins.Found.UNKNOWN
+                : lastLogins.of(names, store.virtualServers());
+        List<Quick> quick = quick(everyone, last, nz(show));
+        if (quick.stream().anyMatch(Quick::on)) {
+            listing = only(everyone, last, show, from);
+        }
+        List<Users.Group> settings = store == null ? List.of() : users.groupList(store.id()).groups();
+        List<Row> rows = listing.users().stream().map(u -> new Row(u, UserGets.of(u, settings).vlanText(),
+                last.of(u.name()))).toList();
         Users.User chosen = store == null || selected == null ? null : users.one(store.id(), selected).orElse(null);
         String doneText = done == null || !DONE.containsKey(done) ? null
                 : DONE.get(done).replace("{n}", name == null ? "" : name) + (note == null ? "" : " " + note);
         return page.data("all", all)
                 .data("store", store)
+                .data("tabs", storeTabs.of(all, store, "people"))
                 .data("listing", listing)
+                .data("rows", rows)
+                .data("quick", quick)
+                .data("filtered", !find.isEmpty() || !nz(group).isEmpty() || quick.stream().anyMatch(Quick::on))
+                .data("partly", everyone.more())
+                .data("last", last)
+                .data("show", nz(show))
+                .data("keep", keep(find, nz(group), nz(show)))
+                .data("gets", chosen == null ? null : UserGets.of(chosen, settings))
+                .data("lastOne", chosen == null ? null : last.of(chosen.name()))
+                .data("editing", "true".equals(edit) && identity.hasRole(Roles.ADMIN))
                 .data("groups", store == null ? List.of() : users.groups(store.id()))
                 .data("q", q == null ? "" : q)
                 .data("group", group == null ? "" : group)
@@ -115,9 +156,54 @@ public class UsersResource {
                 .data("done", doneText)
                 .data("problem", problem)
                 .data("admin", identity.hasRole(Roles.ADMIN))
-                .data("operator", identity.hasRole(Roles.OPERATOR))
-                .data("testVs", store == null || store.virtualServers().isEmpty() ? "default"
-                        : store.virtualServers().getFirst());
+                .data("operator", identity.hasRole(Roles.OPERATOR));
+    }
+
+    /** A person in the list: with the VLAN it gets and its last login. */
+    public record Row(Users.User u, String vlan, LastLogins.Last last) {}
+
+    /** A quick filter over the list, with how many it holds; {@code on}: chosen now. */
+    public record Quick(String id, String label, String count, boolean on) {}
+
+    private static List<Quick> quick(Users.Everyone all, LastLogins.Found last, String show) {
+        List<Quick> out = new java.util.ArrayList<>();
+        Map<String, String> labels = new LinkedHashMap<>();
+        labels.put("disabled", "Disabled");
+        labels.put("soon", "Expires soon");
+        if (last.known()) {
+            labels.put("never", "Never logged in");
+        }
+        labels.forEach((id, label) -> out.add(new Quick(id, label, all.users().stream().filter(u -> holds(u, last, id))
+                .count() + (all.more() ? "+" : ""), id.equals(show))));
+        return out;
+    }
+
+    private static boolean holds(Users.User u, LastLogins.Found last, String show) {
+        return switch (show) {
+            case "disabled" -> u.disabled();
+            case "soon" -> u.status().equals("expiring");
+            case "never" -> last.never(u.name());
+            default -> true;
+        };
+    }
+
+    /** A page of those a quick filter holds, after the name {@code after}. */
+    private static Users.Listing only(Users.Everyone all, LastLogins.Found last, String show, String after) {
+        List<Users.User> held = all.users().stream().filter(u -> holds(u, last, show)).toList();
+        int from = 0;
+        for (int i = 0; after != null && i < held.size(); i++) {
+            if (held.get(i).name().equals(after)) {
+                from = i + 1;
+            }
+        }
+        List<Users.User> page = held.subList(from, Math.min(from + PAGE, held.size()));
+        return new Users.Listing(page, held.size(), from + PAGE < held.size() ? page.getLast().name() : null, null);
+    }
+
+    /** The filters as a link carries them on. */
+    private static String keep(String q, String group, String show) {
+        return (q.isEmpty() ? "" : "&q=" + enc(q)) + (group.isEmpty() ? "" : "&group=" + enc(group))
+                + (show.isEmpty() ? "" : "&show=" + enc(show));
     }
 
     /** The writable store asked for, else the first; {@code null} without any. */
@@ -142,9 +228,12 @@ public class UsersResource {
     Template blockPage;
 
     /** People of a directory, read-only, with who is blocked here. */
-    private TemplateInstance directory(Users.Stores all, Users.Store store, String q, String selected, String done,
-            String name, String note, String problem) {
-        Users.Found found = users.directory(store.id(), q == null ? "" : q.strip(), PAGE);
+    private TemplateInstance directory(Users.Stores all, Users.Store store, String q, boolean builtIn,
+            String selected, String done, String name, String note, String problem) {
+        Users.Found read = users.directory(store.id(), nz(q).strip(), PAGE);
+        List<Users.DirectoryUser> people = builtIn ? read.users()
+                : read.users().stream().filter(u -> !StoreTabs.builtIn(u.name())).toList();
+        Users.Found found = new Users.Found(people, read.more(), read.problem());
         Users.Store in = store.blockIn() == null ? null : all.byId(store.blockIn());
         java.util.Set<String> blocked = new java.util.HashSet<>();
         if (in != null) {
@@ -152,18 +241,45 @@ public class UsersResource {
                     .forEach(u -> blocked.add(u.name()));
         }
         Users.DirectoryUser chosen = selected == null ? null : users.directoryOne(store.id(), selected).orElse(null);
+        java.util.Set<String> names = new java.util.LinkedHashSet<>();
+        java.util.stream.Stream.concat(people.stream(), java.util.stream.Stream.ofNullable(chosen)).forEach(u -> {
+            names.add(u.name());
+            names.add(u.principal());
+        });
+        LastLogins.Found last = names.isEmpty() ? LastLogins.Found.UNKNOWN
+                : lastLogins.of(names, store.virtualServers());
+        Map<String, LastLogins.Last> lasts = new java.util.HashMap<>();
+        java.util.stream.Stream.concat(people.stream(), java.util.stream.Stream.ofNullable(chosen)).forEach(u -> {
+            LastLogins.Last l = newer(last.of(u.name()), last.of(u.principal()));
+            if (l != null) {
+                lasts.put(u.name(), l);
+            }
+        });
         String doneText = done == null ? null : switch (done) {
             case "blocked" -> name + " is blocked here: refused from the next login, while the directory still lets them in.";
             case "unblocked" -> name + " is unblocked: the directory decides again.";
             default -> null;
         };
-        return directoryPage.data("all", all).data("store", store).data("found", found).data("blocked", blocked)
+        return directoryPage.data("tabs", storeTabs.of(all, store, "people")).data("last", last).data("lasts", lasts)
+                .data("hidden", read.users().size() - people.size()).data("builtIn", builtIn)
+                .data("lastOne", chosen == null ? null : lasts.get(chosen.name())).data("all", all).data("store", store).data("found", found).data("blocked", blocked)
                 .data("in", in).data("chosen", chosen)
                 .data("online", chosen == null ? List.of() : online(chosen.name()))
                 .data("q", q == null ? "" : q)
                 .data("done", doneText == null ? null : doneText + (note == null ? "" : " " + note))
-                .data("problem", problem).data("admin", identity.hasRole(Roles.ADMIN))
-                .data("testVs", store.virtualServers().isEmpty() ? "default" : store.virtualServers().getFirst());
+                .data("problem", problem).data("admin", identity.hasRole(Roles.ADMIN));
+    }
+
+    /** Of a directory user's two names, the one used last: {@code c.dupont} and {@code c.dupont@example.org}. */
+    private static LastLogins.Last newer(LastLogins.Last a, LastLogins.Last b) {
+        if (a == null || b == null) {
+            return a == null ? b : a;
+        }
+        return latest(b).isAfter(latest(a)) ? b : a;
+    }
+
+    private static Instant latest(LastLogins.Last l) {
+        return l.accepted() != null ? l.accepted() : l.refused();
     }
 
     @GET
@@ -264,10 +380,34 @@ public class UsersResource {
         if (o.ok()) {
             return back(store, name, "done=saved&name=" + enc(name));
         }
-        return back(store, name, "problem=" + enc(o.message() != null ? o.message() : problems(o)));
+        return back(store, name, "edit=true&problem=" + enc(o.message() != null ? o.message() : problems(o)));
     }
 
     // ---- add ----
+
+    /** What the user being added will get, beside the form as it is filled in; nothing is written. */
+    @POST
+    @Path("preview")
+    @RolesAllowed(Roles.ADMIN)
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    public TemplateInstance preview(MultivaluedMap<String, String> f) {
+        Users.Store store = chosen(users.stores(), f.getFirst("store"));
+        return preview(previewPage.instance(), store, form(f));
+    }
+
+    private TemplateInstance preview(TemplateInstance t, Users.Store store, UserForm form) {
+        List<Users.Group> settings = store == null ? List.of() : users.groupList(store.id()).groups();
+        String until = form.expiration().isEmpty() ? "" : new Users.User("", "", List.of(), "none", false,
+                form.expiration(), "", "", "", "", "", null, null, null, 0, false, "password").expirationText();
+        return t.data("gets", UserGets.of(form, settings)).data("w", form).data("until", until);
+    }
+
+    private static UserForm form(MultivaluedMap<String, String> f) {
+        return new UserForm(f.getFirst("name"), f.getFirst("fullName"), f.getFirst("groups"),
+                f.getFirst("logsInWith"), f.getFirst("passwordWorksWith"), f.getFirst("password"),
+                "generate".equals(f.getFirst("passwordFrom")), false, f.getFirst("expiration"), f.getFirst("loginTime"),
+                f.getFirst("simultaneousUse"), f.getFirst("poolName"), f.getFirst("replies"));
+    }
 
     @GET
     @Path("new")
@@ -284,10 +424,7 @@ public class UsersResource {
     public Object add(MultivaluedMap<String, String> f) {
         Users.Stores all = users.stores();
         Users.Store store = chosen(all, f.getFirst("store"));
-        UserForm form = new UserForm(f.getFirst("name"), f.getFirst("fullName"), f.getFirst("groups"),
-                f.getFirst("logsInWith"), f.getFirst("passwordWorksWith"), f.getFirst("password"),
-                "generate".equals(f.getFirst("passwordFrom")), false, f.getFirst("expiration"), f.getFirst("loginTime"),
-                f.getFirst("simultaneousUse"), f.getFirst("poolName"), f.getFirst("replies"));
+        UserForm form = form(f);
         if (store == null) {
             return form(all, null, form, Map.of(), "No store the console may change: set auth.store.<name>.writable ="
                     + " true on the RADIUS servers.");
@@ -306,7 +443,7 @@ public class UsersResource {
 
     private TemplateInstance form(Users.Stores all, Users.Store store, UserForm form, Map<String, String> problems,
             String message) {
-        return formPage.data("all", all).data("store", store).data("f", form).data("problems", problems)
+        return preview(formPage.instance(), store, form).data("all", all).data("store", store).data("f", form).data("problems", problems)
                 .data("message", message).data("groups", store == null ? List.of() : users.groups(store.id()));
     }
 

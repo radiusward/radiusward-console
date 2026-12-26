@@ -1,0 +1,4 @@
+<h3>Activity</h3>
+<p>{#if !last.known}<span class="muted">The login log cannot be read.</span>{#else if lastOne && lastOne.accepted}Last login {lastOne.acceptedText} on {lastOne.nas}{#else}No login yet{#if last.sinceText} <span class="muted">(the log begins {last.sinceText})</span>{/if}{/if}{#if lastOne && lastOne.refusedSince}<br><span class="badge bad">refused</span> {lastOne.refusedText} on {lastOne.refusedNas}{#if lastOne.reason}: {lastOne.reason}{/if}{/if}<br>
+{#if online.isEmpty}No session online{#else}{online.size} session{#if online.size != 1}s{/if} online: {#for s in online}{s.nas} since {s.startedShort}{#if s_hasNext}, {/if}{/for}{/if}</p>
+<p><a href="/logins?q={chosen.name}&amp;window=7d">Login log →</a> · <a href="/sessions?q={chosen.name}">Active sessions →</a></p>

@@ -1,12 +1,14 @@
 {#include layout}
 {#title}Add user · Users{/title}
 <div class="page-head">
-  <div><h1>Add user</h1><p>A person in the RADIUS servers' SQL store{#if store} <span class="mono">{store.name}</span>, asked by {store.virtualServersText}{/if}. Active Directory users are added in Active Directory.</p></div>
+  <div><h1>Add user</h1><p>A person in the RADIUS servers' SQL store{#if store} <span class="mono">{store.name}</span>{/if}. Active Directory users are added in Active Directory.</p></div>
   <div class="actions"><a class="btn" href="/users{#if store}?store={store.id}{/if}">Cancel</a></div>
 </div>
 {#if message}<p class="notice bad" role="alert">{message}</p>{/if}
 {#if problems.get('')}<p class="notice bad" role="alert">{problems.get('')}</p>{/if}
-<section class="card narrow-card"><form class="body vs-form" method="post" action="/users/new">
+<div class="split cert-split cert-open cert-form-split sticky-form">
+<section class="card"><form class="body vs-form" method="post" action="/users/new">
+  <div class="stack" hx-post="/users/preview" hx-trigger="change, input delay:400ms" hx-sync="this:replace" hx-target="#user-preview" hx-swap="outerHTML">
   {#csrf /}
   {#if store}<input type="hidden" name="store" value="{store.id}">{/if}
   <label>Name<input class="mono" name="name" value="{f.name}" required autofocus maxlength="253" spellcheck="false" autocomplete="off"{#if problems.get('name')} aria-invalid="true"{/if}>
@@ -25,13 +27,15 @@
     </div>
   </fieldset>
   <fieldset data-shown-when="logsInWith=password"><legend>Password</legend>
-    <div class="vs-choices" role="radiogroup" aria-label="The password works with">
+    <p class="u-panel-label">Works with</p>
+    <div class="vs-choices" role="radiogroup" aria-label="Works with">
       <label><input type="radio" name="passwordWorksWith" value="peap"{#if f.passwordWorksWith == 'peap'} checked{/if}><span><b>PEAP, PAP and TACACS+</b> <span class="note">· kept as an NT hash: what MS-CHAPv2 inside PEAP needs; whoever reads it can log in with MS-CHAP, so the store's backups need the care of passwords</span></span></label>
       <label><input type="radio" name="passwordWorksWith" value="pap"{#if f.passwordWorksWith == 'pap'} checked{/if}><span><b>PAP, TTLS-PAP and TACACS+ only</b> <span class="note">· kept with bcrypt; PEAP with MS-CHAPv2 then fails for this user</span></span></label>
     </div>
-    <div class="vs-choices" role="radiogroup" aria-label="The first password">
-      <label><input type="radio" name="passwordFrom" value="generate" checked><span><b>Generate one</b> <span class="note">· 16 characters, shown once after Add user</span></span></label>
-      <label><input type="radio" name="passwordFrom" value="typed"><span><b>Type one</b></span></label>
+    <p class="u-panel-label u-mt-12">Where it comes from</p>
+    <div class="vs-choices" role="radiogroup" aria-label="Where it comes from">
+      <label><input type="radio" name="passwordFrom" value="generate"{#if f.generate} checked{/if}><span><b>Generate one</b> <span class="note">· 16 characters, shown once after Add user</span></span></label>
+      <label><input type="radio" name="passwordFrom" value="typed"{#if !f.generate} checked{/if}><span><b>Type one</b></span></label>
     </div>
     <label data-shown-when="passwordFrom=typed">Password<input name="password" type="password" autocomplete="new-password" maxlength="128">
       {#if problems.get('password')}<span class="field-problem">{problems.get('password')}</span>{/if}</label>
@@ -39,6 +43,7 @@
   </fieldset>
   <fieldset><legend>Rules <span class="note">· optional</span></legend>
     <label>Allowed hours<input class="mono" name="loginTime" value="{f.loginTime}" placeholder="e.g. Wk0800-1800 — empty: always" spellcheck="false">
+      <span class="note">must hold together with the hours of its groups</span>
       {#if problems.get('loginTime')}<span class="field-problem">{problems.get('loginTime')}</span>{/if}</label>
     <label>Devices at once<input class="mono" name="simultaneousUse" value="{f.simultaneousUse}" inputmode="numeric" maxlength="3" placeholder="empty: as its groups say">
       {#if problems.get('simultaneousUse')}<span class="field-problem">{problems.get('simultaneousUse')}</span>{/if}</label>
@@ -49,6 +54,9 @@
     <label>Sent on accept<textarea class="mono" name="replies" rows="3" spellcheck="false" placeholder="one a line, e.g. Framed-IP-Address = 10.21.14.42">{f.replies}</textarea>
       {#if problems.get('replies')}<span class="field-problem">{problems.get('replies')}</span>{/if}</label>
   </fieldset>
-  <div class="vs-buttons"><button type="submit" class="btn primary">Add user</button><a class="btn" href="/users{#if store}?store={store.id}{/if}">Cancel</a></div>
+  </div>
+  <div class="save-bar"><div class="vs-buttons"><button type="submit" class="btn primary">Add user</button><a class="btn" href="/users{#if store}?store={store.id}{/if}">Cancel</a></div></div>
 </form></section>
+<aside class="card"><header><h2>What you will get</h2></header><div class="body user-panel">{#include user-preview /}</div></aside>
+</div>
 {/include}
