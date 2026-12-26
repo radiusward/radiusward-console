@@ -10,6 +10,7 @@ import io.quarkus.qute.TemplateInstance;
 import io.radiusward.console.audit.AuditEntry;
 import io.radiusward.console.audit.AuditLog;
 import io.radiusward.console.common.Roles;
+import io.radiusward.console.operator.Acting;
 import io.radiusward.console.operator.Operators;
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.inject.Inject;
@@ -47,7 +48,7 @@ public class ImportResource {
     Users users;
 
     @Inject
-    Operators operators;
+    Acting acting;
 
     @Inject
     ShownOnce held;
@@ -57,9 +58,6 @@ public class ImportResource {
 
     @Inject
     io.quarkus.security.identity.SecurityIdentity identity;
-
-    @jakarta.ws.rs.core.Context
-    io.vertx.core.http.HttpServerRequest request;
 
     @Inject
     @Location("users-import")
@@ -102,10 +100,10 @@ public class ImportResource {
         if (checked.problem() != null) {
             return base(store, devices, "form").data("csv", csv).data("problem", "Not read: " + checked.problem() + ".");
         }
-        Operators.Actor actor = actor();
+        Operators.Actor actor = acting.actor();
         return base(store, devices, "check").data("csv", csv).data("checked", checked)
                 .data("stepUp", !actor.stepUpFresh(Instant.now()))
-                .data("needsCode", operators.needsCode(identity.getPrincipal().getName()));
+                .data("needsCode", acting.needsCode());
     }
 
     @POST
@@ -120,17 +118,14 @@ public class ImportResource {
             return base(store, devices, "form").data("csv", csv).data("problem", store == null
                     ? "No store the console may change." : "Not read: " + checked.problem() + ".");
         }
-        Operators.Actor actor = actor();
-        if (!actor.stepUpFresh(Instant.now())) {
-            String password = f.getFirst("confirmPassword");
-            if (password == null || !operators.confirm(actor, password, f.getFirst("code"), "import "
-                    + checked.good() + (devices ? " devices" : " users") + " into store " + store.name())) {
-                return base(store, devices, "check").data("csv", csv).data("checked", checked).data("stepUp", true)
-                        .data("needsCode", operators.needsCode(identity.getPrincipal().getName()))
-                        .data("problem", "That password or code is not right.");
-            }
-            actor = new Operators.Actor(actor.name(), actor.sessionHash(), actor.address(), Instant.now());
+        Acting.Confirmation you = acting.confirmUnlessRecent(f.getFirst("confirmPassword"), f.getFirst("code"), "import "
+                + checked.good() + (devices ? " devices" : " users") + " into store " + store.name());
+        if (!you.ok()) {
+            return base(store, devices, "check").data("csv", csv).data("checked", checked).data("stepUp", true)
+                    .data("needsCode", acting.needsCode())
+                    .data("problem", you.problemOr(Acting.TYPE_IT));
         }
+        Operators.Actor actor = you.actor();
         List<Done> done = new ArrayList<>();
         Map<String, String> passwords = new LinkedHashMap<>();
         int added = 0;
@@ -178,7 +173,7 @@ public class ImportResource {
     @Path("passwords.csv")
     @Produces("text/csv")
     public Response passwords() {
-        Map<String, String> kept = held.take(actor().sessionHash(), PASSWORDS, Instant.now());
+        Map<String, String> kept = held.take(acting.actor().sessionHash(), PASSWORDS, Instant.now());
         if (kept.isEmpty()) {
             return Response.status(410).type(MediaType.TEXT_PLAIN)
                     .entity("No passwords to download: they are shown once, for five minutes after the import.")
@@ -192,10 +187,4 @@ public class ImportResource {
                 .build();
     }
 
-    private Operators.Actor actor() {
-        String address = request.remoteAddress() == null ? null : request.remoteAddress().hostAddress();
-        return new Operators.Actor(identity.getPrincipal().getName(),
-                identity.getAttribute(io.radiusward.console.session.SessionMechanism.SESSION), address,
-                identity.getAttribute(io.radiusward.console.session.SessionMechanism.STEP_UP_AT));
-    }
 }

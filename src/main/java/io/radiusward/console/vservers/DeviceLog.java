@@ -86,6 +86,7 @@ public class DeviceLog {
             return out.stream().map(r -> new Refused(r.mac(), r.times(), r.last(), r.nas(), r.port(), r.virtualServer(),
                     people.get(r.mac()))).toList();
         } catch (SQLException e) {
+            db.failed("DeviceLog.refused", e);
             return List.of();
         }
     }
@@ -149,6 +150,7 @@ public class DeviceLog {
         try (Connection c = db.connection()) {
             return lastSeen(c, names);
         } catch (SQLException e) {
+            db.failed("DeviceLog.lastSeen", e);
             return Map.of();
         }
     }
@@ -178,6 +180,7 @@ public class DeviceLog {
         try (Connection c = db.connection()) {
             return people(c, List.of(h), Instant.now().minus(Duration.ofDays(30))).get(h);
         } catch (SQLException e) {
+            db.failed("DeviceLog.personOf", e);
             return null;
         }
     }
@@ -192,6 +195,7 @@ public class DeviceLog {
             return refused(c, virtualServers, java.util.Set.of(), Instant.now().minus(Duration.ofDays(7)), 500)
                     .stream().filter(r -> r.mac().equals(h)).findFirst().orElse(null);
         } catch (SQLException e) {
+            db.failed("DeviceLog.refusedOne", e);
             return null;
         }
     }

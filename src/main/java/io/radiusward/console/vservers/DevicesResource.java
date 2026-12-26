@@ -8,7 +8,7 @@ import io.quarkus.qute.Location;
 import io.quarkus.qute.Template;
 import io.quarkus.qute.TemplateInstance;
 import io.radiusward.console.common.Roles;
-import io.radiusward.console.operator.Operators;
+import io.radiusward.console.operator.Acting;
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.Consumes;
@@ -41,6 +41,9 @@ import java.util.stream.Collectors;
 public class DevicesResource {
 
     @Inject
+    Acting acting;
+
+    @Inject
     Users users;
 
     @Inject
@@ -51,9 +54,6 @@ public class DevicesResource {
 
     @Inject
     io.quarkus.security.identity.SecurityIdentity identity;
-
-    @jakarta.ws.rs.core.Context
-    io.vertx.core.http.HttpServerRequest request;
 
     @Inject
     @Location("users-devices")
@@ -132,7 +132,7 @@ public class DevicesResource {
             return form(null, mac, name, group, Map.of(), "No store the console may change.");
         }
         UserForm form = new UserForm(mac, name, group, "mac", "peap", "", false, false, "", "", "", "", "");
-        Users.Outcome o = users.create(actor(), store, form);
+        Users.Outcome o = users.create(acting.actor(), store, form);
         if (!o.ok()) {
             Map<String, String> problems = new java.util.LinkedHashMap<>();
             o.problems().forEach(p -> problems.merge(p.field().equals("name") ? "mac" : p.field(), p.message(),
@@ -159,7 +159,7 @@ public class DevicesResource {
         if (UserForm.changes(was, form).isEmpty()) {
             return back(store, mac, "done=unchanged&name=" + enc(mac));
         }
-        Users.Outcome o = users.replace(actor(), store, was, form, before.version(), false, "Changed device " + mac);
+        Users.Outcome o = users.replace(acting.actor(), store, was, form, before.version(), false, "Changed device " + mac);
         return o.ok() ? back(store, mac, "done=saved&name=" + enc(form.fullName().isEmpty() ? mac : form.fullName()))
                 : back(store, mac, "problem=" + enc(o.message() != null ? o.message() : "Not saved."));
     }
@@ -183,10 +183,4 @@ public class DevicesResource {
         return s == null ? "" : s.strip();
     }
 
-    private Operators.Actor actor() {
-        String address = request.remoteAddress() == null ? null : request.remoteAddress().hostAddress();
-        return new Operators.Actor(identity.getPrincipal().getName(),
-                identity.getAttribute(io.radiusward.console.session.SessionMechanism.SESSION), address,
-                identity.getAttribute(io.radiusward.console.session.SessionMechanism.STEP_UP_AT));
-    }
 }

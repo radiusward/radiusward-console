@@ -10,6 +10,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import jakarta.inject.Inject;
+import io.radiusward.console.audit.AuditLog;
+import io.restassured.response.ValidatableResponse;
+import io.restassured.specification.RequestSpecification;
 import io.quarkus.test.common.QuarkusTestResource;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.QuarkusTestProfile;
@@ -146,6 +150,81 @@ class SessionClosePagesTest {
         TestForms.form().cookie(SessionTokens.COOKIE, fresh).redirects().follow(false).when()
                 .post("/sessions/" + SILENT + "/close").then().statusCode(303)
                 .header("Location", containsString("done=Closed+in+radiusward"));
+    }
+
+    @Inject
+    AuditLog audit;
+
+    private static ValidatableResponse send(String cookie, String path, String password, String... form) {
+        // an address of its own each time: three wrong ones from one make it wait
+        RequestSpecification f = TestForms.form().header("X-Forwarded-For", "198.51.112." + NEXT.incrementAndGet())
+                .cookie(SessionTokens.COOKIE, cookie);
+        for (int i = 0; i < form.length; i += 2) {
+            f = f.formParam(form[i], form[i + 1]);
+        }
+        return (password == null ? f : f.formParam("confirmPassword", password)).redirects().follow(false).when().post(path)
+                .then();
+    }
+
+    private void wrongPasswordFor(String action) {
+        String last = audit.recent(1).getFirst().sentence();
+        assertTrue(last.startsWith("Wrong password when confirming to " + action + " ("), action + ": " + last);
+    }
+
+    /** What a wrong password was for is in the audit log, on every page that changes sessions; nothing is sent. */
+    @Test
+    void aWrongPasswordSaysWhatItWasFor() {
+        String otto = cookie("otto");
+        int sent = FakeServerApi.COA_CALLS.size();
+        String asked = send(otto, "/sessions/" + ACK + "/disconnect", null).statusCode(200).extract().asString();
+        assertFalse(asked.contains("is not right"), "no password yet: asked for, not refused: " + asked);
+        String refused = send(otto, "/sessions/" + ACK + "/disconnect", "wrong").statusCode(200).extract().asString();
+        assertTrue(refused.contains("That password or code is not right."), refused);
+        wrongPasswordFor("disconnect u1");
+        send(otto, "/sessions/" + ACK + "/change", "wrong", "kind", "vlan", "value", "130", "send", "true").statusCode(200);
+        wrongPasswordFor("change the session of u1");
+        send(otto, "/sessions/" + ACK + "/change", "wrong", "kind", "vlan", "value", "130", "send", "true", "all", "true")
+                .statusCode(200);
+        wrongPasswordFor("change every session of u1");
+        assertEquals(sent, FakeServerApi.COA_CALLS.size(), "nothing reached the servers");
+
+        send(otto, "/sessions/" + GONE + "/disconnect", "otto").statusCode(303); // a right one: the count starts again
+        String again = cookie("otto"); // its confirmation is that session's own
+        send(again, "/sessions/" + GONE + "/close", "wrong").statusCode(200);
+        wrongPasswordFor("close the session of u2");
+        send(again, "/sessions/" + GONE + "/close", "otto").statusCode(303); // closed: offered no more, as other tests expect
+    }
+
+    /** Every matching session at once: first what will be sent, then the password, then the run and its result. */
+    @Test
+    void manySessionsAreDisconnectedAfterTheReviewAndThePassword() {
+        String otto = cookie("otto");
+        String nothing = send(otto, "/sessions/bulk", "otto", "action", "disconnect", "send", "true").statusCode(303)
+                .extract().header("Location");
+        assertTrue(nothing.endsWith("/sessions"), "never without a filter: " + nothing);
+        int sent = FakeServerApi.COA_CALLS.size();
+        String review = send(otto, "/sessions/bulk", null, "action", "disconnect", "q", "u1").statusCode(200).extract()
+                .asString();
+        assertTrue(review.contains("<b>1 session</b>"), review);
+        send(otto, "/sessions/bulk", "wrong", "action", "disconnect", "q", "u1", "send", "true").statusCode(200)
+                .body(containsString("That password or code is not right."));
+        wrongPasswordFor("disconnect 1 sessions");
+        String asked = send(otto, "/sessions/bulk", null, "action", "disconnect", "q", "u1", "send", "true")
+                .statusCode(200).extract().asString();
+        assertTrue(asked.contains("Your password, to send it"), asked);
+        assertEquals(sent, FakeServerApi.COA_CALLS.size(), "nothing sent before the right password");
+
+        String run = send(otto, "/sessions/bulk", "otto", "action", "disconnect", "q", "u1", "send", "true")
+                .statusCode(303).extract().header("Location");
+        assertTrue(run.matches(".*/sessions/bulk/[A-Za-z0-9-]+"), run);
+        String page = get(otto, run.replaceFirst("^https?://[^/]+", ""));
+        assertTrue(page.contains("1"), page);
+        for (int i = 0; i < 50 && FakeServerApi.COA_CALLS.size() == sent; i++) {
+            java.util.concurrent.locks.LockSupport.parkNanos(100_000_000L);
+        }
+        assertTrue(FakeServerApi.COA_CALLS.subList(sent, FakeServerApi.COA_CALLS.size()).stream()
+                .anyMatch(c -> c.contains(ACK)), "that session, by its key: "
+                        + FakeServerApi.COA_CALLS.subList(sent, FakeServerApi.COA_CALLS.size()));
     }
 
     @Test

@@ -296,6 +296,7 @@ public class AccountingData {
             return new Records(more ? List.copyOf(rows.subList(0, limit)) : rows, more,
                     cards ? cards(c, f.vs(), zone, nasNames) : null, false, null, total);
         } catch (SQLException e) {
+            db.failed("AccountingData.records", e);
             return new Records(List.of(), false, null, false, Sessions.problem(e));
         }
     }
@@ -464,6 +465,7 @@ public class AccountingData {
         try (Connection c = db.connection()) {
             return record(c, day, event, nasNames);
         } catch (SQLException e) {
+            db.failed("AccountingData.record", e);
             return null;
         }
     }
@@ -635,6 +637,7 @@ public class AccountingData {
             return TacacsLog.exists(c, "accounting_session") && TacacsLog.exists(c, "accounting_event")
                     ? cards(c, vs, zone, nasNames) : null;
         } catch (SQLException e) {
+            db.failed("AccountingData.cards", e);
             return null;
         }
     }
@@ -963,6 +966,7 @@ public class AccountingData {
             return new EndedPage(rows, total, f.page() * limit + 1, (long) (f.page() + 1) * limit < total, false, null,
                     f.page() == 0 ? endedSummary(c, f, zone, nasNames, connected) : null);
         } catch (SQLException e) {
+            db.failed("AccountingData.ended", e);
             return new EndedPage(List.of(), 0, 0, false, false, Sessions.problem(e));
         }
     }
@@ -1062,6 +1066,7 @@ public class AccountingData {
             return online(c, List.of(new Ended("", user, null, null, "", null, "", null, Instant.EPOCH, null, 0, 0, 0,
                     null))).getFirst().onlineNow();
         } catch (SQLException e) {
+            db.failed("AccountingData.userOnline", e);
             return false;
         }
     }
@@ -1084,6 +1089,7 @@ public class AccountingData {
                 }
             }
         } catch (SQLException e) {
+            db.failed("AccountingData.idleCount", e);
             return 0;
         }
     }
@@ -1098,6 +1104,7 @@ public class AccountingData {
             List<Ended> one = endedAny(c, " WHERE session_key = ?::uuid", List.of(key), nasNames, connected);
             return one.isEmpty() ? null : one.getFirst();
         } catch (SQLException e) {
+            db.failed("AccountingData.endedOne", e);
             return null;
         }
     }
@@ -1215,6 +1222,7 @@ public class AccountingData {
                 }
             }
         } catch (SQLException e) {
+            db.failed("AccountingData.endedStrip", e);
             return List.of();
         }
         List<EndedBar> out = new ArrayList<>(n);
@@ -1508,6 +1516,7 @@ public class AccountingData {
                     groups ? groupsSeen(c, f.from(zone), f.to(zone)) : List.of(),
                     f.page() == 0 && !more ? totalsOf(rows) : usageTotals(c, f, zone, groups, summed));
         } catch (SQLException e) {
+            db.failed("AccountingData.usage", e);
             return new UsagePage(List.of(), false, false, Sessions.problem(e));
         }
     }

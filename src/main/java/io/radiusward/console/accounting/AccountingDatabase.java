@@ -13,10 +13,15 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
+import org.jboss.logging.Logger;
 
 /**
  * What the RADIUS servers wrote to PostgreSQL, read-only (notes/architecture.md 1.13): the sink's tables and the
@@ -25,6 +30,11 @@ import org.eclipse.microprofile.config.inject.ConfigProperty;
  */
 @ApplicationScoped
 public class AccountingDatabase {
+
+    private static final Logger LOG = Logger.getLogger(AccountingDatabase.class);
+
+    private static final String NO_TABLE = "42P01";
+    private static final String NOT_A_VALUE = "22P02";
 
     /** The tables the console reads, when they exist: the sink's and the authentication log. */
     public static final List<String> TABLES =
@@ -52,6 +62,40 @@ public class AccountingDatabase {
         Connection c = source.get().getConnection();
         c.setReadOnly(true);
         return c;
+    }
+
+    /** After a query failed, how long its next failures of the same kind are not logged: a page refreshed is no news. */
+    static final Duration QUIET = Duration.ofMinutes(10);
+
+    private final Map<String, Instant> logged = new ConcurrentHashMap<>();
+
+    /**
+     * Notes in the console's log that a query failed. A page then shows what it can without its answer, which looks
+     * like "nothing there": the log says that it is not. Not for a table that is not there yet (the RADIUS servers make
+     * theirs when they first write) or a search PostgreSQL does not take.
+     *
+     * @param what whose query, such as {@code TraceLog.caught}
+     */
+    public void failed(String what, SQLException e) {
+        String line = failed(what, e, Instant.now());
+        if (line != null) {
+            LOG.warn(line);
+        }
+    }
+
+    /** The line to log at {@code now}; {@code null} for none. */
+    String failed(String what, SQLException e, Instant now) {
+        String state = e.getSQLState() == null ? "" : e.getSQLState();
+        if (state.equals(NO_TABLE) || state.equals(NOT_A_VALUE)) {
+            return null;
+        }
+        Instant last = logged.put(what + " " + state, now);
+        if (last != null && last.plus(QUIET).isAfter(now)) {
+            logged.put(what + " " + state, last);
+            return null;
+        }
+        return "accounting database: " + what + " failed" + (state.isEmpty() ? "" : " (SQLSTATE " + state + ")") + ": "
+                + String.valueOf(e.getMessage()).lines().findFirst().orElse("");
     }
 
     /**

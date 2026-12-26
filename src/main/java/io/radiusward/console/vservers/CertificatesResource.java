@@ -9,9 +9,8 @@ import io.quarkus.qute.Template;
 import io.quarkus.qute.TemplateInstance;
 import io.quarkus.security.identity.SecurityIdentity;
 import io.radiusward.console.common.Roles;
-import io.radiusward.console.operator.Operators;
+import io.radiusward.console.operator.Acting;
 import io.radiusward.console.session.SessionMechanism;
-import io.vertx.core.http.HttpServerRequest;
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.Consumes;
@@ -77,9 +76,6 @@ public class CertificatesResource {
     @Inject
     SecurityIdentity identity;
 
-    @Context
-    HttpServerRequest request;
-
     @Inject
     @Location("certs")
     Template page;
@@ -89,7 +85,7 @@ public class CertificatesResource {
     Template form;
 
     @Inject
-    io.radiusward.console.operator.Operators operators;
+    Acting acting;
 
     /** The key pasted for a renewal, held for its password step only: never written into the page. */
     @Inject
@@ -216,7 +212,7 @@ public class CertificatesResource {
             @FormParam("key") String key) {
         String k = kindOf(kind);
         String n = name == null ? "" : name.trim();
-        Certificates.Outcome o = certificates.create(actor(), n, k, pem == null ? "" : pem, key);
+        Certificates.Outcome o = certificates.create(acting.actor(), n, k, pem == null ? "" : pem, key);
         if (o.ok()) {
             return Response.seeOther(URI.create("/certs?done=added&selected=" + URLEncoder.encode("db:" + n,
                     StandardCharsets.UTF_8))).build();
@@ -257,16 +253,17 @@ public class CertificatesResource {
                 }
                 return form(read, s.kind(), s.name(), pem, List.of(), null, key).data("confirm", true);
             }
-            if (!operators.confirm(actor(), password, code, (s.ca() ? "replace trusted CA " : "renew server certificate ")
-                    + name)) {
+            Acting.Confirmation you = acting.confirm(password, code, (s.ca() ? "replace trusted CA "
+                    : "renew server certificate ") + name);
+            if (!you.ok()) {
                 if (key != null && !key.isBlank()) { // held again for the next try
                     held.keep(session, "cert-key/" + name, java.util.Map.of("key", key), java.time.Instant.now());
                 }
                 return form(read, s.kind(), s.name(), pem, List.of(new VirtualServerForm.Problem("confirmPassword",
-                        "That password or code is not right.")), null, key).data("confirm", true);
+                        you.problem())), null, key).data("confirm", true);
             }
         }
-        Certificates.Outcome o = certificates.replace(actor(), read, pem == null ? "" : pem, key);
+        Certificates.Outcome o = certificates.replace(acting.actor(), read, pem == null ? "" : pem, key);
         if (o.ok()) {
             return Response.seeOther(URI.create("/certs?done=" + (s.ca() ? "replaced" : "renewed") + "&selected="
                     + URLEncoder.encode("db:" + name, StandardCharsets.UTF_8))).build();
@@ -284,7 +281,7 @@ public class CertificatesResource {
 
     private TemplateInstance deletePage(Certificates.Stored s, String problem) {
         return deletePage.data("s", s).data("problem", problem)
-                .data("needsCode", operators.needsCode(identity.getPrincipal().getName()));
+                .data("needsCode", acting.needsCode());
     }
 
     @POST
@@ -294,13 +291,14 @@ public class CertificatesResource {
     public Object delete(@PathParam("name") String name, @FormParam("version") long version,
             @FormParam("password") String password, @FormParam("code") String code) {
         Certificates.Stored s = stored(name);
-        if (!operators.confirm(actor(), password == null ? "" : password, code, "delete "
-                + (s.ca() ? "trusted CA " : "server certificate ") + name)) {
-            return deletePage(s, "That password or code is not right.");
+        Acting.Confirmation you = acting.confirm(password, code, "delete " + (s.ca() ? "trusted CA " : "server certificate ")
+                + name);
+        if (!you.ok()) {
+            return deletePage(s, you.problemOr(Acting.TYPE_IT));
         }
         Certificates.Stored read = new Certificates.Stored(s.name(), s.kind(), version, s.changedAt(), s.changedBy(),
                 s.problems(), s.warnings(), s.endsAtRoot(), s.certificates(), s.usedBy());
-        Certificates.Outcome o = certificates.delete(actor(), read);
+        Certificates.Outcome o = certificates.delete(acting.actor(), read);
         if (o.ok()) {
             return Response.seeOther(URI.create("/certs?done=deleted&gone=" + URLEncoder.encode(name,
                     StandardCharsets.UTF_8) + (s.ca() ? "&ca=true" : ""))).build();
@@ -321,7 +319,7 @@ public class CertificatesResource {
                 .data("check", readable(check))
                 .data("compare", renewing == null || check == null ? null : Certificates.compare(renewing, check))
                 .data("confirm", false)
-                .data("needsCode", operators.needsCode(identity.getPrincipal().getName()))
+                .data("needsCode", acting.needsCode())
                 .data("kind", kind)
                 .data("name", name)
                 .data("pem", pem == null ? "" : pem)
@@ -367,9 +365,4 @@ public class CertificatesResource {
         return "ca".equals(kind) ? "ca" : "server";
     }
 
-    private Operators.Actor actor() {
-        String address = request.remoteAddress() == null ? null : request.remoteAddress().hostAddress();
-        return new Operators.Actor(identity.getPrincipal().getName(), identity.getAttribute(SessionMechanism.SESSION),
-                address, identity.getAttribute(SessionMechanism.STEP_UP_AT));
-    }
 }

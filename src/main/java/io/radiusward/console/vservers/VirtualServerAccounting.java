@@ -200,6 +200,7 @@ public class VirtualServerAccounting {
                 }
             }
         } catch (SQLException e) {
+            db.failed("VirtualServerAccounting.given", e);
             return List.of(); // an older log without groups or replies: nothing to show
         }
         return out;
@@ -248,6 +249,7 @@ public class VirtualServerAccounting {
                 }
             }
         } catch (SQLException e) {
+            db.failed("VirtualServerAccounting.lastGiven", e);
             return null;
         }
     }
@@ -292,6 +294,7 @@ public class VirtualServerAccounting {
                 out.put(n == null ? "default" : n, new Health(online.getOrDefault(n, 0L), l[0], l[1]));
             }
         } catch (SQLException e) {
+            db.failed("VirtualServerAccounting.health", e);
             return Map.of();
         }
         return out;
@@ -313,6 +316,7 @@ public class VirtualServerAccounting {
             return new Facts(sessions.newest(), sessions.active(), sessions.endedToday(), sessions.byStop(),
                     sessions.byIdle(), sessions.byRestart(), logins, false, null);
         } catch (SQLException e) {
+            db.failed("VirtualServerAccounting.read", e);
             return new Facts(null, 0, 0, 0, 0, 0, null, false, Sessions.problem(e));
         }
     }

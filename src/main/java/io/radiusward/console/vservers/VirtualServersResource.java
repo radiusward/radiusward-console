@@ -9,6 +9,7 @@ import io.quarkus.qute.Template;
 import io.quarkus.qute.TemplateInstance;
 import io.quarkus.security.identity.SecurityIdentity;
 import io.radiusward.console.common.Roles;
+import io.radiusward.console.operator.Acting;
 import io.radiusward.console.operator.Operators;
 import io.radiusward.console.session.SessionMechanism;
 import io.vertx.core.http.HttpServerRequest;
@@ -111,7 +112,7 @@ public class VirtualServersResource {
     Template nasDeletePage;
 
     @Inject
-    Operators operators;
+    Acting acting;
 
     @Inject
     Realms realms;
@@ -398,19 +399,13 @@ public class VirtualServersResource {
         if (v.version() != version) {
             return limitsPage(v, form, List.of(), conflict(name), false);
         }
-        Operators.Actor actor = actor();
-        if (!actor.stepUpFresh(Instant.now())) { // limits and rules decide who gets in: your password again
-            String password = f.getFirst("confirmPassword");
-            if (password == null || password.isEmpty()) {
-                return limitsPage(v, form, List.of(), null, true);
-            }
-            if (!operators.confirm(actor, password, f.getFirst("code"), "change the usage counters and rules of virtual server " + name)) {
-                return limitsPage(v, form,
-                        List.of(new VirtualServerForm.Problem("confirmPassword", "That password or code is not right.")),
-                        null, true);
-            }
-            actor = new Operators.Actor(actor.name(), actor.sessionHash(), actor.address(), Instant.now());
+        // limits and rules decide who gets in: your password again
+        Acting.Confirmation you = acting.confirmUnlessRecent(f.getFirst("confirmPassword"), f.getFirst("code"),
+                "change the usage counters and rules of virtual server " + name);
+        if (!you.ok()) {
+            return limitsPage(v, form, wrong("confirmPassword", you), null, true);
         }
+        Operators.Actor actor = you.actor();
         VirtualServerWrites.Outcome o = writes.replaceLimits(actor, name, version, v.settings(), form);
         if (!o.ok()) {
             return limitsPage(v, form, o.problems(), o.conflict() ? conflict(name) : o.message(), false);
@@ -465,7 +460,7 @@ public class VirtualServersResource {
                 .data("summary", summary)
                 .data("problem", general.isEmpty() ? null : general.toString())
                 .data("confirm", confirm)
-                .data("needsCode", operators.needsCode(identity.getPrincipal().getName()));
+                .data("needsCode", acting.needsCode());
     }
 
     @GET
@@ -699,7 +694,7 @@ public class VirtualServersResource {
         if (!problems.isEmpty()) {
             return form(form, true, -1, Map.of(), problems, null, false);
         }
-        VirtualServerWrites.Outcome o = writes.create(actor(), form);
+        VirtualServerWrites.Outcome o = writes.create(acting.actor(), form);
         if (!o.ok()) {
             return form(form, true, -1, Map.of(), o.problems(), o.message(), false);
         }
@@ -849,21 +844,17 @@ public class VirtualServersResource {
         if (v.version() != version) {
             return form(form, false, version, v.settings(), List.of(), conflict(name), false).data("v", v);
         }
-        Operators.Actor actor = actor();
+        Operators.Actor actor = acting.actor();
         if (form.settings(v.settings()).equals(v.settings())) { // nothing to send, nothing to record
             return Response.seeOther(URI.create("/vservers/" + name + "?done=unchanged")).build();
         }
-        if (form.weakens(v.settings()) && !actor.stepUpFresh(Instant.now())) {
-            if (password == null || password.isEmpty()) {
-                return form(form, false, version, v.settings(), List.of(), null, true).data("v", v);
+        if (form.weakens(v.settings())) {
+            Acting.Confirmation you = acting.confirmUnlessRecent(password, code,
+                    "let more devices reach virtual server " + name);
+            if (!you.ok()) {
+                return form(form, false, version, v.settings(), wrong("password", you), null, true).data("v", v);
             }
-            if (!operators.confirm(actor, password, code, "let more devices reach virtual server " + name)) {
-                return form(form, false, version, v.settings(),
-                                List.of(new VirtualServerForm.Problem("password", "That password or code is not right.")),
-                                null, true)
-                        .data("v", v);
-            }
-            actor = new Operators.Actor(actor.name(), actor.sessionHash(), actor.address(), Instant.now());
+            actor = you.actor();
         }
         VirtualServerWrites.Outcome o = writes.replace(actor, name, version, v.settings(), form);
         if (!o.ok()) {
@@ -966,24 +957,17 @@ public class VirtualServersResource {
         if (v.version() != version) {
             return authPage(v, form, List.of(), conflict(name), false);
         }
-        Operators.Actor actor = actor();
         if (form.settings(v.settings()).equals(v.settings())
                 && form.secrets(java.util.Set.copyOf(v.secretNames())).isEmpty()) { // nothing to send or record
             return Response.seeOther(URI.create("/vservers/" + name + "/auth?done=unchanged")).build();
         }
-        if (!actor.stepUpFresh(Instant.now())) { // who may log in: always your password again
-            String password = f.getFirst("confirmPassword");
-            if (password == null || password.isEmpty()) {
-                return authPage(v, form, List.of(), null, true);
-            }
-            if (!operators.confirm(actor, password, f.getFirst("code"), "change who may log in on virtual server " + name)) {
-                return authPage(v, form,
-                        List.of(new VirtualServerForm.Problem("confirmPassword", "That password or code is not right.")),
-                        null, true);
-            }
-            actor = new Operators.Actor(actor.name(), actor.sessionHash(), actor.address(), Instant.now());
+        // who may log in: always your password again
+        Acting.Confirmation you = acting.confirmUnlessRecent(f.getFirst("confirmPassword"), f.getFirst("code"),
+                "change who may log in on virtual server " + name);
+        if (!you.ok()) {
+            return authPage(v, form, wrong("confirmPassword", you), null, true);
         }
-        VirtualServerWrites.Outcome o = writes.replaceAuth(actor, name, version, v.settings(),
+        VirtualServerWrites.Outcome o = writes.replaceAuth(you.actor(), name, version, v.settings(),
                 java.util.Set.copyOf(v.secretNames()), form);
         if (!o.ok()) {
             List<VirtualServerForm.Problem> mapped = o.problems().stream()
@@ -1039,7 +1023,7 @@ public class VirtualServersResource {
         if (calling != null && !calling.isBlank()) {
             attributes.put("Calling-Station-Id", calling.trim());
         }
-        return loginTestPage(v, u, nas, called, calling, writes.testLogin(actor(), name, u, password, nas, attributes))
+        return loginTestPage(v, u, nas, called, calling, writes.testLogin(acting.actor(), name, u, password, nas, attributes))
                 .data("back", back(back));
     }
 
@@ -1182,7 +1166,7 @@ public class VirtualServersResource {
                 .data("summary", summary)
                 .data("problem", general.isEmpty() ? null : general.toString())
                 .data("confirm", confirm)
-                .data("needsCode", operators.needsCode(identity.getPrincipal().getName()))
+                .data("needsCode", acting.needsCode())
                 .data("others", removedInWords(others))
                 .data("fresh", false);
     }
@@ -1256,11 +1240,11 @@ public class VirtualServersResource {
         String e = apEntry(name, entry);
         String n = apName == null ? "" : apName;
         AccessPoints.Result r = switch (action) {
-            case "register" -> accessPoints.register(actor(), name, e, mac, n);
-            case "block" -> accessPoints.block(actor(), name, e, mac, n);
-            case "unblock" -> accessPoints.unblock(actor(), name, e, mac, n);
-            case "rename" -> accessPoints.rename(actor(), name, e, mac, n);
-            default -> accessPoints.forget(actor(), name, e, mac);
+            case "register" -> accessPoints.register(acting.actor(), name, e, mac, n);
+            case "block" -> accessPoints.block(acting.actor(), name, e, mac, n);
+            case "unblock" -> accessPoints.unblock(acting.actor(), name, e, mac, n);
+            case "rename" -> accessPoints.rename(acting.actor(), name, e, mac, n);
+            default -> accessPoints.forget(acting.actor(), name, e, mac);
         };
         return apAnswer(name, r, switch (action) {
             case "register" -> "registered";
@@ -1277,7 +1261,7 @@ public class VirtualServersResource {
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     public Response importAccessPoints(@PathParam("name") String name, @PathParam("entry") String entry,
             @FormParam("csv") String csv) {
-        return apAnswer(name, accessPoints.importCsv(actor(), name, apEntry(name, entry), csv), "imported");
+        return apAnswer(name, accessPoints.importCsv(acting.actor(), name, apEntry(name, entry), csv), "imported");
     }
 
     /** Closes a port the virtual server moved away from, once its traffic has stopped. */
@@ -1305,7 +1289,7 @@ public class VirtualServersResource {
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     public Object closePort(@PathParam("name") String name, @PathParam("port") int port) {
         checked(name);
-        String problem = writes.closePort(actor(), name, port);
+        String problem = writes.closePort(acting.actor(), name, port);
         if (problem == null) {
             return Response.seeOther(URI.create("/vservers/" + name + "?done=closed")).build();
         }
@@ -1333,13 +1317,14 @@ public class VirtualServersResource {
             @FormParam("code") String code) {
         VirtualServers.VirtualServer v = editable(name);
         if (!name.equals(typed == null ? "" : typed.trim())) {
-            writes.refusedDelete(actor(), name); // a wrong name leaves a trace, as a wrong password does
+            writes.refusedDelete(acting.actor(), name); // a wrong name leaves a trace, as a wrong password does
             return deletePage(v, "Type " + name + " to confirm.");
         }
-        Operators.Actor actor = actor();
-        if (!operators.confirm(actor, password == null ? "" : password, code, "delete virtual server " + name)) {
-            return deletePage(v, "That password or code is not right.");
+        Acting.Confirmation you = acting.confirm(password, code, "delete virtual server " + name);
+        if (!you.ok()) {
+            return deletePage(v, you.problemOr(Acting.TYPE_IT));
         }
+        Operators.Actor actor = you.actor();
         if (v.version() != version) {
             return deletePage(v, conflict(name));
         }
@@ -1357,7 +1342,7 @@ public class VirtualServersResource {
                 .data("impact", impact)
                 .data("ports", inPortOrder(withDraining(impact.ports(), v)))
                 .data("problem", problem)
-                .data("needsCode", operators.needsCode(identity.getPrincipal().getName()));
+                .data("needsCode", acting.needsCode());
     }
 
     // ---- The catch-all's secret: rotate with an overlap, end the overlap (VS4) -------------------------------------
@@ -1380,10 +1365,11 @@ public class VirtualServersResource {
             @FormParam("code") String code) {
         VirtualServers.VirtualServer v = withCatchAll(name);
         String chosen = java.util.Set.of("24h", "7d", "0s").contains(overlap) ? overlap : "24h";
-        Operators.Actor actor = actor();
-        if (!operators.confirm(actor, password == null ? "" : password, code, "rotate the catch-all secret of virtual server " + name)) {
-            return secretPage(v, "rotate", "That password or code is not right.");
+        Acting.Confirmation you = acting.confirm(password, code, "rotate the catch-all secret of virtual server " + name);
+        if (!you.ok()) {
+            return secretPage(v, "rotate", you.problemOr(Acting.TYPE_IT));
         }
+        Operators.Actor actor = you.actor();
         VirtualServerWrites.Outcome o = writes.rotate(actor, name, chosen);
         if (!o.ok()) {
             return secretPage(v, "rotate", o.message());
@@ -1425,10 +1411,11 @@ public class VirtualServersResource {
     public Object endOverlap(
             @PathParam("name") String name, @FormParam("password") String password, @FormParam("code") String code) {
         VirtualServers.VirtualServer v = withCatchAll(name);
-        Operators.Actor actor = actor();
-        if (!operators.confirm(actor, password == null ? "" : password, code, "end the catch-all secret overlap of virtual server " + name)) {
-            return secretPage(v, "end", "That password or code is not right.");
+        Acting.Confirmation you = acting.confirm(password, code, "end the catch-all secret overlap of virtual server " + name);
+        if (!you.ok()) {
+            return secretPage(v, "end", you.problemOr(Acting.TYPE_IT));
         }
+        Operators.Actor actor = you.actor();
         VirtualServerWrites.Outcome o = writes.endOverlap(actor, name);
         if (!o.ok()) {
             return secretPage(v, "end", o.message());
@@ -1443,7 +1430,7 @@ public class VirtualServersResource {
                 .data("problem", problem)
                 .data("secret", null)
                 .data("until", null)
-                .data("needsCode", operators.needsCode(identity.getPrincipal().getName()));
+                .data("needsCode", acting.needsCode());
     }
 
     // ---- Its own API token: rotate with an overlap, end the overlap (ADR 0074, V4c amended) ------------------------
@@ -1467,10 +1454,11 @@ public class VirtualServersResource {
             @FormParam("password") String password, @FormParam("code") String code) {
         VirtualServers.VirtualServer v = editable(name);
         String chosen = java.util.Set.of("24h", "7d", "0s").contains(overlap) ? overlap : "24h";
-        Operators.Actor actor = actor();
-        if (!operators.confirm(actor, password == null ? "" : password, code, "rotate the API token of virtual server " + name)) {
-            return tokenPage(v, "rotate", "That password or code is not right.");
+        Acting.Confirmation you = acting.confirm(password, code, "rotate the API token of virtual server " + name);
+        if (!you.ok()) {
+            return tokenPage(v, "rotate", you.problemOr(Acting.TYPE_IT));
         }
+        Operators.Actor actor = you.actor();
         VirtualServerWrites.Outcome o = writes.rotateToken(actor, name, chosen);
         if (!o.ok()) {
             return tokenPage(v, "rotate", o.message());
@@ -1512,10 +1500,11 @@ public class VirtualServersResource {
     public Object endTokenOverlap(
             @PathParam("name") String name, @FormParam("password") String password, @FormParam("code") String code) {
         VirtualServers.VirtualServer v = editable(name);
-        Operators.Actor actor = actor();
-        if (!operators.confirm(actor, password == null ? "" : password, code, "end the API token overlap of virtual server " + name)) {
-            return tokenPage(v, "end", "That password or code is not right.");
+        Acting.Confirmation you = acting.confirm(password, code, "end the API token overlap of virtual server " + name);
+        if (!you.ok()) {
+            return tokenPage(v, "end", you.problemOr(Acting.TYPE_IT));
         }
+        Operators.Actor actor = you.actor();
         VirtualServerWrites.Outcome o = writes.endTokenOverlap(actor, name);
         if (!o.ok()) {
             return tokenPage(v, "end", o.message());
@@ -1530,7 +1519,7 @@ public class VirtualServersResource {
                 .data("problem", problem)
                 .data("token", null)
                 .data("until", null)
-                .data("needsCode", operators.needsCode(identity.getPrincipal().getName()));
+                .data("needsCode", acting.needsCode());
     }
 
     /** A virtual server of the database with a catch-all: the only ones with a secret to rotate. */
@@ -1577,7 +1566,7 @@ public class VirtualServersResource {
         if (!problems.isEmpty()) {
             return nasForm(v, form, true, null, problems, null);
         }
-        NasClients.Outcome o = nasClients.create(actor(), name, form, offer);
+        NasClients.Outcome o = nasClients.create(acting.actor(), name, form, offer);
         if (!o.ok()) {
             return nasForm(v, form, true, null, whoHasIt(o.problems(), v.name(), form, null), o.message());
         }
@@ -1731,15 +1720,12 @@ public class VirtualServersResource {
         }
         // replacing or removing a secret it has cuts the device off: the password every time, as Delete
         List<String> replaced = securedSecrets(e, form, offer);
-        Operators.Actor actor = actor();
+        Operators.Actor actor = acting.actor();
         if (!replaced.isEmpty()) {
-            if (password == null || password.isEmpty()) {
-                return nasForm(v, form, false, e, List.of(), null).data("confirm", true);
-            }
-            if (!operators.confirm(actor, password, code, String.join(" and ", replaced)
-                    + " of NAS client " + entry + " of virtual server " + name)) {
-                return nasForm(v, form, false, e, List.of(new VirtualServerForm.Problem("confirmPassword",
-                        "That password or code is not right.")), null).data("confirm", true);
+            Acting.Confirmation you = acting.confirm(password, code, String.join(" and ", replaced)
+                    + " of NAS client " + entry + " of virtual server " + name);
+            if (!you.ok()) {
+                return nasForm(v, form, false, e, wrong("confirmPassword", you), null).data("confirm", true);
             }
         }
         NasClients.Outcome o = nasClients.replace(actor, e, form, offer);
@@ -1777,11 +1763,11 @@ public class VirtualServersResource {
             @FormParam("code") String code) {
         existing(name);
         NasClients.Entry e = editableEntry(name, entry);
-        Operators.Actor actor = actor();
-        if (!operators.confirm(actor, password == null ? "" : password, code,
-                "delete NAS client " + entry + " of virtual server " + name)) {
-            return nasDeletePage(name, e, "That password or code is not right.");
+        Acting.Confirmation you = acting.confirm(password, code, "delete NAS client " + entry + " of virtual server " + name);
+        if (!you.ok()) {
+            return nasDeletePage(name, e, you.problemOr(Acting.TYPE_IT));
         }
+        Operators.Actor actor = you.actor();
         if (e.version() != version) {
             return nasDeletePage(name, e, "Someone changed " + entry + " meanwhile: check it again before deleting.");
         }
@@ -1800,7 +1786,7 @@ public class VirtualServersResource {
                 .data("navSection", fromNas() ? "/nas" : "")
                 .data("e", e)
                 .data("problem", problem)
-                .data("needsCode", operators.needsCode(identity.getPrincipal().getName()));
+                .data("needsCode", acting.needsCode());
     }
 
     /** Whether a NAS page was opened from the NAS clients page ({@code ?from=nas}): it stays there, and returns. */
@@ -1829,7 +1815,7 @@ public class VirtualServersResource {
             }
         }
         return nasFormPage.data("confirm", false)
-                .data("needsCode", operators.needsCode(identity.getPrincipal().getName()))
+                .data("needsCode", acting.needsCode())
                 .data("nasChanges", creating || e == null ? List.of()
                         : nasChanges(e, form, NasClientForm.Offer.of(v)))
                 .data("name", v.name())
@@ -2104,7 +2090,7 @@ public class VirtualServersResource {
                 .data("problems", byField)
                 .data("problem", general.isEmpty() ? null : general.toString())
                 .data("confirm", confirm)
-                .data("needsCode", operators.needsCode(identity.getPrincipal().getName()))
+                .data("needsCode", acting.needsCode())
                 .data("hadCatchAll", before.containsKey("catch-all.address"))
                 .data("defaultHost", defaultHost)
                 .data("defaultLoopback", loopback(defaultHost))
@@ -2112,6 +2098,10 @@ public class VirtualServersResource {
                 .data("v", null);
     }
 
+    /** The field's problem when the password was wrong; none when it was not typed yet: the form asks for it. */
+    private static List<VirtualServerForm.Problem> wrong(String field, Acting.Confirmation you) {
+        return you.problem() == null ? List.of() : List.of(new VirtualServerForm.Problem(field, you.problem()));
+    }
 
     private static String conflict(String name) {
         return "Someone changed " + name + " while you were editing it. Your changes are below and were not saved:"
@@ -2180,9 +2170,4 @@ public class VirtualServersResource {
         return identity.getAttribute(SessionMechanism.SESSION);
     }
 
-    private Operators.Actor actor() {
-        String address = request.remoteAddress() == null ? null : request.remoteAddress().hostAddress();
-        return new Operators.Actor(identity.getPrincipal().getName(), session(), address,
-                identity.getAttribute(SessionMechanism.STEP_UP_AT));
-    }
 }

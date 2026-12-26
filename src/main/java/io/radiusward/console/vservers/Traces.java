@@ -334,6 +334,7 @@ public class Traces {
             }
             return of(c, user, limit);
         } catch (SQLException e) {
+            db.failed("Traces.of", e);
             return List.of();
         }
     }
@@ -356,6 +357,7 @@ public class Traces {
         try (Connection c = db.connection()) {
             return read(c, " WHERE conversation = ? ORDER BY round, id", conversation, -1);
         } catch (SQLException e) {
+            db.failed("Traces.conversation", e);
             return List.of();
         }
     }
@@ -369,6 +371,7 @@ public class Traces {
             List<Kept> k = read(c, " WHERE id = ?", id, -1);
             return k.isEmpty() ? null : k.getFirst();
         } catch (SQLException e) {
+            db.failed("Traces.one", e);
             return null;
         }
     }

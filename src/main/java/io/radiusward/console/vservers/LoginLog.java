@@ -491,6 +491,7 @@ public class LoginLog {
                     f.group() ? groups(c, cols, f, since, until, PAGE) : List.of(),
                     f.group() ? groupCount(c, cols, f, since, until) : -1);
         } catch (SQLException e) {
+            db.failed("LoginLog.read", e);
             return new Page(List.of(), false, null, List.of(), List.of(), false, TacacsLog.problem(e));
         }
     }
@@ -507,6 +508,7 @@ public class LoginLog {
             }
             return logins(c, columns(c), f, f.since(now, zone), f.until(now), limit);
         } catch (SQLException e) {
+            db.failed("LoginLog.export", e);
             return List.of();
         }
     }
@@ -566,6 +568,7 @@ public class LoginLog {
                 }
             }
         } catch (SQLException e) {
+            db.failed("LoginLog.one", e);
             return null;
         }
     }
@@ -588,6 +591,7 @@ public class LoginLog {
                 return new Before(r.getLong(1), last == null ? null : last.toInstant());
             }
         } catch (SQLException e) {
+            db.failed("LoginLog.before", e);
             return new Before(0, null);
         }
     }
@@ -922,6 +926,7 @@ public class LoginLog {
                         ending);
             }
         } catch (SQLException e) {
+            db.failed("LoginLog.sessionOf", e);
             return null; // no sessions table, or no answer: no link
         }
     }

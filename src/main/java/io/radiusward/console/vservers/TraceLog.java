@@ -101,6 +101,7 @@ public class TraceLog {
         try (Connection c = db.connection()) {
             return read(c, f, zone);
         } catch (SQLException e) {
+            db.failed("TraceLog.read", e);
             return new Page(List.of(), false, false, "The traces can't be read now: the database does not answer in time.");
         }
     }
@@ -203,6 +204,7 @@ public class TraceLog {
         try (Connection c = db.connection()) {
             return caught(c, ids);
         } catch (SQLException e) {
+            db.failed("TraceLog.caught", e);
             return Map.of();
         }
     }
@@ -248,6 +250,7 @@ public class TraceLog {
                 return out;
             }
         } catch (SQLException e) {
+            db.failed("TraceLog.loginsToday", e);
             return Map.of();
         }
     }

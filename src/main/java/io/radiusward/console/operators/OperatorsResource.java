@@ -11,10 +11,9 @@ import io.quarkus.security.identity.SecurityIdentity;
 import io.radiusward.console.Views;
 import io.radiusward.console.common.Roles;
 import io.radiusward.console.operator.Account;
+import io.radiusward.console.operator.Acting;
 import io.radiusward.console.operator.Operators;
 import io.radiusward.console.session.SessionMechanism;
-import io.radiusward.console.session.SessionStore;
-import io.vertx.core.http.HttpServerRequest;
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.Consumes;
@@ -25,7 +24,6 @@ import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.QueryParam;
-import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import java.net.URI;
@@ -97,13 +95,13 @@ public class OperatorsResource {
     Operators operators;
 
     @Inject
+    Acting acting;
+
+    @Inject
     io.radiusward.console.codes.CodeService codes;
 
     @Inject
     SecurityIdentity identity;
-
-    @Context
-    HttpServerRequest request;
 
     @GET
     public TemplateInstance list(
@@ -132,11 +130,11 @@ public class OperatorsResource {
             @FormParam("password") String password,
             @FormParam("code") String code) {
         Instant now = Instant.now();
-        Operators.Actor actor = actor(password, code, now);
+        Operators.Actor actor = actor(password, code, addAction(), name);
         List<Field> addFields = List.of(new Field("name", name), new Field("fullName", fullName), new Field("role", role),
                 new Field("email", email == null ? "" : email));
         if (actor == null) {
-            return render(null, null, null, confirmPanel(addAction(), name, addFields, "That password or code is not right."), now);
+            return render(null, null, null, confirmPanel(addAction(), name, addFields, Acting.WRONG), now);
         }
         try {
             String temporary = operators.add(actor, name, fullName, role, email, now);
@@ -161,12 +159,12 @@ public class OperatorsResource {
             @FormParam("password") String password,
             @FormParam("code") String code) {
         Instant now = Instant.now();
-        Operators.Actor actor = actor(password, code, now);
+        Operators.Actor actor = actor(password, code, ACTIONS.get("save"), name);
         List<Field> fields = email == null
                 ? List.of(new Field("fullName", fullName), new Field("role", role))
                 : List.of(new Field("fullName", fullName), new Field("role", role), new Field("email", email));
         if (actor == null) {
-            return render(null, null, name, confirmPanel(ACTIONS.get("save"), name, fields, "That password or code is not right."), now);
+            return render(null, null, name, confirmPanel(ACTIONS.get("save"), name, fields, Acting.WRONG), now);
         }
         try {
             operators.save(actor, name, fullName, role, email, now);
@@ -203,9 +201,9 @@ public class OperatorsResource {
         if (a == null || a.path().isEmpty()) {
             return Response.status(Response.Status.NOT_FOUND).build();
         }
-        Operators.Actor actor = actor(password, code, now);
+        Operators.Actor actor = actor(password, code, a, name);
         if (actor == null) {
-            return render(null, null, name, confirmPanel(a, name, List.of(), "That password or code is not right."), now);
+            return render(null, null, name, confirmPanel(a, name, List.of(), Acting.WRONG), now);
         }
         try {
             switch (action) {
@@ -236,7 +234,7 @@ public class OperatorsResource {
     public Object endSession(@PathParam("name") String name, @PathParam("id") String id) {
         Instant now = Instant.now();
         try {
-            operators.endSession(actor(null, null, now), name, id, now);
+            operators.endSession(acting.actor(), name, id, now);
             return done(name, "session");
         } catch (Operators.Refused e) {
             return render(null, null, name, view(name, null, e.getMessage(), now), now);
@@ -248,21 +246,13 @@ public class OperatorsResource {
     }
 
     /**
-     * The acting admin. With a password: checks it first (confirm it's you); {@code null} if it was wrong.
+     * The acting admin. With a password: checks it first (confirm it's you, for {@code action}); {@code null} if it was
+     * wrong. Without one, {@link Operators} says when it needs it.
      */
-    private Operators.Actor actor(String password, String code, Instant now) {
-        String name = identity.getPrincipal().getName();
-        String session = identity.getAttribute(SessionMechanism.SESSION);
-        Instant stepUp = identity.getAttribute(SessionMechanism.STEP_UP_AT);
-        String address = request.remoteAddress() == null ? null : request.remoteAddress().hostAddress();
-        Operators.Actor actor = new Operators.Actor(name, session, address, stepUp);
-        if (password == null || password.isEmpty()) {
-            return actor;
-        }
-        if (!operators.confirm(actor, password, code)) {
-            return null;
-        }
-        return new Operators.Actor(name, session, address, now);
+    private Operators.Actor actor(String password, String code, Action action, String name) {
+        // the sentence the page asks with, without what follows from it: "disable otto; their sessions end"
+        Acting.Confirmation you = acting.confirm(password, code, action.sentence().split(";")[0].formatted(name));
+        return you.ok() ? you.actor() : you.problem() == null ? acting.actor() : null;
     }
 
     private TemplateInstance render(String role, String status, String selected, Panel panel, Instant now) {
@@ -389,7 +379,7 @@ public class OperatorsResource {
         boolean fresh = error == null && stepUp != null && stepUp.plus(Operators.STEP_UP_VALID).isAfter(Instant.now());
         return new Panel("confirm", who, null, null, false, null, null, null, null, List.of(), null, null, null, a,
                 action.sentence().formatted(name), hidden, error, null, !fresh, null,
-                !fresh && operators.needsCode(identity.getPrincipal().getName()));
+                !fresh && acting.needsCode());
     }
 
     /** The status label and its badge colour, as in the list. */

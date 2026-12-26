@@ -45,6 +45,11 @@ public class Operators {
         public boolean stepUpFresh(Instant now) {
             return stepUpAt != null && stepUpAt.plus(STEP_UP_VALID).isAfter(now);
         }
+
+        /** The same operator, who confirmed their password at {@code now}. */
+        Actor confirmed(Instant now) {
+            return new Actor(name, sessionHash, address, now);
+        }
     }
 
     /** An action the rules refuse; the message is for the admin. */
@@ -97,14 +102,10 @@ public class Operators {
      * Checks the actor's password, and their one-time code if they have one, through Quarkus' security (the console's
      * identity provider) and marks the session confirmed. Outside any transaction: wrong tries must stay counted.
      *
+     * @param action what it confirms, so the audit log says so: {@code delete virtual server x}; pages ask through {@link Acting}
      * @return whether the password was right
      */
-    public boolean confirm(Actor actor, String password, String code) {
-        return confirm(actor, password, code, null);
-    }
-
-    /** Like the above; {@code action} what it confirms, so the audit log says so: {@code delete virtual server x}. */
-    public boolean confirm(Actor actor, String password, String code, String action) {
+    boolean confirm(Actor actor, String password, String code, String action) {
         if (!check(actor, password, ConsoleIdentityProvider.CONFIRM, action)) {
             return false;
         }
