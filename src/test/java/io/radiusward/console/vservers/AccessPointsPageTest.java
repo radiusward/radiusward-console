@@ -79,7 +79,7 @@ class AccessPointsPageTest {
                 "a card for the entry that tells its APs apart by MAC: " + vera);
         assertTrue(vera.contains(">All 5</a>") && vera.contains(">Registered 3</a>") && vera.contains(">New 1</a>")
                 && vera.contains(">Silent 1</a>") && vera.contains(">Blocked 1</a>"), "the filters with their counts");
-        assertTrue(vera.contains("<td><span class=\"mono\">a4:83:e7:00:11:22</span><div class=\"cert-sub nas-under\">lobby-ap-1</div></td>")
+        assertTrue(vera.contains("<td><span class=\"mono u-nowrap\">a4:83:e7:00:11:22</span><div class=\"cert-sub nas-under\">lobby-ap-1</div></td>")
                 && vera.contains("<td class=\"col-fold\">lobby-ap-1</td>") && vera.contains("<td class=\"num col-fold\">214</td>")
                 && vera.contains("<div class=\"note nas-under\">214 guests</div>"),
                 "a registered AP with its guests, both folding under the others when narrow: " + vera);

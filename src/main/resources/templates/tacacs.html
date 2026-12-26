@@ -33,14 +33,14 @@
 <p class="note u-lead-note">Admins download the rules file: it names privileged users and core devices; viewers and operators see the rules here and check them, nothing more.</p>
 <section class="card" id="servers">
   <header><h2>On each server</h2><span class="spacer"></span><span class="muted">checked {p.checkedText}</span></header>
-  <div class="nas-scroll"><table>
+  <div class="nas-scroll"><table class="list-wraps">
     <thead><tr><th>Server</th><th>Rules file</th><th class="num">Rules</th><th>Checksum</th><th>Loaded</th><th class="num" title="Every NAS entry the server loaded, RADIUS and TACACS+ alike">NAS entries</th><th>State</th></tr></thead>
     <tbody>
     {#for s in p.servers}
       <tr><td>{s.name}{#if s.self}<div class="muted cert-sub">answered this page</div>{/if}</td>
         <td class="mono cert-wrap">{#if s.rulesFile}{s.path}{#else}<span class="muted">none</span>{/if}</td>
         <td class="num">{#if s.rulesFile}{s.rules}{/if}</td>
-        <td class="mono" title="SHA-256 {s.sha256}">{s.shortSha}</td>
+        <td class="mono u-nowrap" title="SHA-256 {s.sha256}">{s.shortSha}</td>
         <td class="wrap">{s.loadedText}</td>
         <td class="num">{s.nasEntries}</td>
         <td class="wrap">{#if s.stale}<span class="badge warn">not heard from since {s.updatedText}</span>{#else if s.refused}<span class="badge bad">refused a change</span>{#else if ref && s.rulesFile && s.sha256 != ref.sha256}<span class="badge bad">another file</span>{#else}<span class="badge ok">in use</span>{/if}</td></tr>

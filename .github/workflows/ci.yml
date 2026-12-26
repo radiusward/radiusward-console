@@ -34,15 +34,13 @@ jobs:
       CONSOLE_TEST_DB_PASSWORD: console-ci
     steps:
       - uses: actions/checkout@v7
-      # the libraries it is built with, from their main branches
-      - uses: actions/checkout@v7
-        with:
-          repository: radiusward/radiusward-console-common
-          path: .deps/console-common
-      - uses: actions/checkout@v7
-        with:
-          repository: radiusward/radiusward-analytics
-          path: .deps/analytics
+      # the libraries it is built with: their main branches, or a branch of this one's name with something new
+      - name: Check out radiusward-console-common and radiusward-analytics
+        env:
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+        run: |
+          scripts/library.sh radiusward-console-common .deps/console-common "$BRANCH"
+          scripts/library.sh radiusward-analytics .deps/analytics "$BRANCH"
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -52,5 +50,34 @@ jobs:
         run: |
           (cd .deps/console-common && ./mvnw -B -q install -DskipTests)
           (cd .deps/analytics && ./mvnw -B -q install -DskipTests)
-      - name: Build and test
-        run: ./mvnw -B verify
+      - name: Build and test, with coverage
+        run: ./mvnw -B -Pcoverage verify
+      - name: Coverage in the run's summary
+        if: ${{ !cancelled() }}
+        run: |
+          [ -f target/jacoco-report/jacoco.csv ] || exit 0
+          awk -F, 'NR > 1 { bm += $6; bc += $7; lm += $8; lc += $9 }
+            END { printf "Tests cover **%.1f %%** of lines and **%.1f %%** of branches.\n", 100 * lc / (lc + lm), 100 * bc / (bc + bm) }' \
+            target/jacoco-report/jacoco.csv | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Upload the coverage report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-report
+          path: target/jacoco-report/
+          if-no-files-found: ignore
+      # the headless Chromium the layout tests install, kept between runs: one per Playwright release
+      - uses: actions/cache@v5
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('pom.xml') }}
+          restore-keys: playwright-${{ runner.os }}-
+      - name: Layout tests in a browser
+        run: ./mvnw -B -Playout test
+      - name: Upload the test reports of a failed run
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-reports
+          path: target/surefire-reports/
+          if-no-files-found: ignore

@@ -492,6 +492,8 @@ It is built on [radiusward-console-common](https://github.com/radiusward/radiusw
 
 ```bash
 ./mvnw verify                    # build and tests, no Docker
+./mvnw -Pcoverage clean verify   # the same, and what the tests cover: target/jacoco-report/index.html; needs the database below
+./mvnw -Playout test             # the pages' layout in a headless Chromium, installed on the first run; needs the database below
 ./mvnw -Pdist package            # target/radiusward-console.jar and the -dist.tar.gz
 scripts/check-packages.sh        # the image with Compose (setup mode, first admin from settings) and the jar; needs Docker
 ```
@@ -504,9 +506,11 @@ CONSOLE_TEST_DB_URL=jdbc:postgresql://localhost:5433/console CONSOLE_TEST_DB_USE
 CONSOLE_TEST_DB_PASSWORD=... ./mvnw verify
 ```
 
-CI (`.github/workflows/ci.yml`) does the same on every push to `main` and every pull request: it installs both
-libraries from their `main` branches and runs every test against a PostgreSQL 17 of its own. The layout tests
-(`-Playout`) run locally only.
+CI (`.github/workflows/ci.yml`) runs all of them on every push to `main` and every pull request, against a PostgreSQL 17
+of its own, and fails when the tests cover less than `coverage.lines` or `coverage.branches` in `pom.xml`: raise these
+when the tests cover more, never lower them. It installs both libraries from their `main` branches, or from a branch
+named like the console's while that has commits `main` does not, so a change across repositories is tested together
+(`scripts/library.sh`).
 
 ## License
 

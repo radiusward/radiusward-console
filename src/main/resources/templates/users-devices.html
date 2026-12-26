@@ -19,7 +19,7 @@
       <button type="submit" class="btn small">Filter</button>{#if q} <a class="btn small" href="/users/devices?store={store.id}">Clear</a>{/if}
     </form>
     {#if listing.problem}<p class="notice warn">{listing.problem}</p>{/if}
-    <div class="nas-scroll"><table>
+    <div class="nas-scroll"><table class="list-wraps">
       <thead><tr><th>MAC</th><th>Name</th><th>Group</th><th>Status</th><th class="fold-col">Last seen</th></tr></thead>
       <tbody>
       {#for r in refused}
@@ -28,7 +28,7 @@
           <td class="cert-wrap fold-col">refused {r.times}× · {r.lastText}<div class="muted cert-sub">{r.nas}{#if r.port} · {r.port}{/if} · {r.virtualServer}</div></td></tr>
       {/for}
       {#for u in listing.users}
-        <tr{#if chosen && chosen.name == u.name} class="selected"{/if}><td><a class="mono" href="/users/devices?store={store.id}&amp;selected={u.name}">{u.name}</a></td>
+        <tr{#if chosen && chosen.name == u.name} class="selected"{/if}><td class="u-nowrap"><a class="mono" href="/users/devices?store={store.id}&amp;selected={u.name}">{u.name}</a></td>
           <td>{#if u.fullName}{u.fullName}{#else}<span class="muted">—</span>{/if}</td>
           <td class="cert-wrap">{#if u.groups.isEmpty}<span class="muted">none</span>{#else}{u.groupsText}{/if}</td>
           <td>{#if u.disabled}<span class="badge bad">blocked</span>{#else}<span class="badge ok">allowed</span>{/if}</td>
