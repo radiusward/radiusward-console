@@ -493,7 +493,7 @@ It is built on [radiusward-console-common](https://github.com/radiusward/radiusw
 ```bash
 ./mvnw verify                    # build and tests, no Docker
 ./mvnw -Pcoverage clean verify   # the same, and what the tests cover: target/jacoco-report/index.html; needs the database below
-./mvnw -Playout test             # the pages' layout in a headless Chromium, installed on the first run; needs the database below
+./mvnw -Playout test             # the pages' layout and script in a headless Chromium, installed on the first run; needs the database below
 ./mvnw -Pdist package            # target/radiusward-console.jar and the -dist.tar.gz
 scripts/check-packages.sh        # the image with Compose (setup mode, first admin from settings) and the jar; needs Docker
 ```

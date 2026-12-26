@@ -47,7 +47,11 @@ public final class MemoryUsageMonths implements UsageMonths {
 
     @Override
     public void store(LocalDate month, List<Row> rows, Instant at) {
-        months.put(month, List.copyOf(rows));
+        Map<String, Row> all = new LinkedHashMap<>();
+        months.getOrDefault(month, List.of()).forEach(r -> all.put(r.user() + "\u0000" + r.virtualServer(), r));
+        rows.forEach(r -> all.merge(r.user() + "\u0000" + r.virtualServer(), r,
+                (kept, now) -> now.sessions() >= kept.sessions() ? now : kept));
+        months.put(month, List.copyOf(all.values()));
         summed.put(month, at);
     }
 }

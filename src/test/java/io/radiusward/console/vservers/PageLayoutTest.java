@@ -160,7 +160,7 @@ class PageLayoutTest {
      * Chromium only (once; then it is there), not every browser Playwright would fetch on its own: the pages are
      * measured in one engine, the one most browsers share.
      */
-    static void installChromium() throws Exception {
+    static synchronized void installChromium() throws Exception {
         ProcessBuilder install = com.microsoft.playwright.impl.driver.Driver.ensureDriverInstalled(Map.of(), false)
                 .createProcessBuilder();
         install.command().addAll(List.of("install", "chromium"));

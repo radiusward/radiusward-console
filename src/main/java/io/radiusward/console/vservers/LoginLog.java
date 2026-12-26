@@ -497,21 +497,24 @@ public class LoginLog {
     }
 
     /** The rows to export: the filter's, newest first, up to {@code limit}; empty when they cannot be read. */
-    public List<Login> export(Filter f, ZoneId zone, int limit) {
+    public Export export(Filter f, ZoneId zone, int limit) {
         if (!db.available()) {
-            return List.of();
+            return new Export(List.of(), true, null);
         }
         Instant now = Instant.now();
         try (Connection c = db.connection()) {
             if (!TacacsLog.exists(c, "auth_log")) {
-                return List.of();
+                return new Export(List.of(), false, null);
             }
-            return logins(c, columns(c), f, f.since(now, zone), f.until(now), limit);
+            return new Export(logins(c, columns(c), f, f.since(now, zone), f.until(now), limit), false, null);
         } catch (SQLException e) {
             db.failed("LoginLog.export", e);
-            return List.of();
+            return new Export(List.of(), false, TacacsLog.problem(e));
         }
     }
+
+    /** The rows of an export; {@code off} without an accounting database, {@code problem} why it could not be read. */
+    public record Export(List<Login> rows, boolean off, String problem) {}
 
     /** The filter's rows as CSV, one a line, the columns named in the first. */
     static String csv(List<Login> rows) {

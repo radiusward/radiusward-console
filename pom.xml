@@ -31,8 +31,8 @@
         <playwright.version>1.65.2</playwright.version>
         <jacoco.version>0.8.16</jacoco.version>
         <!-- the least the tests must cover with -Pcoverage: raise it when they cover more, never lower it -->
-        <coverage.lines>0.87</coverage.lines>
-        <coverage.branches>0.72</coverage.branches>
+        <coverage.lines>0.88</coverage.lines>
+        <coverage.branches>0.73</coverage.branches>
         <tests.excluded>layout</tests.excluded>
         <tests.groups></tests.groups>
     </properties>

@@ -331,9 +331,9 @@ class SessionClosePagesTest {
         assertTrue(past.contains("href=\"/sessions\">← Newer</a>"), "Newer jumps to the last page with sessions");
         assertEquals("500,000", io.radiusward.console.Numbers.grouped(500_000L));
         assertEquals("1,152", io.radiusward.console.Numbers.grouped(1152));
-        String names = given().cookie(SessionTokens.COOKIE, cookie("vera")).when().get("/sessions/nas-names?q=har")
+        String names = given().cookie(SessionTokens.COOKIE, cookie("vera")).when().get("/sessions/nas-names?q=OTE")
                 .then().statusCode(200).extract().asString();
-        assertTrue(names.startsWith("[") && names.endsWith("]"), "a JSON list of names: " + names);
+        assertEquals("[\"hotel\"]", names, "a JSON list, which the page's script reads");
     }
 
     /** The shared layout (sessions review): quiet sessions, chips, and a bulk action that keeps every filter. */

@@ -112,4 +112,28 @@ class JdbcSessionStoreTest {
         assertTrue(store.find("keep", t0.plusSeconds(1)).isPresent());
         assertTrue(store.find("o", t0.plusSeconds(1)).isPresent());
     }
+
+    @Test
+    void theLiveSessionsAreListedCountedAndEndedOneByOne() {
+        String a = "a".repeat(64);
+        String b = "b".repeat(64);
+        Instant now = t0.plus(Duration.ofMinutes(20));
+        store.create("c".repeat(64), "ada", t0, null, null, SessionStore.Stage.FULL); // idle too long by now
+        store.create(a, "ada", t0.plus(Duration.ofMinutes(10)), "10.8.0.11", "Safari", SessionStore.Stage.FULL);
+        store.create(b, "ada", t0.plus(Duration.ofMinutes(19)), "2001:db8::1", null, SessionStore.Stage.FULL);
+        store.create("d".repeat(64), "otto", now, null, null, SessionStore.Stage.FULL);
+
+        java.util.List<SessionStore.Info> list = store.listOf("ada", now);
+        assertEquals(2, list.size(), "not the one that ended by itself, nor another operator's");
+        assertEquals("2001:db8::1", list.get(0).address(), "the last used first");
+        assertEquals("10.8.0.11", list.get(1).address(), "an address without its /32");
+        assertEquals("Safari", list.get(1).userAgent());
+        assertEquals(java.util.Map.of("ada", 2, "otto", 1), store.counts(now));
+
+        String id = list.get(1).id();
+        assertTrue(!store.deleteOne("otto", id), "not another operator's");
+        assertTrue(!store.deleteOne("ada", "%") && !store.deleteOne("ada", null) && !store.deleteOne("ada", "A".repeat(16)));
+        assertTrue(store.deleteOne("ada", id));
+        assertTrue(store.find(a, now).isEmpty() && store.find(b, now).isPresent(), "that one only");
+    }
 }

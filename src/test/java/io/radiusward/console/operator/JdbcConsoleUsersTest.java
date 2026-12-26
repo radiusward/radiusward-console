@@ -158,4 +158,33 @@ class JdbcConsoleUsersTest {
                 () -> users.create(new NewOperator("Bad Name", "", "viewer", "h", false, null, "t"), t0), "the database checks names too");
         assertThrows(IllegalArgumentException.class, () -> users.unlock("nobody"));
     }
+
+    @Test
+    void theSignOnSubjectTimeZoneAndMailAreKeptAndCleared() {
+        assertTrue(users.ssoSubject("ada").isEmpty() && users.timeZone("ada").isEmpty() && users.email("ada").isEmpty());
+        users.setSsoSubject("ada", "f3b1-subject");
+        users.setTimeZone("ada", "Europe/Prague");
+        users.setEmail("ada", "ada@example.org");
+        assertEquals("f3b1-subject", users.ssoSubject("ada").orElseThrow());
+        assertEquals("Europe/Prague", users.timeZone("ada").orElseThrow());
+        assertEquals("ada@example.org", users.email("ada").orElseThrow());
+        users.setTimeZone("ada", null);
+        assertTrue(users.timeZone("ada").isEmpty(), "back to the browser's");
+        assertTrue(users.ssoSubject("nobody").isEmpty() && users.timeZone("nobody").isEmpty() && users.email("nobody").isEmpty());
+    }
+
+    @Test
+    void aRightPasswordClearsTheCountButNotALock() {
+        for (int i = 0; i < 3; i++) {
+            users.recordFailure("ada", t0, 5, Duration.ofMinutes(15));
+        }
+        users.clearFailures("ada");
+        assertEquals(0, users.find("ada").orElseThrow().failedLogins());
+        assertEquals(1, users.recordFailure("ada", t0, 5, Duration.ofMinutes(15)).count(), "scattered typos do not add up");
+        for (int i = 0; i < 4; i++) {
+            users.recordFailure("ada", t0, 5, Duration.ofMinutes(15));
+        }
+        users.clearFailures("ada");
+        assertTrue(users.find("ada").orElseThrow().lockedAt(t0.plusSeconds(60)), "a lock runs its time");
+    }
 }
