@@ -29,6 +29,10 @@
         <surefire-plugin.version>3.5.6</surefire-plugin.version>
         <!-- the layout tests' browser (-Playout): a release some weeks old, not the newest -->
         <playwright.version>1.65.2</playwright.version>
+        <jacoco.version>0.8.16</jacoco.version>
+        <!-- the least the tests must cover with -Pcoverage: raise it when they cover more, never lower it -->
+        <coverage.lines>0.87</coverage.lines>
+        <coverage.branches>0.72</coverage.branches>
         <tests.excluded>layout</tests.excluded>
         <tests.groups></tests.groups>
     </properties>
@@ -168,14 +172,99 @@
     <profiles>
         <!-- ./mvnw -Playout test: the pages measured in a headless Chromium, which the test installs on its first run
              (Chromium only, some 600 MB with its headless shell, in Playwright's cache): no table wider than its card,
-             nothing past the page's edge, at 1024, 1280 and 1440 px, with and without a panel open. In CI on Linux the
-             browser's system libraries come first, from Playwright's own CLI: "install" with deps, for chromium. -->
+             nothing past the page's edge, at 1024, 1280 and 1440 px, with and without a panel open. CI's runner
+             has the system libraries it needs; on another Linux they come first, from Playwright's own CLI. -->
         <profile>
             <id>layout</id>
             <properties>
                 <tests.excluded></tests.excluded>
                 <tests.groups>layout</tests.groups>
             </properties>
+        </profile>
+        <!-- ./mvnw -Pcoverage clean verify, with a test database (CONSOLE_TEST_DB_URL: without it the stores' tests are skipped
+             and the floor is missed): what the tests cover, in target/jacoco-report/index.html, and a failure below
+             coverage.lines or coverage.branches. Quarkus measures the code it runs itself, the agent the plain tests. -->
+        <profile>
+            <id>coverage</id>
+            <dependencies>
+                <dependency>
+                    <groupId>io.quarkus</groupId>
+                    <artifactId>quarkus-jacoco</artifactId>
+                    <scope>test</scope>
+                </dependency>
+            </dependencies>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-surefire-plugin</artifactId>
+                        <configuration>
+                            <systemPropertyVariables>
+                                <!-- keep what was measured when Quarkus restarts for another test profile -->
+                                <quarkus.jacoco.reuse-data-file>true</quarkus.jacoco.reuse-data-file>
+                                <quarkus.jacoco.report>false</quarkus.jacoco.report>
+                            </systemPropertyVariables>
+                        </configuration>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.jacoco</groupId>
+                        <artifactId>jacoco-maven-plugin</artifactId>
+                        <version>${jacoco.version}</version>
+                        <configuration>
+                            <dataFile>${project.build.directory}/jacoco-quarkus.exec</dataFile>
+                        </configuration>
+                        <executions>
+                            <execution>
+                                <id>agent</id>
+                                <goals>
+                                    <goal>prepare-agent</goal>
+                                </goals>
+                                <configuration>
+                                    <exclClassLoaders>*QuarkusClassLoader</exclClassLoaders>
+                                    <destFile>${project.build.directory}/jacoco-quarkus.exec</destFile>
+                                    <append>true</append>
+                                </configuration>
+                            </execution>
+                            <execution>
+                                <id>report</id>
+                                <phase>verify</phase>
+                                <goals>
+                                    <goal>report</goal>
+                                </goals>
+                                <configuration>
+                                    <outputDirectory>${project.build.directory}/jacoco-report</outputDirectory>
+                                </configuration>
+                            </execution>
+                            <execution>
+                                <id>floor</id>
+                                <phase>verify</phase>
+                                <goals>
+                                    <goal>check</goal>
+                                </goals>
+                                <configuration>
+                                    <rules>
+                                        <rule>
+                                            <element>BUNDLE</element>
+                                            <limits>
+                                                <limit>
+                                                    <counter>LINE</counter>
+                                                    <value>COVEREDRATIO</value>
+                                                    <minimum>${coverage.lines}</minimum>
+                                                </limit>
+                                                <limit>
+                                                    <counter>BRANCH</counter>
+                                                    <value>COVEREDRATIO</value>
+                                                    <minimum>${coverage.branches}</minimum>
+                                                </limit>
+                                            </limits>
+                                        </rule>
+                                    </rules>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
         </profile>
         <!-- ./mvnw -Pdist package: target/radiusward-console.jar (one runnable jar) and
              target/radiusward-console-<version>-dist.tar.gz (the jar, the radiusward-console command, the systemd unit

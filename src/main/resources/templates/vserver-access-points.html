@@ -26,7 +26,7 @@
     <tbody>
     {#for d in l.devices}
       <tr>
-        <td><span class="mono">{d.mac}</span>{#if d.name}<div class="cert-sub nas-under">{d.name}</div>{/if}</td>
+        <td><span class="mono u-nowrap">{d.mac}</span>{#if d.name}<div class="cert-sub nas-under">{d.name}</div>{/if}</td>
         <td class="col-fold">{#if d.name}{d.name}{#else}<span class="muted">—</span>{/if}</td>
         <td>{#if !d.seen}<span class="muted">never heard from</span>{#else if d.silent}<span class="badge bad">silent · {d.lastSeenText}</span>{#else}{d.lastSeenText}{/if}{#if d.lastFrom}<div class="note mono">from {d.lastFrom}</div>{/if}</td>
         <td class="num">{#if d.seen}{d.requests}<div class="note">{d.accepted} accepted · {d.rejected} rejected</div>{#else}<span class="muted">—</span>{/if}{#if l.guestsCounted && d.guests != null}<div class="note nas-under">{d.guests} guests</div>{/if}</td>
