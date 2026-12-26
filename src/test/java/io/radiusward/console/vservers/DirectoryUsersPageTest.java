@@ -43,11 +43,15 @@ class DirectoryUsersPageTest {
     @Test
     void aDirectorysPeopleAreShownReadOnlyAndBlockedHere() {
         String vera = session("vera");
-        assertTrue(get(vera, "/users").contains("ad · directory, read-only"), "the store choice names the directory");
+        assertTrue(get(vera, "/users").contains(">ad · directory, read-only · 2</a>"), "the store choice names the directory");
         String page = get(vera, "/users?store=ad");
         assertTrue(page.contains(">c.dupont</a><div class=\"muted cert-sub\">Claire Dupont</div>")
                 && page.contains("<span class=\"badge bad\">disabled in the directory</span>")
                 && page.contains("read-only here"), page);
+        assertTrue(!page.contains(">krbtgt</a>") && page.contains("1 built-in account left out")
+                && get(vera, "/users?store=ad&builtin=true").contains(">krbtgt</a>"), "no person, but one click away");
+        assertTrue(get(vera, "/users/devices").contains("href=\"/users?store=ad\"")
+                && get(vera, "/users/groups").contains(">ad · directory, read-only · 2</a>"), "the stores on every tab");
         assertFalse(page.contains("+ Add user"), "nobody is added to a directory here");
         String drawer = get(vera, "/users?store=ad&selected=c.dupont");
         assertTrue(drawer.contains("c.dupont@example.org") && drawer.contains("CN=Claire Dupont,OU=Staff")

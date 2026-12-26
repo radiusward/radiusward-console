@@ -59,6 +59,9 @@ public class GroupsResource {
     @Location("group-delete")
     Template deletePage;
 
+    @Inject
+    StoreTabs storeTabs;
+
     private static final Map<String, String> DONE = Map.of(
             "added", "Group {n} added. The RADIUS servers take it within seconds.",
             "saved", "Group {n} saved. The RADIUS servers take it from each member's next login.",
@@ -78,7 +81,7 @@ public class GroupsResource {
         Users.Groups groups = store == null ? new Users.Groups(List.of(), null) : users.groupList(store.id());
         Users.Group chosen = selected == null ? null
                 : groups.groups().stream().filter(g -> g.name().equals(selected)).findFirst().orElse(null);
-        return page.data("all", all).data("store", store).data("groups", groups).data("chosen", chosen)
+        return page.data("tabs", storeTabs.of(all, store, "groups")).data("all", all).data("store", store).data("groups", groups).data("chosen", chosen)
                 .data("f", chosen == null ? null : GroupForm.of(chosen))
                 .data("done", done == null || !DONE.containsKey(done) ? null
                         : DONE.get(done).replace("{n}", name == null ? "" : name))

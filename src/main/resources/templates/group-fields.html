@@ -2,7 +2,7 @@
   <span class="note">sends Tunnel-Type = VLAN, Tunnel-Medium-Type = IEEE-802 and Tunnel-Private-Group-Id together</span>
   {#if problems && problems.get('vlan')}<span class="field-problem">{problems.get('vlan')}</span>{/if}</label>
 <label>Allowed hours<input class="mono" name="loginTime" value="{f.loginTime}" placeholder="e.g. Wk0800-1800 — empty: always" spellcheck="false"{#if !admin} disabled{/if}>
-  <span class="note">Login-Time; a member's own wins</span>
+  <span class="note">Login-Time; must hold together with a member's own hours and its other groups'</span>
   {#if problems && problems.get('loginTime')}<span class="field-problem">{problems.get('loginTime')}</span>{/if}</label>
 <label>Devices at once<input class="mono" name="simultaneousUse" value="{f.simultaneousUse}" inputmode="numeric" maxlength="3" placeholder="empty: no limit"{#if !admin} disabled{/if}>
   <span class="note">Simultaneous-Use</span>

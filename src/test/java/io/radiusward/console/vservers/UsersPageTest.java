@@ -37,6 +37,42 @@ class UsersPageTest {
     void reset() {
         FakeUsers.USERS.clear();
         FakeUsers.USER_WRITES.clear();
+        FakeUsers.GROUPS.clear();
+    }
+
+    @Test
+    void theQuickFiltersCountAndHoldOnPagesOfTheirOwn() {
+        for (int i = 0; i < 60; i++) {
+            user("off-%02d".formatted(i), "staff", true);
+        }
+        user("on", "staff", false);
+        user("soon", "staff", false);
+        FakeUsers.USERS.get("soon").put("expiration", java.time.LocalDate.now(java.time.ZoneOffset.UTC).plusDays(3)
+                .toString());
+        String vera = session("vera");
+        String page = get(vera, "/users?show=disabled");
+        assertTrue(page.contains(">Disabled 60</a>") && page.contains(">Expires soon 1</a>")
+                && page.contains("50 of 60") && page.contains("&amp;show=disabled&amp;after=off-49\""), page);
+        assertFalse(page.contains(">on</a>") || page.contains("Never logged in"), "no log here: nobody is said never to");
+        String next = get(vera, "/users?show=disabled&after=off-49");
+        assertTrue(next.contains(">off-50</a>") && !next.contains(">off-49</a>") && next.contains("10 of 60"), next);
+        assertTrue(get(vera, "/users?q=nobody").contains("No user matches. <a href=\"/users?store=staff\">Show them all</a>"));
+    }
+
+    @Test
+    void addingShowsWhatTheUserWillGetWithoutWritingAnything() {
+        FakeUsers.GROUPS.put("staff", new JsonObject().put("name", "staff").put("vlan", "120").put("version", 1L));
+        String ada = session("ada");
+        String form = get(ada, "/users/new");
+        assertTrue(form.contains("What you will get") && form.contains(">Works with</p>")
+                && form.contains(">Where it comes from</p>") && form.contains("class=\"save-bar\""), form);
+        String preview = post(ada).formParam("store", "staff").formParam("name", "l.holm").formParam("groups", "staff, nope")
+                .formParam("passwordFrom", "generate").formParam("expiration", "2027-03-31").when().post("/users/preview")
+                .then().statusCode(200).extract().asString();
+        assertTrue(preview.contains("l.holm") && preview.contains("VLAN 120") && preview.contains("31 Mar 2027")
+                && preview.contains("generated and shown once") && preview.contains("no settings in this store"), preview);
+        assertTrue(FakeUsers.USER_WRITES.isEmpty());
+        post(session("vera")).formParam("store", "staff").when().post("/users/preview").then().statusCode(403);
     }
 
     private static void user(String name, String groups, boolean disabled) {
@@ -49,22 +85,29 @@ class UsersPageTest {
     void theListShowsTheStoresUsersAndADrawerToChangeOne() {
         user("j.meyer", "staff, building", false);
         user("intern-2", "staff", true);
+        FakeUsers.GROUPS.put("staff", new JsonObject().put("name", "staff").put("vlan", "120").put("version", 1L));
         String vera = session("vera");
         String page = get(vera, "/users");
         assertTrue(page.contains("href=\"/users\"") && page.contains(">Users<"), "in the navigation");
-        assertTrue(page.contains("<b>2</b>&nbsp;users in store <span class=\"mono\">staff</span>")
-                && page.contains("asked by default, harbour"), "the store and who asks it: " + page);
-        assertTrue(page.contains(">j.meyer</a><div class=\"muted cert-sub\">Jonas Meyer</div>")
-                && page.contains("<span class=\"badge bad\">disabled</span>") && page.contains("password (PEAP, PAP)"),
-                "name, full name, how it logs in, status");
+        assertTrue(page.contains(">staff · 2 users</a>") && page.contains(">2 virtual servers</span>")
+                && page.contains("href=\"/vservers/harbour\""), "the store, how many it holds and who asks it: " + page);
+        assertTrue(page.contains(">j.meyer</a><div class=\"muted cert-sub\">Jonas Meyer · password</div>")
+                && page.contains("<span class=\"badge bad\">disabled</span>") && page.contains("VLAN 120"),
+                "name, full name, how it logs in, status, VLAN: " + page);
         assertFalse(page.contains("+ Add user"), "a viewer adds nobody");
 
         String drawer = get(vera, "/users?store=staff&selected=j.meyer");
-        assertTrue(drawer.contains("value=\"staff, building\"") && drawer.contains("works with PEAP, PAP and TACACS+ (NT"
-                + " hash)") && drawer.contains("value=\"Wk0800-1800\"") && drawer.contains("href=\"/audit?object=j.meyer\"")
-                && drawer.contains("/vservers/default/login-test?user=j.meyer"), "the drawer: " + drawer);
-        assertTrue(drawer.contains("name=\"fullName\" value=\"Jonas Meyer\" maxlength=\"200\" disabled"),
-                "read-only for a viewer");
+        assertTrue(drawer.contains("<li>VLAN 120 <span class=\"muted\">from group staff</span></li>")
+                && drawer.contains("<li>Weekdays 08:00 to 18:00 <span class=\"muted\">their own</span></li>")
+                && drawer.contains("works with PEAP, PAP and TACACS+ (NT hash)")
+                && drawer.contains("href=\"/audit?object=j.meyer\""), "the panel: " + drawer);
+        assertFalse(drawer.contains("login-test") || drawer.contains("name=\"fullName\"")
+                || get(vera, "/users?store=staff&selected=j.meyer&edit=true").contains("name=\"fullName\""),
+                "a viewer neither tests nor edits");
+        String ada = session("ada");
+        assertTrue(get(ada, "/users?store=staff&selected=j.meyer").contains("/vservers/harbour/login-test?user=j.meyer"),
+                "a test on any virtual server that asks the store");
+        assertTrue(get(ada, "/users?store=staff&selected=j.meyer&edit=true").contains("name=\"fullName\" value=\"Jonas Meyer\""));
         post(vera).formParam("store", "staff").formParam("version", "1").formParam("fullName", "X")
                 .when().post("/users/j.meyer/edit").then().statusCode(403);
         assertTrue(FakeUsers.USER_WRITES.isEmpty());

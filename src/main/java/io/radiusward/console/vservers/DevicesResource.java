@@ -63,6 +63,9 @@ public class DevicesResource {
     @Location("device-form")
     Template formPage;
 
+    @Inject
+    StoreTabs storeTabs;
+
     private static final Map<String, String> DONE = Map.of(
             "added", "Device {n} registered: it is let in from its next try.",
             "saved", "Device {n} saved. A new group applies from its next login.",
@@ -90,7 +93,7 @@ public class DevicesResource {
                 : log.refused(store.virtualServers(), registered, 7, 20);
         Map<String, DeviceLog.Seen> seen = log.lastSeen(listing.users().stream().map(Users.User::name).toList());
         Users.User chosen = store == null || selected == null ? null : users.one(store.id(), selected).orElse(null);
-        return page.data("all", all).data("store", store).data("listing", listing).data("refused", refused)
+        return page.data("tabs", storeTabs.of(all, store, "devices")).data("all", all).data("store", store).data("listing", listing).data("refused", refused)
                 .data("seen", seen).data("chosen", chosen)
                 .data("online", chosen == null ? List.of() : people.online(chosen.name()))
                 .data("groups", store == null ? List.of() : users.groups(store.id()))
@@ -98,9 +101,7 @@ public class DevicesResource {
                 .data("done", done == null || !DONE.containsKey(done) ? null
                         : DONE.get(done).replace("{n}", name == null ? "" : name) + (note == null ? "" : " " + note))
                 .data("problem", problem == null || problem.isBlank() ? null : problem).data("admin", identity.hasRole(Roles.ADMIN))
-                .data("operator", identity.hasRole(Roles.OPERATOR))
-                .data("testVs", store == null || store.virtualServers().isEmpty() ? "default"
-                        : store.virtualServers().getFirst());
+                .data("operator", identity.hasRole(Roles.OPERATOR));
     }
 
     @GET

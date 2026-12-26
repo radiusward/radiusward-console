@@ -258,6 +258,7 @@ class PageLayoutTest {
                 "/tacacs",
                 "/users",
                 "/users?store=staff&selected=harbour.long-name.contractor-17",
+                "/users?store=staff&selected=harbour.long-name.contractor-17&edit=true",
                 "/users/new",
                 "/users/harbour.long-name.contractor-17/password?store=staff",
                 "/users/harbour.long-name.contractor-17/disable?store=staff",
@@ -354,18 +355,47 @@ class PageLayoutTest {
                 BrowserContext context = browser.newContext(new Browser.NewContextOptions().setViewportSize(1440, 900))) {
             context.addCookies(List.of(new Cookie(SessionTokens.COOKIE, cookie).setDomain(base.getHost()).setPath("/")));
             Page page = context.newPage();
-            page.navigate(base.toString().replaceAll("/$", "") + "/users?store=staff&selected=chip.user");
-            assertEquals(3, page.locator(".chip").count(), "one chip a group");
-            assertTrue(page.textContent(".chip").startsWith("1 staff"), "with its place");
+            page.navigate(base.toString().replaceAll("/$", "") + "/users?store=staff&selected=chip.user&edit=true");
+            assertEquals(3, page.locator("aside .chip").count(), "one chip a group");
+            assertTrue(page.textContent("aside .chip").startsWith("1 staff"), "with its place");
             page.click("button[aria-label='Move staff down']");
             assertEquals("building, staff, vpn", page.inputValue("input[name=groups]"));
             page.click("button[aria-label='Remove vpn']");
             page.fill(".chip-add", "contractors");
             page.press(".chip-add", "Enter");
             assertEquals("building, staff, contractors", page.inputValue("input[name=groups]"));
-            assertEquals(3, page.locator(".chip").count());
+            assertEquals(3, page.locator("aside .chip").count());
         } finally {
             FakeUsers.USERS.remove("chip.user");
+        }
+    }
+
+    /** In a browser: "What you will get" follows the form, and the password typed is not sent for it. */
+    @Test
+    void thePreviewOfANewUserFollowsWithoutThePassword() throws Exception {
+        String cookie = session("ada");
+        installChromium();
+        try (Playwright playwright = Playwright.create(
+                        new Playwright.CreateOptions().setEnv(Map.of("PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD", "1")));
+                Browser browser = playwright.chromium().launch();
+                BrowserContext context = browser.newContext(new Browser.NewContextOptions().setViewportSize(1440, 900))) {
+            context.addCookies(List.of(new Cookie(SessionTokens.COOKIE, cookie).setDomain(base.getHost()).setPath("/")));
+            Page page = context.newPage();
+            List<String> sent = new java.util.concurrent.CopyOnWriteArrayList<>();
+            page.onRequest(r -> {
+                if (r.url().endsWith("/users/preview")) {
+                    sent.add(String.valueOf(r.postData()));
+                }
+            });
+            page.navigate(base.toString().replaceAll("/$", "") + "/users/new");
+            assertTrue(page.locator(".save-bar").boundingBox().y < 900, "the save bar is in view");
+            page.check("input[name=passwordFrom][value=typed]");
+            page.fill("input[name=password]", "Typed-Secret-1");
+            page.fill("input[name=name]", "l.holm");
+            page.waitForFunction("() => document.getElementById('user-preview').textContent.includes('l.holm')", null,
+                    new Page.WaitForFunctionOptions().setTimeout(5_000));
+            assertTrue(!sent.isEmpty() && sent.stream().noneMatch(b -> b.contains("Typed-Secret-1")), sent.toString());
+            assertEquals("Typed-Secret-1", page.inputValue("input[name=password]"), "still in the form");
         }
     }
 
