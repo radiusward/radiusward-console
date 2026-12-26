@@ -229,13 +229,13 @@ class SessionClosePagesTest {
 
     @Test
     void endedSessionsSayAnOperatorClosedIt() {
-        AccountingData.Ended e = new AccountingData.Ended("k", "u", null, null, "ap", null, "default", null,
+        EndedSessions.Ended e = new EndedSessions.Ended("k", "u", null, null, "ap", null, "default", null,
                 java.time.Instant.now(), 60L, 0, 0, VirtualServerAccounting.OPERATOR, null);
         assertEquals("Closed by an operator", e.howText());
         assertEquals("its NAS no longer had it", e.howDetail());
-        assertEquals("operator", new AccountingData.EndedFilter("", "operator", "", "", "today", 0).how());
+        assertEquals("operator", new EndedSessions.EndedFilter("", "operator", "", "", "today", 0).how());
         java.time.Instant start = java.time.Instant.now().minusSeconds(4 * 3600);
-        AccountingData.Ended late = new AccountingData.Ended("k", "u", null, null, "ap", null, "default", start,
+        EndedSessions.Ended late = new EndedSessions.Ended("k", "u", null, null, "ap", null, "default", start,
                 start.plusSeconds(6 * 3600), 3600L, 0, 0, 0, null);
         assertEquals(start.plusSeconds(3600), late.endedAt(),
                 "its NAS's end (start and session time), not when a delayed Stop was stored");

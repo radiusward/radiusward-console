@@ -55,19 +55,19 @@ class AccountingPageTest {
     void filtersAreKeptInLinksAndBadValuesFallBack() {
         assertEquals("nas=ap+1&type=stop&vs=harbour", AccountingResource.query(Map.of("type", "stop", "nas", "ap 1",
                 "vs", "harbour", "window", "")));
-        AccountingData.RecordFilter f = new AccountingData.RecordFilter("bogus", null, null, "year", null, null);
+        AccountingRecords.RecordFilter f = new AccountingRecords.RecordFilter("bogus", null, null, "year", null, null);
         assertEquals("", f.type());
         assertEquals("today", f.window(), "not a window it knows: today, as when none is asked");
-        AccountingData.EndedFilter e = new AccountingData.EndedFilter(null, "bogus", null, null, "year", -3);
+        EndedSessions.EndedFilter e = new EndedSessions.EndedFilter(null, "bogus", null, null, "year", -3);
         assertEquals("", e.how());
         assertEquals("today", e.window());
         assertEquals(0, e.page());
-        assertEquals("", new AccountingData.UsageFilter("2026-13", null, null).month(), "not a month: this one");
-        assertEquals("2026-11", new AccountingData.UsageFilter("2026-11", null, null).month());
+        assertEquals("", new UserUsage.UsageFilter("2026-13", null, null).month(), "not a month: this one");
+        assertEquals("2026-11", new UserUsage.UsageFilter("2026-11", null, null).month());
         assertEquals("November 2026", AccountingResource.monthText(java.time.YearMonth.of(2026, 11)));
-        assertEquals("User-Request", AccountingData.cause(1));
-        assertEquals("cause 99", AccountingData.cause(99));
-        assertTrue(AccountingData.anonymous("alice").matches("user-[0-9a-f]{12}"));
-        assertEquals(AccountingData.anonymous("alice"), AccountingData.anonymous("alice"), "stable: the same code");
+        assertEquals("User-Request", TerminateCauses.cause(1));
+        assertEquals("cause 99", TerminateCauses.cause(99));
+        assertTrue(UserUsage.anonymous("alice").matches("user-[0-9a-f]{12}"));
+        assertEquals(UserUsage.anonymous("alice"), UserUsage.anonymous("alice"), "stable: the same code");
     }
 }

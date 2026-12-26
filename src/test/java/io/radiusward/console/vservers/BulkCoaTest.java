@@ -11,6 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.quarkus.test.common.QuarkusTestResource;
 import io.quarkus.test.junit.QuarkusTest;
+import io.radiusward.console.audit.AuditEntry;
 import io.radiusward.console.bulk.BulkRun;
 import io.radiusward.console.bulk.BulkRuns;
 import io.radiusward.console.operator.Operators;
@@ -55,6 +56,14 @@ class BulkCoaTest {
         throw new AssertionError("still running: " + runs.find(id));
     }
 
+    /** The audit log's entries once the run's own is there: it is written just after the run is saved as ended. */
+    private List<AuditEntry> auditedOnce(String start) throws InterruptedException {
+        for (int i = 0; i < 300 && audit.recent(50).stream().noneMatch(e -> e.sentence().startsWith(start)); i++) {
+            Thread.sleep(20);
+        }
+        return audit.recent(50);
+    }
+
     @Test
     void eachSessionIsSentToPacedAndCountedByItsAnswerWithOneAuditEntry() throws Exception {
         FakeServerApi.COA_CALLS.clear();
@@ -74,7 +83,8 @@ class BulkCoaTest {
         assertTrue(millis >= 490, "11 sessions at 20 a second: 10 intervals of 50 ms at least: " + millis);
         assertTrue(FakeServerApi.COA_CALLS.stream().filter(c -> c.startsWith("POST /coa/update?session-key="))
                 .count() >= 11, "each by its key");
-        assertEquals(1, audit.recent(50).stream().filter(e -> e.sentence().startsWith("Changed (Session-Timeout ="
+        assertEquals(1, auditedOnce("Changed (Session-Timeout =").stream()
+                .filter(e -> e.sentence().startsWith("Changed (Session-Timeout ="
                 + " 600) the sessions of NAS client hotel: 11 of 11 sent, 9 ACK, 1 NAK, 0 no answer, 1 ended"
                 + " already")).count(), "one audit entry, with the counts");
     }
@@ -122,7 +132,8 @@ class BulkCoaTest {
         assertEquals(r.sent(), r.ack() + r.nak() + r.noAnswer() + r.gone(), "every one sent answered before it ends");
         assertNull(r.note(), "by an operator");
         assertTrue(r.stateText().startsWith("stopped by an operator after "), r.stateText());
-        assertTrue(audit.recent(50).stream().anyMatch(e -> e.sentence().startsWith("Disconnected the sessions of started"
+        assertTrue(auditedOnce("Disconnected the sessions of started today").stream()
+                .anyMatch(e -> e.sentence().startsWith("Disconnected the sessions of started"
                 + " today") && e.sentence().endsWith("; stopped by an operator")));
         assertEquals("No session matches the filter any more.", bulk.start(OTTO, null, "x", null, List.of()).problem());
         List<String> tooMany = new ArrayList<>();

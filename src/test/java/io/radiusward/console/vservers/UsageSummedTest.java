@@ -44,17 +44,17 @@ class UsageSummedTest {
                     + " CASE WHEN g % 5 = 0 THEN NULL ELSE 3000 + g END, g * 1000, g * 7000,"
                     + " CASE WHEN g % 4 = 0 THEN 'harbour' ELSE 'default' END"
                     + " FROM generate_series(1, 450) g");
-            List<AccountingData.UsageFilter> filters = List.of(
+            List<UserUsage.UsageFilter> filters = List.of(
                     filter("2026-11", "", ""),
                     filter("2026-12", "", ""),
                     filter("2026-12", "harbour", ""),
                     filter("2026-12", "", "u1"),
-                    new AccountingData.UsageFilter("custom", "", "", "", LocalDate.of(2026, 11, 20),
+                    new UserUsage.UsageFilter("custom", "", "", "", LocalDate.of(2026, 11, 20),
                             LocalDate.of(2026, 12, 10), "user", 0),
                     // November and December whole: with only November summed, December comes from its sessions
-                    new AccountingData.UsageFilter("custom", "", "", "", LocalDate.of(2026, 11, 1),
+                    new UserUsage.UsageFilter("custom", "", "", "", LocalDate.of(2026, 11, 1),
                             LocalDate.of(2026, 12, 31), "data", 0),
-                    new AccountingData.UsageFilter("custom", "", "", "", LocalDate.of(2026, 11, 29),
+                    new UserUsage.UsageFilter("custom", "", "", "", LocalDate.of(2026, 11, 29),
                             LocalDate.of(2026, 12, 2), "user", 0));
             try (Connection c = db.getConnection()) {
                 // the console's sums of the two months, made by its background job's own query
@@ -68,41 +68,41 @@ class UsageSummedTest {
                 for (String z : List.of("UTC", "Europe/Berlin", "America/New_York", "Asia/Kolkata",
                         "Pacific/Kiritimati", "Pacific/Pago_Pago")) {
                     ZoneId zone = ZoneId.of(z);
-                    for (AccountingData.UsageFilter f : filters) {
+                    for (UserUsage.UsageFilter f : filters) {
                         String what = z + " " + f;
-                        List<AccountingData.Usage> sessions = AccountingData.usage(c, f, zone, 1000, false, null);
+                        List<UserUsage.Usage> sessions = UserUsage.usage(c, f, zone, 1000, false, null);
                         for (io.radiusward.console.usage.UsageMonths store : List.of(both, november)) {
-                            AccountingData.Cached cached = AccountingData.cachedFor(store, f, zone);
-                            assertEquals(text(sessions), text(AccountingData.usage(c, f, zone, 1000, false, cached)),
+                            UserUsage.Cached cached = UserUsage.cachedFor(store, f, zone);
+                            assertEquals(text(sessions), text(UserUsage.usage(c, f, zone, 1000, false, cached)),
                                     what + (store == both ? ", both months summed" : ", December from its sessions"));
-                            assertEquals(AccountingData.usageTotals(c, f, zone, false, null),
-                                    AccountingData.usageTotals(c, f, zone, false, cached), what);
+                            assertEquals(UserUsage.usageTotals(c, f, zone, false, null),
+                                    UserUsage.usageTotals(c, f, zone, false, cached), what);
                         }
                     }
-                    assertNotNull(AccountingData.cachedFor(both, filters.get(1), zone), "a month is read from the sums: " + z);
-                    AccountingData.Cached mixed = AccountingData.cachedFor(november, filters.get(filters.size() - 2), zone);
+                    assertNotNull(UserUsage.cachedFor(both, filters.get(1), zone), "a month is read from the sums: " + z);
+                    UserUsage.Cached mixed = UserUsage.cachedFor(november, filters.get(filters.size() - 2), zone);
                     assertTrue(mixed != null && mixed.months().size() == 1,
                             "the two months, one of them summed: a mix is tested in " + z);
-                    assertNull(AccountingData.cachedFor(both, filters.getLast(), zone),
+                    assertNull(UserUsage.cachedFor(both, filters.getLast(), zone),
                             "four days hold no whole month: the sessions answer");
                 }
                 // and a sort the sums take as the sessions do
-                AccountingData.UsageFilter byData = new AccountingData.UsageFilter("2026-12", "", "", "", null, null,
+                UserUsage.UsageFilter byData = new UserUsage.UsageFilter("2026-12", "", "", "", null, null,
                         "data", 0);
-                assertEquals(text(AccountingData.usage(c, byData, ZoneId.of("Europe/Berlin"), 5, false, null)),
-                        text(AccountingData.usage(c, byData, ZoneId.of("Europe/Berlin"), 5, false,
-                                AccountingData.cachedFor(both, byData, ZoneId.of("Europe/Berlin")))));
+                assertEquals(text(UserUsage.usage(c, byData, ZoneId.of("Europe/Berlin"), 5, false, null)),
+                        text(UserUsage.usage(c, byData, ZoneId.of("Europe/Berlin"), 5, false,
+                                UserUsage.cachedFor(both, byData, ZoneId.of("Europe/Berlin")))));
             }
         } finally {
             TestDatabase.sql(db, "DROP SCHEMA IF EXISTS usage_summed_test CASCADE");
         }
     }
 
-    private static AccountingData.UsageFilter filter(String month, String vs, String q) {
-        return new AccountingData.UsageFilter(month, vs, q, "", null, null, "user", 0);
+    private static UserUsage.UsageFilter filter(String month, String vs, String q) {
+        return new UserUsage.UsageFilter(month, vs, q, "", null, null, "user", 0);
     }
 
-    private static String text(List<AccountingData.Usage> rows) {
+    private static String text(List<UserUsage.Usage> rows) {
         StringBuilder out = new StringBuilder();
         rows.forEach(u -> out.append(u.user()).append(' ').append(u.virtualServer()).append(' ').append(u.sessions())
                 .append(' ').append(u.seconds()).append(' ').append(u.down()).append(' ').append(u.up()).append('\n'));
