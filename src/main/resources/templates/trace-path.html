@@ -1,0 +1,1 @@
+<ol class="trace-path">{#for l in path}<li class="{l.state}"><span class="mark" aria-hidden="true">{l.mark}</span><span class="muted">{l.stageText}</span><span>{#if l.state == 'bad'}<span class="sr-only">stopped here: </span>{/if}{l.text}</span></li>{/for}</ol>

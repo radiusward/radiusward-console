@@ -536,7 +536,10 @@ public class FakeServerApi implements QuarkusTestResourceLifecycleManager {
                     }
                 }
                 TRACES.add("{\"id\":\"t" + (TRACES.size() + 1) + "\",\"by\":\"" + q.getOrDefault("by", "") + "\","
-                        + "\"reason\":\"" + q.getOrDefault("reason", "") + "\",\"user\":\"" + q.get("user") + "\","
+                        + "\"reason\":\"" + q.getOrDefault("reason", "") + "\",\"" + (q.containsKey("nas") ? "nas"
+                        : q.containsKey("station") ? "station" : "user") + "\":\"" + (q.containsKey("nas") ? q.get("nas")
+                        : q.containsKey("station") ? q.get("station").toLowerCase(java.util.Locale.ROOT).replaceAll("[^0-9a-z]", "")
+                        : q.get("user")) + "\","
                         + "\"until\":\"" + java.time.Instant.now().plusSeconds(900) + "\"}");
             } else if (method.equals("DELETE")) {
                 String id = path.substring("/trace/".length());

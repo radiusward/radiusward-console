@@ -75,7 +75,7 @@
       </dl>
       {/if}
       <h3 class="vs-sub">Its traffic and history</h3>
-      <p class="row small-text"><a href="/logins?nas={chosen.name}&amp;window=7d">Its logins →</a> · <a href="/sessions?nas={chosen.name}">Its sessions online →</a> · <a href="/accounting/sessions?nas={chosen.name}&amp;window=7d">Its accounting →</a> · <a href="/audit?object={chosen.name}">History of changes →</a></p>
+      <p class="row small-text"><a href="/logins?nas={chosen.name}&amp;window=7d">Its logins →</a> · <a href="/sessions?nas={chosen.name}">Its sessions online →</a> · <a href="/accounting/sessions?nas={chosen.name}&amp;window=7d">Its accounting →</a> · {#if operator}<a href="/traces/new?kind=nas&amp;name={chosen.name}">Trace its logins…</a> · {/if}<a href="/audit?object={chosen.name}">History of changes →</a></p>
       {#if chosen.editable}
         {#if admin}<div class="vs-buttons"><a class="btn" href="/vservers/{chosen.virtualServer}/nas/{chosen.name}/edit?from=nas">Edit</a><a class="btn" href="/vservers/{chosen.virtualServer}/nas/{chosen.name}/delete?from=nas">Delete…</a></div>{/if}
       {#else if chosen.catchAll}

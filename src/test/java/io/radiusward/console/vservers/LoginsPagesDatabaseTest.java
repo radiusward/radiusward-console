@@ -175,58 +175,103 @@ class LoginsPagesDatabaseTest {
                 "back leads to the Login log only");
     }
 
-    /** Traces (ADR 0052, amended): started by an operator with a reason, listed while they run, stopped, read. */
+    /** Traces (ADR 0052, amended): the panel lists the user's and leads to the Traces page to read or start one. */
     @Test
-    void aTraceIsStartedListedReadAndStopped() {
+    void theUsersTracesAreInItsPanelAndANewOneStartsOnTheTracesPage() {
         FakeServerApi.TRACES.clear();
         String page = get("ada", "/logins?window=7d&selected=1");
-        assertFalse(page.contains("Traces running <a href=\"#traces\">"), "no traces running: not said, one line less");
         assertTrue(page.contains("<h3 class=\"u-fs-14 u-mt-12\">Traces of j.meyer</h3>")
-                && page.contains("/logins/trace/") && page.contains("<td class=\"u-cell\">1.8 ms</td>"),
-                "the user's kept trace");
+                && page.contains("<td class=\"u-cell\">1.8 ms</td>"), "the user's kept trace");
         assertTrue(page.contains("<td class=\"u-cell\">EAP-TLS · 2 rounds · 3.2 ms</td>"),
                 "an EAP login's rounds as one: " + page);
         assertTrue(page.contains("<td class=\"u-cell\">TACACS+ · 410 µs</td>"), "a TACACS+ authorization traced");
-        int tacacsId = Integer.parseInt(page.replaceAll(
-                "(?s).*/logins/trace/(\\d+)\\?[^\"]*\">[^<]*</a></td><td class=\"u-cell\"><span class=\"badge bad\">reject</span></td><td class=\"u-cell\">TACACS\\+.*",
-                "$1"));
-        String tacacs = get("vera", "/logins/trace/" + tacacsId);
-        assertTrue(tacacs.contains("<span class=\"badge\">TACACS+</span>") && tacacs.contains(">Rule</span>")
-                && tacacs.contains("denied by show-only of line 7"), tacacs);
-        assertTrue(page.contains("action=\"/logins/traces\"") && page.contains("<option value=\"24h\">24 hours</option>"),
-                "an operator or admin may start one, for a while only");
+        assertTrue(page.contains("href=\"/traces/new?kind=user&amp;name=j.meyer&amp;back=")
+                && page.contains("href=\"/traces/new?kind=device&amp;name=3c:22:fb:91:0e:4a&amp;back="), page);
+        assertFalse(get("vera", "/logins?window=7d&selected=1").contains("/traces/new"), "a viewer starts none");
+        assertFalse(page.contains("running →"), "none runs: not said");
+        FakeServerApi.TRACES.add("{\"id\":\"t1\",\"user\":\"alice\",\"until\":\"" + java.time.Instant.now().plusSeconds(900)
+                + "\"}");
+        try {
+            assertTrue(get("vera", "/logins?window=7d").contains("<a href=\"/traces\">1 trace running →</a> alice"));
+        } finally {
+            FakeServerApi.TRACES.clear();
+        }
+        String location = given().cookie(SessionTokens.COOKIE, cookie("vera")).redirects().follow(false).when()
+                .get("/logins/trace/1").then().statusCode(303).extract().header("Location");
+        assertTrue(location.endsWith("/traces/1"), "an old link still leads there: " + location);
+    }
 
-        String started = TestForms.form().cookie(SessionTokens.COOKIE, cookie("ada")).formParam("user", "j.meyer")
-                .formParam("duration", "1h").formParam("reason", "ticket 4711").formParam("confirmPassword", "ada")
-                .formParam("back", "/logins?window=7d&selected=1").redirects().follow(false).when()
-                .post("/logins/traces").then().statusCode(303).extract().header("Location");
-        assertTrue(started.contains("traceDone=Tracing"), started);
-        assertTrue(FakeServerApi.TRACE_CALLS.getLast().startsWith("POST /trace?user=j.meyer&for=1h&by=ada&reason=ticket"),
-                "for a while, saying who and why: " + FakeServerApi.TRACE_CALLS.getLast());
-        String running = get("ada", "/logins?window=7d");
-        assertTrue(running.contains("<h2>Traces running</h2>") && running.contains("ticket 4711")
-                && running.contains("min left") && running.contains("/logins/traces/t1/stop"), running);
+    /** Traces: the list with where each login stopped, one opened, every step, and the start of each kind. */
+    @Test
+    void theTracesPageListsExplainsStartsAndStops() {
+        FakeServerApi.TRACES.clear();
+        String page = get("vera", "/traces");
+        assertTrue(page.contains("<h1>Traces</h1>") && page.contains("3 shown, newest first"), page);
+        assertTrue(page.contains("<div class=\"cert-sub\">TLS handshake failed: Received fatal alert: unknown_ca</div>")
+                && page.contains("<div class=\"cert-sub\">outside Login-Time Wk0800-1800</div>"), "why, in the list");
+        assertFalse(page.contains("href=\"/traces/new\""), "a viewer starts none");
+        String tls = get("vera", "/traces?stop=tls");
+        assertTrue(tls.contains("1 shown") && tls.contains("unknown_ca"), tls);
+        assertTrue(get("vera", "/traces?q=nobody").contains("No traced login matches."));
+        assertTrue(get("vera", "/traces?selected=999999").contains("<h1>Traces</h1>"), "one not kept any more: the list");
 
-        TestForms.form().cookie(SessionTokens.COOKIE, cookie("ada")).formParam("whom", "j.meyer")
-                .formParam("back", "/logins").redirects().follow(false).when().post("/logins/traces/t1/stop").then()
-                .statusCode(303);
-        assertTrue(FakeServerApi.TRACE_CALLS.getLast().equals("DELETE /trace/t1"), "that one stopped");
-        assertFalse(get("ada", "/logins").contains("<h2>Traces running</h2>"));
+        int eap = Integer.parseInt(tls.replaceAll("(?s).*selected=(\\d+)#trace.*", "$1"));
+        String open = get("vera", "/traces?stop=tls&selected=" + eap);
+        assertTrue(open.contains("How far it got") && open.contains("<li class=\"bad\"><span class=\"mark\"")
+                && open.contains("unknown_ca (round 2)") && open.contains("href=\"/traces/" + eap + "\""), open);
+        String one = get("vera", "/traces/" + eap);
+        assertTrue(one.contains("<h2>Round by round</h2>") && one.contains("EAP-TLS · 2 rounds")
+                && one.indexOf("<summary>Round 1 ·") < one.indexOf("<summary>Round 2 ·")
+                && one.contains("<details class=\"trace-round\" open><summary>Round 2 ·"), "the deciding round open: " + one);
+        assertTrue(one.contains("data-copy=\"trace-text\"") && one.contains("Round 1 · "));
+        int single = Integer.parseInt(get("vera", "/traces?stop=check").replaceAll("(?s).*selected=(\\d+)#trace.*", "$1"));
+        String plain = get("vera", "/traces/" + single);
+        assertTrue(plain.contains("<h2>Step by step</h2>") && !plain.contains("<details class=\"trace-round\"")
+                && plain.contains(">Groups</span>"), plain);
+        int command = Integer.parseInt(get("vera", "/traces?stop=rule").replaceAll("(?s).*selected=(\\d+)#trace.*", "$1"));
+        assertTrue(get("vera", "/traces/" + command).contains("<span class=\"badge\">TACACS+</span>"));
+        given().cookie(SessionTokens.COOKIE, cookie("vera")).when().get("/traces/999999").then().statusCode(404);
 
-        int traceId = Integer.parseInt(page.replaceAll("(?s).*/logins/trace/(\\d+)\\?[^\"]*\">[^<]*</a></td><td class=\"u-cell\"><span class=\"badge bad\">reject</span></td><td class=\"u-cell\">1.8 ms.*", "$1"));
-        int eapId = Integer.parseInt(page.replaceAll("(?s).*/logins/trace/(\\d+)\\?[^\"]*\">[^<]*</a></td><td class=\"u-cell\"><span class=\"badge bad\">reject</span></td><td class=\"u-cell\">EAP-TLS.*", "$1"));
-        String eap = get("vera", "/logins/trace/" + eapId);
-        assertTrue(eap.contains("<h2>Round 1</h2>") && eap.contains("<h2>Round 2</h2>")
-                && eap.indexOf("<h2>Round 1</h2>") < eap.indexOf("<h2>Round 2</h2>")
-                && eap.contains("EAP-TLS · 2 rounds") && eap.contains("TLS handshake failed: Received fatal alert: unknown_ca")
-                && eap.contains("Round 1 · "), "every round, in order: " + eap);
-        String trace = get("vera", "/logins/trace/" + traceId);
-        assertTrue(trace.contains("outside Login-Time Wk0800-1800") && trace.contains(">Groups</span>")
-                && trace.contains("1.8 ms on the server") && trace.contains("<h2>Step by step</h2>")
-                && !trace.contains("Round 1") && trace.contains("data-copy=\"trace-text\""), trace);
-        assertEquals(403, TestForms.form().cookie(SessionTokens.COOKIE, cookie("vera")).formParam("user", "x")
-                .redirects().follow(false).when().post("/logins/traces").then().extract().statusCode(),
-                "viewers read traces, they start none");
+        // each kind started, by an operator, with who and why
+        String form = get("otto", "/traces/new?kind=nas");
+        assertTrue(form.contains("<option value=\"\">Choose…</option><option value=\""), "the NAS clients to choose from: " + form);
+        String nas = form.replaceAll("(?s).*Choose…</option><option value=\"([^\"]+)\".*", "$1");
+        String[][] kinds = {{"user", "j.meyer", "POST /trace?user=j.meyer&for=1h&by=ada&reason=ticket", "User <b class=\"mono\">j.meyer</b>"},
+            {"device", "AABB.CCDD.EE01", "POST /trace?station=aa:bb:cc:dd:ee:01&for=1h&by=ada",
+                "Device <b class=\"mono\">aa:bb:cc:dd:ee:01</b>"},
+            {"nas", nas, "POST /trace?nas=" + nas + "&for=1h&by=ada", "NAS client <b class=\"mono\">" + nas + "</b>"}};
+        for (String[] k : kinds) {
+            String to = start("ada", k[0], k[1], "ada").statusCode(303).extract().header("Location");
+            assertTrue(to.contains("/traces?done=started"), to);
+            assertTrue(FakeServerApi.TRACE_CALLS.getLast().startsWith(k[2]), FakeServerApi.TRACE_CALLS.getLast());
+            assertTrue(get("vera", "/traces").contains(k[3]), "running, for everyone to see");
+        }
+        String running = get("ada", "/traces");
+        assertTrue(running.contains("href=\"/traces?trace=t1#caught\">2 logins</a>"), "t1 caught two logins: " + running);
+        assertTrue(running.contains("ticket 4711") && running.contains("action=\"/traces/t1/stop\""));
+        assertFalse(get("vera", "/traces").contains("/stop\""), "a viewer stops none");
+
+        int calls = FakeServerApi.TRACE_CALLS.size();
+        assertTrue(start("ada", "device", "printer-2f", "ada").statusCode(200).extract().asString()
+                .contains("a MAC address: aa:bb:cc:dd:ee:ff"));
+        assertTrue(start("ada", "nas", "no-such-nas", "ada").statusCode(200).extract().asString()
+                .contains("one of the NAS clients"));
+        assertTrue(start("ada", "user", " ", "ada").statusCode(200).extract().asString().contains("Whose logins to trace?"));
+        assertTrue(start("ada", "user", "j.meyer", "not-her-password").statusCode(200).extract().asString()
+                .contains("That password or code is not right."), "it records someone's logins: the password again");
+        assertEquals(403, start("vera", "user", "x", "vera").extract().statusCode(), "viewers read traces, they start none");
+        assertEquals(calls, FakeServerApi.TRACE_CALLS.size(), "nothing refused reached the servers");
+
+        TestForms.form().cookie(SessionTokens.COOKIE, cookie("ada")).formParam("whom", "j.meyer").redirects().follow(false)
+                .when().post("/traces/t1/stop").then().statusCode(303);
+        assertEquals("DELETE /trace/t1", FakeServerApi.TRACE_CALLS.getLast(), "that one stopped");
+        FakeServerApi.TRACES.clear();
+    }
+
+    private static io.restassured.response.ValidatableResponse start(String who, String kind, String name, String password) {
+        return TestForms.form().cookie(SessionTokens.COOKIE, cookie(who)).formParam("kind", kind).formParam("name", name)
+                .formParam("duration", "1h").formParam("reason", "ticket 4711").formParam("confirmPassword", password)
+                .redirects().follow(false).when().post("/traces").then();
     }
 
     /** The Login log review: status in a line, one filter row, chips, why-where-who, repeats, the reason in red. */
@@ -349,8 +394,6 @@ class LoginsPagesDatabaseTest {
             }
         }
         String open = get("ada", "/logins?window=7d&selected=2");
-        assertTrue(open.contains("<details class=\"trace-fold u-mt-8\"><summary class=\"btn small\">Trace next logins…</summary>"),
-                "the trace form folded behind a button");
         String test = given().cookie(SessionTokens.COOKIE, cookie("ada")).queryParam("user", "j.meyer")
                 .queryParam("nas", "ap-hall-03").queryParam("called", "A4-83-E7-00-11-20:Lobby")
                 .queryParam("back", "/logins?window=7d").when().get("/vservers/default/login-test").then().statusCode(200)

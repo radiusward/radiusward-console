@@ -59,11 +59,38 @@ public class Traces {
         return token.isPresent() && !token.get().isBlank();
     }
 
+    /** What a trace follows: a user, a device by its MAC address, or everyone through a NAS client. */
+    public enum Kind {
+        USER,
+        DEVICE,
+        NAS;
+
+        /** {@code user}, {@code device} or {@code nas}, as a form sends it; {@link #USER} for anything else. */
+        static Kind of(String text) {
+            return "device".equals(text) ? DEVICE : "nas".equals(text) ? NAS : USER;
+        }
+
+        public String id() {
+            return name().toLowerCase(java.util.Locale.ROOT);
+        }
+    }
+
     /** A condition running on the servers: whose logins, who asked and why, until when. */
     public record Running(String id, String user, String nas, String station, String by, String reason, Instant until) {
 
+        /** The kind in words, before {@link #name()}. */
+        public String kindText() {
+            return user != null ? "User" : nas != null ? "NAS client" : "Device";
+        }
+
+        /** Whose logins: the user, the NAS client, or the device's MAC with its colons (the servers keep the digits). */
+        public String name() {
+            return user != null ? user : nas != null ? nas : station == null ? "?" : DeviceLog.hex(station) == null
+                    ? station : DeviceLog.colons(DeviceLog.hex(station));
+        }
+
         public String whom() {
-            return user != null ? user : nas != null ? "NAS client " + nas : station != null ? "device " + station : "?";
+            return user != null ? user : nas != null ? "NAS client " + nas : "device " + name();
         }
 
         public String leftText() {
@@ -75,8 +102,16 @@ public class Traces {
         }
     }
 
-    /** The running conditions, or the reason there are none to show; {@code capped}: traces left out at the cap. */
-    public record Reading(List<Running> running, long capped, String problem) {}
+    /**
+     * The running conditions, or the reason there are none to show; {@code capped}: requests left out at the cap;
+     * {@code maxPerSecond}: how many a server traces a second.
+     */
+    public record Reading(List<Running> running, long capped, String problem, long maxPerSecond) {
+
+        public Reading(List<Running> running, long capped, String problem) {
+            this(running, capped, problem, 50);
+        }
+    }
 
     public Reading running() {
         if (!available()) {
@@ -101,19 +136,24 @@ public class Traces {
                         c.getString("by"), c.getString("reason"),
                         until == null || "configured".equals(until) ? null : Instant.parse(until)));
             }
-            return new Reading(List.copyOf(out), o.getLong("capped", 0L), null);
+            return new Reading(List.copyOf(out), o.getLong("capped", 0L), null, o.getLong("maxPerSecond", 50L));
         } catch (RuntimeException e) { // no answer (ProcessingException), or an answer that is not JSON
             return new Reading(List.of(), 0, "The RADIUS servers' trace API does not answer.");
         }
     }
 
-    /** Starts tracing {@code user}'s next logins for {@code duration}; {@code null} when started, else why not. */
-    public String start(Operators.Actor actor, String user, String duration, String reason) {
+    /**
+     * Starts tracing the next logins of {@code name}, a user, a device or a NAS client as {@code kind} says, for
+     * {@code duration}; {@code null} when started, else why not.
+     */
+    public String start(Operators.Actor actor, Kind kind, String name, String duration, String reason) {
         if (!available()) {
             return "The console has no token for the servers' trace API.";
         }
         String d = duration != null && DURATIONS.contains(duration) ? duration : "15m";
-        try (Response r = api.traceUser(user, d, actor.name(), reason == null ? "" : reason.trim())) {
+        String why = reason == null ? "" : reason.trim();
+        try (Response r = api.start(kind == Kind.USER ? name : null, kind == Kind.NAS ? name : null,
+                kind == Kind.DEVICE ? name : null, d, actor.name(), why)) {
             if (r.getStatus() != 200) {
                 return "The RADIUS servers answered " + r.getStatus() + ".";
             }
@@ -121,8 +161,9 @@ public class Traces {
             return "The RADIUS servers' trace API does not answer.";
         }
         audit.record(new AuditEntry(Instant.now(), actor.name(), actor.address(), AuditEntry.Kind.SECURITY, AREA,
-                "Trace", user, null, "Traced the next logins of " + user + " for " + d
-                        + (reason == null || reason.isBlank() ? "" : " (" + reason.trim() + ")"), Map.of()));
+                "Trace", name, null, "Traced the next logins " + (kind == Kind.NAS ? "through NAS client "
+                        : kind == Kind.DEVICE ? "of device " : "of ") + name + " for " + d
+                        + (why.isEmpty() ? "" : " (" + why + ")"), Map.of()));
         return null;
     }
 
@@ -143,6 +184,10 @@ public class Traces {
         return null;
     }
 
+    static String took(long micros) {
+        return micros < 1000 ? micros + " µs" : String.format(java.util.Locale.ROOT, "%.1f ms", micros / 1000.0);
+    }
+
     /** One step of a trace: its stage and what it says. */
     public record Step(String stage, String text) {
 
@@ -158,6 +203,7 @@ public class Traces {
                 case "store" -> "Store";
                 case "group" -> "Groups";
                 case "check" -> "Checks";
+                case "password" -> "Password";
                 case "pool" -> "Pools";
                 case "decision" -> "Decision";
                 case "reply" -> "Reply";
@@ -190,7 +236,7 @@ public class Traces {
         }
 
         public String tookText() {
-            return micros < 1000 ? micros + " µs" : String.format(java.util.Locale.ROOT, "%.1f ms", micros / 1000.0);
+            return took(micros);
         }
     }
 
@@ -221,12 +267,12 @@ public class Traces {
     /** A kept trace: when, which server, whose, how it was decided, its steps and what was sent each way. */
     public record Kept(long id, Instant at, int serverId, String virtualServer, String user, String station, String nas,
             String decision, long micros, String request, List<Step> steps, String reply, String conversation,
-            int round, String protocol) {
+            int round, String protocol, String conditionId) {
 
         public Kept(long id, Instant at, int serverId, String virtualServer, String user, String station, String nas,
                 String decision, long micros, String request, List<Step> steps, String reply) {
             this(id, at, serverId, virtualServer, user, station, nas, decision, micros, request, steps, reply, null, 0,
-                    "radius");
+                    "radius", null);
         }
 
         /** A TACACS+ login or authorization (ADR 0070), not a RADIUS request. */
@@ -261,7 +307,7 @@ public class Traces {
         }
 
         public String tookText() {
-            return micros < 1000 ? micros + " µs" : String.format(java.util.Locale.ROOT, "%.1f ms", micros / 1000.0);
+            return took(micros);
         }
 
         public boolean accepted() {
@@ -332,7 +378,7 @@ public class Traces {
         return column(c, "conversation");
     }
 
-    private static boolean column(Connection c, String name) throws SQLException {
+    static boolean column(Connection c, String name) throws SQLException {
         try (PreparedStatement st = c.prepareStatement("SELECT 1 FROM information_schema.columns WHERE table_schema ="
                 + " current_schema() AND table_name = 'auth_trace' AND column_name = ?")) {
             st.setString(1, name);
@@ -342,7 +388,7 @@ public class Traces {
         }
     }
 
-    private static List<Kept> read(Connection c, String where, Object key, int limit) throws SQLException {
+    static List<Kept> read(Connection c, String where, Object key, int limit) throws SQLException {
         boolean rounds = conversations(c);
         if (!rounds && where.contains("conversation")) {
             return List.of();
@@ -350,7 +396,7 @@ public class Traces {
         try (PreparedStatement st = c.prepareStatement("SELECT id, traced_at, server_id, virtual_server, username,"
                 + " calling_station_id, nas, decision, micros, request, steps::text, reply, "
                 + (rounds ? "conversation, round" : "NULL::text, 0") + ", "
-                + (column(c, "protocol") ? "protocol" : "'radius'") + " FROM auth_trace" + where)) {
+                + (column(c, "protocol") ? "protocol" : "'radius'") + ", condition_id FROM auth_trace" + where)) {
             st.setQueryTimeout(5);
             st.setObject(1, key);
             if (limit > 0) {
@@ -372,7 +418,8 @@ public class Traces {
                     Timestamp at = r.getTimestamp(2);
                     out.add(new Kept(r.getLong(1), at.toInstant(), r.getInt(3), r.getString(4), r.getString(5),
                             r.getString(6), r.getString(7), r.getString(8), r.getLong(9), r.getString(10),
-                            List.copyOf(steps), r.getString(12), r.getString(13), r.getInt(14), r.getString(15)));
+                            List.copyOf(steps), r.getString(12), r.getString(13), r.getInt(14), r.getString(15),
+                            r.getString(16)));
                 }
             }
             return out;

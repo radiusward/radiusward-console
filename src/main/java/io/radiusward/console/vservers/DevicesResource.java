@@ -98,6 +98,7 @@ public class DevicesResource {
                 .data("done", done == null || !DONE.containsKey(done) ? null
                         : DONE.get(done).replace("{n}", name == null ? "" : name) + (note == null ? "" : " " + note))
                 .data("problem", problem == null || problem.isBlank() ? null : problem).data("admin", identity.hasRole(Roles.ADMIN))
+                .data("operator", identity.hasRole(Roles.OPERATOR))
                 .data("testVs", store == null || store.virtualServers().isEmpty() ? "default"
                         : store.virtualServers().getFirst());
     }
