@@ -8,6 +8,7 @@ import io.quarkus.qute.Location;
 import io.quarkus.qute.Template;
 import io.quarkus.qute.TemplateInstance;
 import io.radiusward.console.common.Roles;
+import io.radiusward.console.operator.Acting;
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.GET;
@@ -53,7 +54,7 @@ public class RealmsResource {
     Template realmForm;
 
     @Inject
-    io.radiusward.console.operator.Operators operators;
+    Acting acting;
 
     @Inject
     Certificates certificates;
@@ -91,7 +92,7 @@ public class RealmsResource {
     private TemplateInstance deletePage(String title, List<String> points, String action, String button, String cancel,
             List<Hidden> fields, String problem) {
         return confirm(title, "", action, button, cancel, fields).data("points", points).data("password", true)
-                .data("problem", problem).data("needsCode", operators.needsCode(identity.getPrincipal().getName()));
+                .data("problem", problem).data("needsCode", acting.needsCode());
     }
 
     private static String list(String back, String selected) {
@@ -177,9 +178,6 @@ public class RealmsResource {
     @Inject
     io.quarkus.security.identity.SecurityIdentity identity;
 
-    @jakarta.ws.rs.core.Context
-    io.vertx.core.http.HttpServerRequest request;
-
     /** What a done action says, {@code {n}} its object's name. */
     static final java.util.Map<String, String> DONE = java.util.Map.ofEntries(
             java.util.Map.entry("pool-added", "Pool {n} added. The servers take it within seconds, without a restart."),
@@ -212,7 +210,7 @@ public class RealmsResource {
     public jakarta.ws.rs.core.Response home(@jakarta.ws.rs.PathParam("name") String name,
             @jakarta.ws.rs.PathParam("action") String action, @jakarta.ws.rs.FormParam("back") String back) {
         boolean drain = action.equals("drain");
-        Realms.Done d = realms.drain(actor(), name, drain);
+        Realms.Done d = realms.drain(acting.actor(), name, drain);
         String address = realms.page().homes().stream().filter(h -> h.name().equals(name)).findFirst()
                 .map(Realms.HomeRow::address).orElse(name);
         return answer("/realms?" + filter(back) + "name=" + URLEncoder.encode(address, StandardCharsets.UTF_8) + "&",
@@ -280,7 +278,7 @@ public class RealmsResource {
     public jakarta.ws.rs.core.Response release(@jakarta.ws.rs.PathParam("name") String name,
             @jakarta.ws.rs.PathParam("address") String address, @jakarta.ws.rs.FormParam("vs") String vs,
             @jakarta.ws.rs.FormParam("back") String back) {
-        Realms.Done d = realms.release(actor(), name, address, vs == null || vs.isBlank() ? null : vs);
+        Realms.Done d = realms.release(acting.actor(), name, address, vs == null || vs.isBlank() ? null : vs);
         return answer("/realms?selected=" + URLEncoder.encode("pool:" + name, StandardCharsets.UTF_8) + "&"
                 + filter(back) + "name=" + URLEncoder.encode(address, StandardCharsets.UTF_8) + "&", d, "released");
     }
@@ -359,7 +357,7 @@ public class RealmsResource {
         }
         VirtualServers.VirtualServer current = one.servers().getFirst();
         VirtualServerWrites.Outcome o =
-                writes.addPool(actor(), current.name(), current.version(), current.settings(), form);
+                writes.addPool(acting.actor(), current.name(), current.version(), current.settings(), form);
         if (o.ok()) {
             return notApplied(o) != null ? problem(notApplied(o))
                     : to("pool-added", "pool:" + form.name(), back);
@@ -613,16 +611,12 @@ public class RealmsResource {
         if (user == null || user.isBlank() || vs == null || vs.isBlank()) {
             return problem("Which user, on which virtual server: open the lease again");
         }
-        io.radiusward.console.operator.Operators.Actor actor = actor();
-        if (!actor.stepUpFresh(java.time.Instant.now())) { // it ends someone's sessions: your password again
-            if (password == null || password.isEmpty() || !operators.confirm(actor, password, code)) {
-                return disconnectPage(name, address, user, vs,
-                        password == null || password.isEmpty() ? null : "That password or code is not right.");
-            }
-            actor = new io.radiusward.console.operator.Operators.Actor(actor.name(), actor.sessionHash(),
-                    actor.address(), java.time.Instant.now());
+        // it ends someone's sessions: your password again
+        Acting.Confirmation you = acting.confirmUnlessRecent(password, code, "disconnect " + user + " on virtual server " + vs);
+        if (!you.ok()) {
+            return disconnectPage(name, address, user, vs, you.problem());
         }
-        Realms.Done d = realms.disconnect(actor, user, vs);
+        Realms.Done d = realms.disconnect(you.actor(), user, vs);
         String back = "/realms?selected=" + URLEncoder.encode("pool:" + name, StandardCharsets.UTF_8) + "&";
         return jakarta.ws.rs.core.Response.seeOther(java.net.URI.create(back + (d.ok()
                 ? "done=disconnected&note=" + URLEncoder.encode(d.message(), StandardCharsets.UTF_8)
@@ -630,7 +624,7 @@ public class RealmsResource {
     }
 
     private TemplateInstance disconnectPage(String pool, String address, String user, String vs, String problem) {
-        io.radiusward.console.operator.Operators.Actor actor = actor();
+        io.radiusward.console.operator.Operators.Actor actor = acting.actor();
         return disconnectConfirm.data("pool", pool)
                 .data("address", address)
                 .data("user", user == null ? "" : user)
@@ -638,7 +632,7 @@ public class RealmsResource {
                 .data("problem", problem)
                 .data("canDisconnect", realms.canDisconnect())
                 .data("stepUp", !actor.stepUpFresh(java.time.Instant.now()))
-                .data("needsCode", operators.needsCode(identity.getPrincipal().getName()));
+                .data("needsCode", acting.needsCode());
     }
 
     // ---- a pool of a database virtual server: edited, deleted (ADR 0079) ----
@@ -687,7 +681,7 @@ public class RealmsResource {
             return to("pool-unchanged", "pool:" + name, back);
         }
         java.util.Map<String, String> after = form.replacing(v.settings());
-        VirtualServerWrites.Outcome o = writes.write(actor(), v.name(), v.version(), v.settings(), after,
+        VirtualServerWrites.Outcome o = writes.write(acting.actor(), v.name(), v.version(), v.settings(), after,
                 java.util.Map.of(), io.radiusward.console.audit.AuditEntry.Kind.CHANGE,
                 "Changed IP pool " + name + " of virtual server " + v.name() + " (" + form.summary() + ")",
                 new VirtualServerWrites.Filed(Realms.AREA_POOLS, "IP pool", name, details));
@@ -712,12 +706,12 @@ public class RealmsResource {
         if (v == null || !PoolForm.named(v.settings(), name)) {
             return problem("Pool " + name + " is not one of " + vs + "'s settings: delete it where it is defined");
         }
-        if (!operators.confirm(actor(), password == null ? "" : password, code, "delete IP pool " + name
-                + " of virtual server " + v.name())) {
-            return deletePoolPage(v, name, back, "That password or code is not right.");
+        Acting.Confirmation you = acting.confirm(password, code, "delete IP pool " + name + " of virtual server " + v.name());
+        if (!you.ok()) {
+            return deletePoolPage(v, name, back, you.problemOr(Acting.TYPE_IT));
         }
         PoolForm was = PoolForm.of(v.name(), name, v.settings());
-        VirtualServerWrites.Outcome o = writes.write(actor(), v.name(), v.version(), v.settings(),
+        VirtualServerWrites.Outcome o = writes.write(acting.actor(), v.name(), v.version(), v.settings(),
                 PoolForm.removed(v.settings(), name), java.util.Map.of(),
                 io.radiusward.console.audit.AuditEntry.Kind.DELETE,
                 "Deleted IP pool " + name + " of virtual server " + v.name(),
@@ -784,7 +778,7 @@ public class RealmsResource {
         String replacing = action.equals("edit") ? f.getFirst("replacing") : null;
         String back = f.getFirst("back");
         // the secrets typed before a refused save, held for this step rather than sent back into the page
-        String session = actor().sessionHash();
+        String session = acting.actor().sessionHash();
         java.util.Map<String, String> typed = held.take(session, heldKey(f.getFirst("virtualServer"),
                 f.getFirst("name")), java.time.Instant.now());
         List<RealmForm.Home> homes = new java.util.ArrayList<>();
@@ -825,21 +819,14 @@ public class RealmsResource {
             problems.addAll(unresolved(form));
             return realmForm(back, form, replacing, byField(problems), null, false);
         }
-        io.radiusward.console.operator.Operators.Actor actor = actor();
         // a realm decides who may log in (its home servers do): your password, as on "Who may log in"
-        if (!actor.stepUpFresh(java.time.Instant.now())) {
-            String password = f.getFirst("confirmPassword");
-            if (password == null || password.isEmpty()) {
-                return realmForm(back, form, replacing, java.util.Map.of(), null, true);
-            }
-            if (!operators.confirm(actor, password, f.getFirst("code"), (before == null ? "add realm " : "change realm ")
-                    + form.name() + " of virtual server " + v.name())) {
-                return realmForm(back, form, replacing,
-                        java.util.Map.of("confirmPassword", "That password or code is not right."), null, true);
-            }
-            actor = new io.radiusward.console.operator.Operators.Actor(actor.name(), actor.sessionHash(),
-                    actor.address(), java.time.Instant.now());
+        Acting.Confirmation you = acting.confirmUnlessRecent(f.getFirst("confirmPassword"), f.getFirst("code"),
+                (before == null ? "add realm " : "change realm ") + form.name() + " of virtual server " + v.name());
+        if (!you.ok()) {
+            return realmForm(back, form, replacing, you.problem() == null ? java.util.Map.of()
+                    : java.util.Map.of("confirmPassword", you.problem()), null, true);
         }
+        io.radiusward.console.operator.Operators.Actor actor = you.actor();
         java.util.Map<String, String> after = form.settings(v.settings(), replacing);
         java.util.Map<String, String> secretChanges = form.secrets(secrets, replacing);
         java.util.Map<String, String> details = form.changes(before, secretChanges);
@@ -871,15 +858,16 @@ public class RealmsResource {
         if (before == null) {
             return problem("This realm is not one the console made on " + vs + ": delete it through the servers' write API (PUT /virtual-servers/" + vs + ")");
         }
-        if (!operators.confirm(actor(), password == null ? "" : password, code, "delete realm " + before.name()
-                + " of virtual server " + v.name())) {
-            return deleteRealmPage(v, id, before, back, "That password or code is not right.");
+        Acting.Confirmation you = acting.confirm(password, code, "delete realm " + before.name() + " of virtual server "
+                + v.name());
+        if (!you.ok()) {
+            return deleteRealmPage(v, id, before, back, you.problemOr(Acting.TYPE_IT));
         }
         java.util.Map<String, String> after = RealmForm.removed(v.settings(), v.name(), id);
         java.util.Map<String, String> secretChanges = new java.util.TreeMap<>();
         String prefix = "home." + RealmForm.idOf(v.name()) + "-" + id + "-";
         v.secretNames().stream().filter(k -> k.startsWith(prefix)).forEach(k -> secretChanges.put(k, null));
-        VirtualServerWrites.Outcome o = writes.write(actor(), v.name(), v.version(), v.settings(), after,
+        VirtualServerWrites.Outcome o = writes.write(acting.actor(), v.name(), v.version(), v.settings(), after,
                 secretChanges, io.radiusward.console.audit.AuditEntry.Kind.DELETE,
                 "Deleted realm " + before.name() + " of virtual server " + v.name(),
                 new VirtualServerWrites.Filed(Realms.AREA_POOLS, "realm", before.name(),
@@ -925,7 +913,7 @@ public class RealmsResource {
             }
         }
         if (!typed.isEmpty()) {
-            held.keep(actor().sessionHash(), heldKey(form.virtualServer(), form.name()), typed, java.time.Instant.now());
+            held.keep(acting.actor().sessionHash(), heldKey(form.virtualServer(), form.name()), typed, java.time.Instant.now());
         }
         form = form.withoutSecrets(); // never sent back into the page
         VirtualServers.VirtualServer v = one(form.virtualServer());
@@ -956,7 +944,7 @@ public class RealmsResource {
                 .data("problems", problems)
                 .data("message", message)
                 .data("stepUp", stepUp)
-                .data("needsCode", stepUp && operators.needsCode(identity.getPrincipal().getName()))
+                .data("needsCode", stepUp && acting.needsCode())
                 .data("certificates", serverCerts)
                 .data("cas", cas)
                 .data("vlanAttributes", RealmForm.VLAN_ATTRIBUTES);
@@ -1044,13 +1032,6 @@ public class RealmsResource {
                 .data("attributes", PoolForm.IPV6_ATTRIBUTES)
                 .data("problems", problems)
                 .data("message", message);
-    }
-
-    private io.radiusward.console.operator.Operators.Actor actor() {
-        String address = request.remoteAddress() == null ? null : request.remoteAddress().hostAddress();
-        return new io.radiusward.console.operator.Operators.Actor(identity.getPrincipal().getName(),
-                identity.getAttribute(io.radiusward.console.session.SessionMechanism.SESSION), address,
-                identity.getAttribute(io.radiusward.console.session.SessionMechanism.STEP_UP_AT));
     }
 
     @GET

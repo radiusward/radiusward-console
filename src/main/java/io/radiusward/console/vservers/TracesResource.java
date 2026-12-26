@@ -8,8 +8,7 @@ import io.quarkus.qute.Location;
 import io.quarkus.qute.Template;
 import io.quarkus.qute.TemplateInstance;
 import io.radiusward.console.common.Roles;
-import io.radiusward.console.operator.Operators;
-import io.radiusward.console.session.SessionMechanism;
+import io.radiusward.console.operator.Acting;
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.Consumes;
@@ -55,13 +54,10 @@ public class TracesResource {
     NasClients nasClients;
 
     @Inject
-    Operators operators;
+    Acting acting;
 
     @Inject
     io.quarkus.security.identity.SecurityIdentity identity;
-
-    @Inject
-    io.vertx.core.http.HttpServerRequest request;
 
     @Inject
     @Location("traces")
@@ -205,8 +201,8 @@ public class TracesResource {
                 .data("nasClients", nas).data("nameProblem", nameProblem).data("message", message)
                 .data("unavailable", reading.problem()).data("maxPerSecond", reading.maxPerSecond())
                 .data("back", back(back))
-                .data("stepUp", !actor().stepUpFresh(Instant.now()))
-                .data("needsCode", operators.needsCode(identity.getPrincipal().getName()));
+                .data("stepUp", !acting.actor().stepUpFresh(Instant.now()))
+                .data("needsCode", acting.needsCode());
     }
 
     /** Starts a trace: operators and admins, the password again, since it records whoever logs in. */
@@ -227,19 +223,16 @@ public class TracesResource {
         if (kind == Traces.Kind.DEVICE) {
             name = DeviceLog.colons(DeviceLog.hex(name));
         }
-        Operators.Actor actor = actor();
-        if (!actor.stepUpFresh(Instant.now())) {
-            if (password == null || password.isEmpty() || !operators.confirm(actor, password, code)) {
-                return form(kind, name, duration, why, back, null, password == null || password.isEmpty()
-                        ? "Your password, to start the trace." : "That password or code is not right.");
-            }
+        String whom = (kind == Traces.Kind.NAS ? "NAS client " : kind == Traces.Kind.DEVICE ? "device " : "") + name;
+        Acting.Confirmation you = acting.confirmUnlessRecent(password, code, "trace the logins of " + whom);
+        if (!you.ok()) {
+            return form(kind, name, duration, why, back, null, you.problemOr("Your password, to start the trace."));
         }
-        String refused = traces.start(actor, kind, name, duration, why);
+        String refused = traces.start(you.actor(), kind, name, duration, why);
         if (refused != null) {
             return form(kind, name, duration, why, back, null, refused);
         }
-        return to("/traces?done=started&name=" + encode((kind == Traces.Kind.NAS ? "NAS client "
-                : kind == Traces.Kind.DEVICE ? "device " : "") + name));
+        return to("/traces?done=started&name=" + encode(whom));
     }
 
     /** What is wrong with whom to trace; {@code null} when it is right. */
@@ -261,7 +254,7 @@ public class TracesResource {
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     public Response stop(@PathParam("id") String id, @FormParam("whom") String whom) {
         String w = whom == null || whom.isBlank() ? id : whom;
-        String problem = traces.stop(actor(), id, w);
+        String problem = traces.stop(acting.actor(), id, w);
         return to("/traces?" + (problem == null ? "done=stopped&name=" + encode(w) : "problem=" + encode(problem)));
     }
 
@@ -278,9 +271,4 @@ public class TracesResource {
         return back != null && back.matches("/(logins|traces)(\\?[A-Za-z0-9_.~%&=:+\\-]*)?") ? back : "/traces";
     }
 
-    private Operators.Actor actor() {
-        String address = request.remoteAddress() == null ? null : request.remoteAddress().hostAddress();
-        return new Operators.Actor(identity.getPrincipal().getName(), identity.getAttribute(SessionMechanism.SESSION),
-                address, identity.getAttribute(SessionMechanism.STEP_UP_AT));
-    }
 }

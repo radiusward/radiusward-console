@@ -8,7 +8,7 @@ import io.quarkus.qute.Location;
 import io.quarkus.qute.Template;
 import io.quarkus.qute.TemplateInstance;
 import io.radiusward.console.common.Roles;
-import io.radiusward.console.operator.Operators;
+import io.radiusward.console.operator.Acting;
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.Consumes;
@@ -42,13 +42,10 @@ public class GroupsResource {
     Users users;
 
     @Inject
-    Operators operators;
+    Acting acting;
 
     @Inject
     io.quarkus.security.identity.SecurityIdentity identity;
-
-    @jakarta.ws.rs.core.Context
-    io.vertx.core.http.HttpServerRequest request;
 
     @Inject
     @Location("users-groups")
@@ -108,7 +105,7 @@ public class GroupsResource {
             return formPage.data("store", null).data("f", form).data("problems", Map.of())
                     .data("message", "No store the console may change.");
         }
-        Users.Outcome o = users.createGroup(actor(), store, form);
+        Users.Outcome o = users.createGroup(acting.actor(), store, form);
         if (!o.ok()) {
             return formPage.data("store", store).data("f", form).data("problems", byField(o)).data("message", o.message());
         }
@@ -136,7 +133,7 @@ public class GroupsResource {
         } catch (NumberFormatException e) {
             version = -1;
         }
-        Users.Outcome o = users.replaceGroup(actor(), store, was, form, version);
+        Users.Outcome o = users.replaceGroup(acting.actor(), store, was, form, version);
         if (o.ok()) {
             return back(store, name, "done=saved&name=" + enc(name));
         }
@@ -158,7 +155,7 @@ public class GroupsResource {
 
     private TemplateInstance deleteForm(Users.Store store, Users.Group g, String problem) {
         return deletePage.data("store", store).data("g", g).data("problem", problem)
-                .data("needsCode", operators.needsCode(identity.getPrincipal().getName()));
+                .data("needsCode", acting.needsCode());
     }
 
     @POST
@@ -171,11 +168,11 @@ public class GroupsResource {
         if (g == null) {
             return back(store, null, "problem=" + enc("No group " + name + " any more."));
         }
-        String password = f.getFirst("confirmPassword");
-        if (!operators.confirm(actor(), password == null ? "" : password, f.getFirst("code"), "delete group " + name)) {
-            return deleteForm(store, g, "That password or code is not right.");
+        Acting.Confirmation you = acting.confirm(f.getFirst("confirmPassword"), f.getFirst("code"), "delete group " + name);
+        if (!you.ok()) {
+            return deleteForm(store, g, you.problemOr(Acting.TYPE_IT));
         }
-        Users.Outcome o = users.deleteGroup(actor(), store, name, g.version(), g.members());
+        Users.Outcome o = users.deleteGroup(acting.actor(), store, name, g.version(), g.members());
         if (!o.ok()) {
             return deleteForm(store, g, o.message());
         }
@@ -208,10 +205,4 @@ public class GroupsResource {
         return URLEncoder.encode(s, StandardCharsets.UTF_8);
     }
 
-    private Operators.Actor actor() {
-        String address = request.remoteAddress() == null ? null : request.remoteAddress().hostAddress();
-        return new Operators.Actor(identity.getPrincipal().getName(),
-                identity.getAttribute(io.radiusward.console.session.SessionMechanism.SESSION), address,
-                identity.getAttribute(io.radiusward.console.session.SessionMechanism.STEP_UP_AT));
-    }
 }

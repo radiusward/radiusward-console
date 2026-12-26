@@ -136,6 +136,7 @@ public class SinkHealth {
                     keptProblem = "The PostgreSQL sink is from before it records its retention (sink_settings).";
                 }
             } catch (SQLException e) {
+                db.failed("SinkHealth.read", e);
                 keptProblem = Sessions.problem(e);
             }
         }
@@ -150,6 +151,7 @@ public class SinkHealth {
         try (Connection c = db.connection()) {
             return TacacsLog.exists(c, "sink_settings") ? List.copyOf(kept(c)) : List.of();
         } catch (SQLException e) {
+            db.failed("SinkHealth.retention", e);
             return List.of();
         }
     }

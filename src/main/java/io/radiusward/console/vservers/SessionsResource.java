@@ -8,7 +8,7 @@ import io.quarkus.qute.Location;
 import io.quarkus.qute.Template;
 import io.quarkus.qute.TemplateInstance;
 import io.radiusward.console.common.Roles;
-import io.radiusward.console.operator.Operators;
+import io.radiusward.console.operator.Acting;
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.Consumes;
@@ -52,13 +52,10 @@ public class SessionsResource {
     VirtualServers servers;
 
     @Inject
-    Operators operators;
+    Acting acting;
 
     @Inject
     io.quarkus.security.identity.SecurityIdentity identity;
-
-    @jakarta.ws.rs.core.Context
-    io.vertx.core.http.HttpServerRequest request;
 
     @Inject
     @Location("sessions")
@@ -228,14 +225,11 @@ public class SessionsResource {
             return back(key, "problem", "Disconnect it first: radiusward closes a session only after its NAS said it"
                     + " has no such session, or did not answer.");
         }
-        Operators.Actor actor = actor();
-        if (!actor.stepUpFresh(Instant.now())) {
-            if (password == null || password.isEmpty() || !operators.confirm(actor, password, code)) {
-                return closePage(s, password == null || password.isEmpty() ? null : "That password or code is not right.");
-            }
-            actor = new Operators.Actor(actor.name(), actor.sessionHash(), actor.address(), Instant.now());
+        Acting.Confirmation you = acting.confirmUnlessRecent(password, code, "close the session of " + whose(s));
+        if (!you.ok()) {
+            return closePage(s, you.problem());
         }
-        SessionCoa.Closed c = coa.close(actor, s);
+        SessionCoa.Closed c = coa.close(you.actor(), s);
         if (c.ok()) {
             gone.remove(key);
             return Response.seeOther(URI.create("/sessions?done=" + URLEncoder.encode(c.message(), StandardCharsets.UTF_8)))
@@ -247,8 +241,8 @@ public class SessionsResource {
     private TemplateInstance closePage(Sessions.Session s, String problem) {
         return closePage.data("s", s)
                 .data("problem", problem)
-                .data("stepUp", !actor().stepUpFresh(Instant.now()))
-                .data("needsCode", operators.needsCode(identity.getPrincipal().getName()));
+                .data("stepUp", !acting.actor().stepUpFresh(Instant.now()))
+                .data("needsCode", acting.needsCode());
     }
 
     // ---- Disconnect: this one session ended on its NAS (ADR 0036) ----
@@ -276,19 +270,21 @@ public class SessionsResource {
         if (s == null) {
             return back(key, "problem", "That session has ended, or is not there.");
         }
-        Operators.Actor actor = actor();
-        if (!actor.stepUpFresh(Instant.now())) { // it ends someone's session: your password again
-            if (password == null || password.isEmpty() || !operators.confirm(actor, password, code)) {
-                return confirmPage(s, password == null || password.isEmpty() ? null
-                        : "That password or code is not right.");
-            }
-            actor = new Operators.Actor(actor.name(), actor.sessionHash(), actor.address(), Instant.now());
+        // it ends someone's session: your password again
+        Acting.Confirmation you = acting.confirmUnlessRecent(password, code, "disconnect " + whose(s));
+        if (!you.ok()) {
+            return confirmPage(s, you.problem());
         }
-        SessionCoa.Sent d = coa.disconnect(actor, s); // by its key: also behind a catch-all (ADR 0036, amended)
+        SessionCoa.Sent d = coa.disconnect(you.actor(), s); // by its key: also behind a catch-all (ADR 0036, amended)
         if (d.gone()) {
             gone.put(key, Instant.now()); // its NAS has no such session: offer to close it in radiusward (ADR 0082)
         }
         return back(key, d.ok() ? "done" : "problem", d.message());
+    }
+
+    /** Whose session, for the audit log: the user, or the device, or its id when it names neither. */
+    private static String whose(Sessions.Session s) {
+        return s.user() != null && !s.user().isEmpty() ? s.user() : "session " + s.key();
     }
 
     // ---- Change of authorization: this session, or every session of its user ----
@@ -334,16 +330,14 @@ public class SessionsResource {
         if (!send) { // first the attributes as they will be sent
             return changePage(s, kind, value, down, up, custom, all, null, a.text(), null);
         }
-        Operators.Actor actor = actor();
-        if (!actor.stepUpFresh(Instant.now())) { // it changes someone's session: your password again
-            if (password == null || password.isEmpty() || !operators.confirm(actor, password, code)) {
-                return changePage(s, kind, value, down, up, custom, all, null, a.text(),
-                        password == null || password.isEmpty() ? "Your password, to send it"
-                                : "That password or code is not right.");
-            }
-            actor = new Operators.Actor(actor.name(), actor.sessionHash(), actor.address(), Instant.now());
+        // it changes someone's session: your password again
+        Acting.Confirmation you = acting.confirmUnlessRecent(password, code, (all ? "change every session of "
+                : "change the session of ") + whose(s));
+        if (!you.ok()) {
+            return changePage(s, kind, value, down, up, custom, all, null, a.text(),
+                    you.problemOr("Your password, to send it"));
         }
-        SessionCoa.Sent sent = coa.change(actor, s, a.text(), all);
+        SessionCoa.Sent sent = coa.change(you.actor(), s, a.text(), all);
         if (sent.fieldProblem() != null) {
             return changePage(s, kind, value, down, up, custom, all, sent.fieldProblem(), null, null);
         }
@@ -367,8 +361,8 @@ public class SessionsResource {
                 .data("vendor", vendor)
                 .data("speedVendor", SessionCoa.speedVendor(vendor))
                 .data("canSend", coa.available())
-                .data("stepUp", !actor().stepUpFresh(Instant.now()))
-                .data("needsCode", operators.needsCode(identity.getPrincipal().getName()));
+                .data("stepUp", !acting.actor().stepUpFresh(Instant.now()))
+                .data("needsCode", acting.needsCode());
     }
 
     /** The vendor of the session's NAS entry ({@code nas.<name>.vendor}), {@code default} without one. */
@@ -386,8 +380,8 @@ public class SessionsResource {
                 .data("lastLogin", sessions.lastLogin(s))
                 .data("problem", problem)
                 .data("canDisconnect", coa.available())
-                .data("stepUp", !actor().stepUpFresh(Instant.now()))
-                .data("needsCode", operators.needsCode(identity.getPrincipal().getName()));
+                .data("stepUp", !acting.actor().stepUpFresh(Instant.now()))
+                .data("needsCode", acting.needsCode());
     }
 
     private static Response back(String key, String what, String message) {
@@ -411,13 +405,6 @@ public class SessionsResource {
 
     static int nasId(String name, String id) {
         return NasNames.id(name, id);
-    }
-
-    private Operators.Actor actor() {
-        String address = request.remoteAddress() == null ? null : request.remoteAddress().hostAddress();
-        return new Operators.Actor(identity.getPrincipal().getName(),
-                identity.getAttribute(io.radiusward.console.session.SessionMechanism.SESSION), address,
-                identity.getAttribute(io.radiusward.console.session.SessionMechanism.STEP_UP_AT));
     }
 
     /** The filters as a query string, with the page when not the first, for links that keep them. */
@@ -587,16 +574,14 @@ public class SessionsResource {
                             : "That is not " + io.radiusward.console.Numbers.grouped(b.keys().size())
                                     + ": the number of matching sessions changed, or a typo");
         }
-        Operators.Actor actor = actor();
-        if (!actor.stepUpFresh(Instant.now())) { // it changes or ends many sessions: your password again
-            if (password == null || password.isEmpty() || !operators.confirm(actor, password, code)) {
-                return bulkPage(f, change ? "change" : "disconnect", kind, value, down, up, custom,
-                        change ? attributes : "", null, password == null || password.isEmpty() ? "Your password, to"
-                                + " send it" : "That password or code is not right.", null);
-            }
-            actor = new Operators.Actor(actor.name(), actor.sessionHash(), actor.address(), Instant.now());
+        // it changes or ends many sessions: your password again
+        Acting.Confirmation you = acting.confirmUnlessRecent(password, code, (change ? "change " : "disconnect ")
+                + io.radiusward.console.Numbers.grouped(b.keys().size()) + " sessions");
+        if (!you.ok()) {
+            return bulkPage(f, change ? "change" : "disconnect", kind, value, down, up, custom,
+                    change ? attributes : "", null, you.problemOr("Your password, to send it"), null);
         }
-        BulkCoa.Started started2 = bulk.start(actor, attributes, words(f), f.vs().isEmpty() ? null : f.vs(), b.keys());
+        BulkCoa.Started started2 = bulk.start(you.actor(), attributes, words(f), f.vs().isEmpty() ? null : f.vs(), b.keys());
         if (started2.problem() != null) {
             return bulkPage(f, change ? "change" : "disconnect", kind, value, down, up, custom,
                     change ? attributes : "", null, null, started2.problem());
@@ -705,7 +690,7 @@ public class SessionsResource {
                 .data("back", query(f, null))
                 .data("typeCount", b.keys().size() > TYPE_THE_COUNT)
                 .data("countProblem", countProblem)
-                .data("stepUp", !actor().stepUpFresh(Instant.now()))
-                .data("needsCode", operators.needsCode(identity.getPrincipal().getName()));
+                .data("stepUp", !acting.actor().stepUpFresh(Instant.now()))
+                .data("needsCode", acting.needsCode());
     }
 }

@@ -155,6 +155,7 @@ public class TacacsCommands {
         try (Connection c = db.connection()) {
             return TacacsLog.exists(c, "tacacs_accounting") ? one(c, position, names(devices)) : null;
         } catch (SQLException e) {
+            db.failed("TacacsCommands.one", e);
             return null;
         }
     }
@@ -312,6 +313,7 @@ public class TacacsCommands {
             return new Page(more ? List.copyOf(rows.subList(0, limit)) : rows, more, false, null,
                     !more && f.before() == null ? rows.size() : limit == PAGE ? count(c, f, zone) : -1);
         } catch (SQLException e) {
+            db.failed("TacacsCommands.read", e);
             return new Page(List.of(), false, false, TacacsLog.problem(e));
         }
     }

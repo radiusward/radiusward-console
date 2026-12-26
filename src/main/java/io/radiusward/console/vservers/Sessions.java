@@ -233,6 +233,7 @@ public class Sessions {
                 return r.next() ? r.getLong(1) : -1;
             }
         } catch (SQLException e) {
+            db.failed("Sessions.quiet", e);
             return -1;
         }
     }
@@ -269,6 +270,7 @@ public class Sessions {
             return new Page(out, total, f.page() * limit + 1, (long) (f.page() + 1) * limit < total, false, null,
                     connected ? ssids(c, f.vs()) : List.of(), connected);
         } catch (SQLException e) {
+            db.failed("Sessions.read", e);
             return new Page(List.of(), 0, 0, false, false, problem(e));
         }
     }
@@ -283,6 +285,7 @@ public class Sessions {
         try (Connection c = db.connection()) {
             return matching(c, f, zone, nasNames, max);
         } catch (SQLException e) {
+            db.failed("Sessions.matching", e);
             return new Matching(List.of(), java.util.Set.of(), false, problem(e));
         }
     }
@@ -323,6 +326,7 @@ public class Sessions {
             List<Session> s = sessions(c, " WHERE stopped_at IS NULL AND session_key = ?", List.of(id), nasNames, 1, 0);
             return s.isEmpty() ? null : s.getFirst();
         } catch (SQLException e) {
+            db.failed("Sessions.one", e);
             return null;
         }
     }
@@ -338,6 +342,7 @@ public class Sessions {
             }
             return lastLogin(c, LoginLog.columns(c), s);
         } catch (SQLException e) {
+            db.failed("Sessions.lastLogin", e);
             return null;
         }
     }
@@ -658,6 +663,7 @@ public class Sessions {
             summary = s;
             return s;
         } catch (SQLException e) {
+            db.failed("Sessions.summary", e);
             return s; // the last one, if any: a summary is no reason for an error on the page
         }
     }
@@ -728,6 +734,7 @@ public class Sessions {
                 return r.next() ? r.getLong(1) : -1;
             }
         } catch (SQLException e) {
+            db.failed("Sessions.online", e);
             return -1;
         }
     }

@@ -15,8 +15,8 @@ import io.radiusward.console.mail.MailMessage;
 import io.radiusward.console.mail.MailSender;
 import io.radiusward.console.mail.MailServer;
 import io.radiusward.console.operator.ConsoleUsers;
+import io.radiusward.console.operator.Acting;
 import io.radiusward.console.operator.Operators;
-import io.radiusward.console.session.SessionMechanism;
 import io.radiusward.console.settings.SettingDef;
 import io.radiusward.console.settings.Settings;
 import io.radiusward.console.settings.SettingsRegistry;
@@ -123,7 +123,7 @@ public class SettingsResource {
     SecurityIdentity identity;
 
     @Inject
-    Operators operators;
+    Acting acting;
 
     @Inject
     ConsoleUsers users;
@@ -172,26 +172,22 @@ public class SettingsResource {
         Instant now = Instant.now();
         Map<String, String> typed = typed(form);
         long version = parseVersion(form.getFirst("version"));
-        Operators.Actor actor = actor();
-        String password = form.getFirst("confirmPassword");
-        boolean confirmed = actor.stepUpFresh(now);
-        if (!confirmed && password != null && !password.isEmpty()) {
-            confirmed = operators.confirm(actor, password, form.getFirst("confirmCode"));
-            if (!confirmed) {
-                SettingsService.Outcome again = service.save(typed, version, false, actor.name(), actor.address(), now);
-                List<SettingsService.Change> weakening = again instanceof SettingsService.Outcome.ConfirmFirst c ? c.weakening() : List.of();
-                return render(typed, Map.of(), null, new Confirm(weakening, operators.needsCode(actor.name()),
-                        "That password or code is not right."), null, version);
-            }
+        Operators.Actor actor = acting.actor();
+        Acting.Confirmation you = acting.confirmUnlessRecent(form.getFirst("confirmPassword"), form.getFirst("confirmCode"),
+                "save settings that weaken the console");
+        if (you.problem() != null) {
+            SettingsService.Outcome again = service.save(typed, version, false, actor.name(), actor.address(), now);
+            List<SettingsService.Change> weakening = again instanceof SettingsService.Outcome.ConfirmFirst c ? c.weakening() : List.of();
+            return render(typed, Map.of(), null, new Confirm(weakening, acting.needsCode(), you.problem()), null, version);
         }
-        return switch (service.save(typed, version, confirmed, actor.name(), actor.address(), now)) {
+        return switch (service.save(typed, version, you.ok(), actor.name(), actor.address(), now)) {
             case SettingsService.Outcome.Saved s -> Response.seeOther(URI.create("/settings?saved=" + s.changes().size()
                     + (s.changes().stream().anyMatch(c -> settings.def(c.key()).map(SettingDef::restart).orElse(false)) ? "&restart=1" : ""))).build();
             case SettingsService.Outcome.Unchanged u -> Response.seeOther(URI.create("/settings?saved=0")).build();
             case SettingsService.Outcome.Invalid i -> Response.status(Response.Status.BAD_REQUEST)
                     .entity(render(typed, i.problems(), null, null, null, version)).build();
             case SettingsService.Outcome.ConfirmFirst c -> render(typed, Map.of(), null,
-                    new Confirm(c.weakening(), operators.needsCode(actor.name()), null), null, version);
+                    new Confirm(c.weakening(), acting.needsCode(), null), null, version);
             case SettingsService.Outcome.Conflict c -> Response.status(Response.Status.CONFLICT).entity(render(typed, Map.of(),
                     "Another admin saved Settings while you were editing. Your values are kept below: check them against the"
                             + " current ones and save again.", null, null, settings.version())).build();
@@ -219,7 +215,7 @@ public class SettingsResource {
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     public TemplateInstance mailTest(MultivaluedMap<String, String> form) {
         Map<String, String> typed = typed(form);
-        Operators.Actor actor = actor();
+        Operators.Actor actor = acting.actor();
         String to = form.getFirst("testTo");
         if (to == null || to.isBlank()) {
             to = users.email(actor.name()).orElse("");
@@ -278,13 +274,6 @@ public class SettingsResource {
         }
     }
 
-    private Operators.Actor actor() {
-        String name = identity.getPrincipal().getName();
-        String session = identity.getAttribute(SessionMechanism.SESSION);
-        Instant stepUp = identity.getAttribute(SessionMechanism.STEP_UP_AT);
-        String address = request.remoteAddress() == null ? null : request.remoteAddress().hostAddress();
-        return new Operators.Actor(name, session, address, stepUp);
-    }
 
     private TemplateInstance render(Map<String, String> typed, Map<String, String> problems, String notice, Confirm confirm,
             String testResult, long version) {

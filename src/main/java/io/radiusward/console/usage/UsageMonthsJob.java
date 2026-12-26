@@ -113,6 +113,7 @@ public class UsageMonthsJob {
                 return t == null ? null : t.toInstant().atZone(ZoneOffset.UTC).toLocalDate().withDayOfMonth(1);
             }
         } catch (SQLException e) {
+            db.failed("UsageMonthsJob.firstMonth", e);
             return null; // no sessions table yet
         }
     }

@@ -8,6 +8,7 @@ import io.quarkus.qute.Location;
 import io.quarkus.qute.Template;
 import io.quarkus.qute.TemplateInstance;
 import io.radiusward.console.common.Roles;
+import io.radiusward.console.operator.Acting;
 import io.radiusward.console.operator.Operators;
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.inject.Inject;
@@ -55,13 +56,10 @@ public class UsersResource {
     Realms realms;
 
     @Inject
-    Operators operators;
+    Acting acting;
 
     @Inject
     io.quarkus.security.identity.SecurityIdentity identity;
-
-    @jakarta.ws.rs.core.Context
-    io.vertx.core.http.HttpServerRequest request;
 
     @Inject
     @Location("users")
@@ -189,7 +187,7 @@ public class UsersResource {
             String problem) {
         return blockPage.data("store", store).data("in", in).data("u", u).data("action", action)
                 .data("online", online(u.name()).size()).data("canDisconnect", realms.canDisconnect())
-                .data("problem", problem).data("needsCode", operators.needsCode(identity.getPrincipal().getName()));
+                .data("problem", problem).data("needsCode", acting.needsCode());
     }
 
     @POST
@@ -205,11 +203,12 @@ public class UsersResource {
         if (u == null || in == null) {
             return Response.seeOther(URI.create("/users?problem=" + enc("No user " + name + " to block here."))).build();
         }
-        Operators.Actor actor = actor();
-        if (!operators.confirm(actor, nz(f.getFirst("confirmPassword")), f.getFirst("code"),
-                action + " " + store.name() + " user " + name + " here")) {
-            return blockForm(store, in, u, action, "That password or code is not right.");
+        Acting.Confirmation you = acting.confirm(f.getFirst("confirmPassword"), f.getFirst("code"),
+                action + " " + store.name() + " user " + name + " here");
+        if (!you.ok()) {
+            return blockForm(store, in, u, action, you.problemOr(Acting.TYPE_IT));
         }
+        Operators.Actor actor = you.actor();
         Users.Outcome o;
         if (action.equals("block")) {
             o = users.block(actor, store, in, u);
@@ -261,7 +260,7 @@ public class UsersResource {
         if (UserForm.changes(was, form).isEmpty()) {
             return back(store, name, "done=unchanged&name=" + enc(name));
         }
-        Users.Outcome o = users.replace(actor(), store, was, form, version(f), false, "Changed user " + name);
+        Users.Outcome o = users.replace(acting.actor(), store, was, form, version(f), false, "Changed user " + name);
         if (o.ok()) {
             return back(store, name, "done=saved&name=" + enc(name));
         }
@@ -293,7 +292,7 @@ public class UsersResource {
             return form(all, null, form, Map.of(), "No store the console may change: set auth.store.<name>.writable ="
                     + " true on the RADIUS servers.");
         }
-        Users.Outcome o = users.create(actor(), store, form);
+        Users.Outcome o = users.create(acting.actor(), store, form);
         if (!o.ok()) {
             return form(all, store, form.withoutPassword(), byField(o), o.message());
         }
@@ -329,7 +328,7 @@ public class UsersResource {
         return passwordPage.data("store", store).data("name", u.name()).data("password", null).data("added", false)
                 .data("worksWith", u.password().equals("bcrypt") ? "pap" : "peap").data("ask", true)
                 .data("version", u.version()).data("problem", problem)
-                .data("needsCode", operators.needsCode(identity.getPrincipal().getName()));
+                .data("needsCode", acting.needsCode());
     }
 
     @POST
@@ -342,16 +341,17 @@ public class UsersResource {
         if (u == null) {
             return back(store, null, "problem=" + enc("No user " + name + " any more."));
         }
-        if (!operators.confirm(actor(), nz(f.getFirst("confirmPassword")), f.getFirst("code"),
-                "reset the password of user " + name)) {
-            return resetForm(store, u, "That password or code is not right.");
+        Acting.Confirmation you = acting.confirm(f.getFirst("confirmPassword"), f.getFirst("code"),
+                "reset the password of user " + name);
+        if (!you.ok()) {
+            return resetForm(store, u, you.problemOr(Acting.TYPE_IT));
         }
         UserForm was = UserForm.of(u);
         String typed = nz(f.getFirst("password"));
         UserForm form = new UserForm(name, was.fullName(), was.groups(), "password", f.getFirst("passwordWorksWith"),
                 typed, typed.isEmpty(), was.disabled(), was.expiration(), was.loginTime(), was.simultaneousUse(),
                 was.poolName(), was.replies());
-        Users.Outcome o = users.replace(actor(), store, was, form, u.version(), true, "Reset the password of user " + name);
+        Users.Outcome o = users.replace(acting.actor(), store, was, form, u.version(), true, "Reset the password of user " + name);
         if (!o.ok()) {
             return resetForm(store, u, o.message() != null ? o.message() : problems(o));
         }
@@ -401,7 +401,7 @@ public class UsersResource {
         }
         return confirmPage.data("store", store).data("u", u).data("action", action).data("points", points)
                 .data("online", open.size()).data("canDisconnect", realms.canDisconnect()).data("problem", problem)
-                .data("needsCode", operators.needsCode(identity.getPrincipal().getName()));
+                .data("needsCode", acting.needsCode());
     }
 
     @POST
@@ -415,10 +415,11 @@ public class UsersResource {
         if (u == null) {
             return back(store, null, "problem=" + enc("No user " + name + " any more."));
         }
-        Operators.Actor actor = actor();
-        if (!operators.confirm(actor, nz(f.getFirst("confirmPassword")), f.getFirst("code"), action + " user " + name)) {
-            return confirmPage(store, u, action, "That password or code is not right.");
+        Acting.Confirmation you = acting.confirm(f.getFirst("confirmPassword"), f.getFirst("code"), action + " user " + name);
+        if (!you.ok()) {
+            return confirmPage(store, u, action, you.problemOr(Acting.TYPE_IT));
         }
+        Operators.Actor actor = you.actor();
         Users.Outcome o;
         if (action.equals("delete")) {
             o = users.delete(actor, store, name, u.version(), u.device());
@@ -494,13 +495,6 @@ public class UsersResource {
 
     private static String nz(String s) {
         return s == null ? "" : s;
-    }
-
-    private Operators.Actor actor() {
-        String address = request.remoteAddress() == null ? null : request.remoteAddress().hostAddress();
-        return new Operators.Actor(identity.getPrincipal().getName(),
-                identity.getAttribute(io.radiusward.console.session.SessionMechanism.SESSION), address,
-                identity.getAttribute(io.radiusward.console.session.SessionMechanism.STEP_UP_AT));
     }
 
     static Instant now() {

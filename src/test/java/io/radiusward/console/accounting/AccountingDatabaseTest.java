@@ -4,6 +4,8 @@
  */
 package io.radiusward.console.accounting;
 
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -52,5 +54,22 @@ class AccountingDatabaseTest {
         } finally {
             TestDatabase.sql(db, "DROP SCHEMA accounting_test CASCADE; DROP ROLE IF EXISTS " + reader);
         }
+    }
+
+    /** A failed query shows as "nothing there" on its page: the log says it failed, once in a while and not for a table yet to come. */
+    @Test
+    void aFailedQueryIsLoggedOnceInAWhileAndAMissingTableNot() {
+        AccountingDatabase db = new AccountingDatabase();
+        java.time.Instant now = java.time.Instant.parse("2026-12-26T10:00:00Z");
+        java.sql.SQLException slow = new java.sql.SQLException("ERROR: canceling statement due to user request\n  Where: x", "57014");
+        assertEquals("accounting database: TraceLog.caught failed (SQLSTATE 57014): ERROR: canceling statement due to user"
+                + " request", db.failed("TraceLog.caught", slow, now), "whose, which and why, in a line");
+        assertNull(db.failed("TraceLog.caught", slow, now.plusSeconds(599)), "a page refreshed is no news");
+        assertNotNull(db.failed("LoginLog.read", slow, now), "another query is");
+        assertNotNull(db.failed("TraceLog.caught", new java.sql.SQLException("down"), now), "another failure too");
+        assertNotNull(db.failed("TraceLog.caught", slow, now.plusSeconds(600)), "and one that goes on, again");
+        assertNull(db.failed("TraceLog.read", new java.sql.SQLException("no table", "42P01"), now),
+                "the RADIUS servers make their tables when they first write");
+        assertNull(db.failed("Sessions.read", new java.sql.SQLException("bad address", "22P02"), now), "a search typed wrong");
     }
 }

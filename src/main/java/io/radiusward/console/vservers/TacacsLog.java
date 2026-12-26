@@ -86,6 +86,7 @@ public class TacacsLog {
                             + " (auth.log.sql.url on the RADIUS servers)."
                             : "Commands that ran need the PostgreSQL sink (tacacs_accounting).");
         } catch (SQLException e) {
+            db.failed("TacacsLog.read", e);
             return new Log(List.of(), null, false, problem(e));
         }
     }
@@ -158,6 +159,7 @@ public class TacacsLog {
             }
             return lastMatched(c, since);
         } catch (SQLException e) {
+            db.failed("TacacsLog.lastMatched", e);
             return Map.of();
         }
     }
@@ -170,6 +172,7 @@ public class TacacsLog {
         try (Connection c = db.connection()) {
             return exists(c, "auth_log");
         } catch (SQLException e) {
+            db.failed("TacacsLog.lastMatchedKnown", e);
             return false;
         }
     }
