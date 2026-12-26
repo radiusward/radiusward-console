@@ -4,7 +4,9 @@
  */
 package io.radiusward.console.vservers;
 
-import static io.restassured.RestAssured.given;
+import static io.radiusward.console.TestForms.get;
+import static io.radiusward.console.TestForms.post;
+import static io.radiusward.console.TestForms.session;
 import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -12,13 +14,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.quarkus.test.common.QuarkusTestResource;
 import io.quarkus.test.junit.QuarkusTest;
-import io.radiusward.console.TestForms;
 import io.radiusward.console.audit.AuditEntry;
 import io.radiusward.console.audit.AuditLog;
-import io.radiusward.console.session.SessionTokens;
 import io.vertx.core.json.JsonObject;
 import jakarta.inject.Inject;
-import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -31,34 +30,17 @@ import org.junit.jupiter.api.Test;
 @QuarkusTestResource(value = FakeServerApi.class, restrictToAnnotatedClass = true)
 class UsersPageTest {
 
-    private static final AtomicInteger NEXT = new AtomicInteger();
-
     @Inject
     AuditLog audit;
 
-    private static String session(String name) {
-        return TestForms.form().header("X-Forwarded-For", "198.51.100." + (NEXT.incrementAndGet() % 250 + 1))
-                .formParam("name", name).formParam("password", name).redirects().follow(false).when().post("/login")
-                .getCookie(SessionTokens.COOKIE);
-    }
-
-    private static String get(String session, String path) {
-        return given().cookie(SessionTokens.COOKIE, session).when().get(path).then().statusCode(200).extract().asString();
-    }
-
-    private static io.restassured.specification.RequestSpecification post(String session) {
-        return TestForms.form().cookie(SessionTokens.COOKIE, session).redirects().follow(false)
-                .header("X-Forwarded-For", "203.0.113." + (NEXT.incrementAndGet() % 250 + 1));
-    }
-
     @BeforeEach
     void reset() {
-        FakeServerApi.USERS.clear();
-        FakeServerApi.USER_WRITES.clear();
+        FakeUsers.USERS.clear();
+        FakeUsers.USER_WRITES.clear();
     }
 
     private static void user(String name, String groups, boolean disabled) {
-        FakeServerApi.USERS.put(name, new JsonObject().put("name", name).put("fullName", "Jonas Meyer")
+        FakeUsers.USERS.put(name, new JsonObject().put("name", name).put("fullName", "Jonas Meyer")
                 .put("groups", groups).put("password", "nt").put("disabled", disabled).put("replies", "")
                 .put("loginTime", "Wk0800-1800").put("version", 1L));
     }
@@ -85,7 +67,7 @@ class UsersPageTest {
                 "read-only for a viewer");
         post(vera).formParam("store", "staff").formParam("version", "1").formParam("fullName", "X")
                 .when().post("/users/j.meyer/edit").then().statusCode(403);
-        assertTrue(FakeServerApi.USER_WRITES.isEmpty());
+        assertTrue(FakeUsers.USER_WRITES.isEmpty());
     }
 
     @Test
@@ -103,17 +85,17 @@ class UsersPageTest {
                 "Lars Holm").formParam("groups", "contractors").formParam("logsInWith", "password")
                 .formParam("passwordWorksWith", "peap").formParam("passwordFrom", "generate")
                 .formParam("expiration", "2027-03-31").when().post("/users/new").then().statusCode(200).extract().asString();
-        assertTrue(shown.contains("value=\"" + FakeServerApi.GENERATED + "\"") && shown.contains("shown once"),
+        assertTrue(shown.contains("value=\"" + FakeUsers.GENERATED + "\"") && shown.contains("shown once"),
                 "the first password, once: " + shown);
-        String sent = FakeServerApi.USER_WRITES.getLast();
+        String sent = FakeUsers.USER_WRITES.getLast();
         assertTrue(sent.startsWith("POST /users/staff null ") && sent.contains("\"generatePassword\":\"true\"")
                 && sent.contains("\"passwordWorksWith\":\"peap\"") && sent.contains("\"expiration\":\"2027-03-31\""), sent);
         AuditEntry added = audit.recent(20).stream().filter(e -> "l.holm".equals(e.objectId())).findFirst().orElseThrow();
         assertEquals("Users", added.area());
         assertEquals("Added user l.holm to store staff", added.sentence());
         assertEquals("generated, works with PEAP and PAP (NT hash)", added.details().get("password"));
-        assertFalse(added.details().toString().contains(FakeServerApi.GENERATED), "never the password");
-        assertFalse(get(ada, "/users?store=staff&selected=l.holm").contains(FakeServerApi.GENERATED),
+        assertFalse(added.details().toString().contains(FakeUsers.GENERATED), "never the password");
+        assertFalse(get(ada, "/users?store=staff&selected=l.holm").contains(FakeUsers.GENERATED),
                 "not shown again");
     }
 
@@ -125,13 +107,13 @@ class UsersPageTest {
                 .formParam("groups", "staff").formParam("loginTime", "Wk0800-1800").formParam("replies", "")
                 .when().post("/users/j.meyer/edit").then().statusCode(303)
                 .header("Location", containsString("done=unchanged"));
-        assertTrue(FakeServerApi.USER_WRITES.isEmpty(), "nothing changed: nothing written");
+        assertTrue(FakeUsers.USER_WRITES.isEmpty(), "nothing changed: nothing written");
 
         post(ada).formParam("store", "staff").formParam("version", "1").formParam("fullName", "Jonas Meyer")
                 .formParam("groups", "staff, building").formParam("loginTime", "Wk0800-1800,Sa0900-1300")
                 .formParam("replies", "Framed-IP-Address = 10.21.14.42").when().post("/users/j.meyer/edit").then()
                 .statusCode(303).header("Location", containsString("done=saved&name=j.meyer"));
-        String sent = FakeServerApi.USER_WRITES.getLast();
+        String sent = FakeUsers.USER_WRITES.getLast();
         assertTrue(sent.startsWith("PUT /users/staff/j.meyer 1 ") && sent.contains("\"groups\":\"staff, building\"")
                 && !sent.contains("generatePassword") && !sent.contains("passwordWorksWith"),
                 "the password the user has stays: " + sent);
@@ -154,28 +136,28 @@ class UsersPageTest {
                 reset);
         String wrong = post(ada).formParam("store", "staff").formParam("confirmPassword", "nope")
                 .when().post("/users/j.meyer/password").then().statusCode(200).extract().asString();
-        assertTrue(wrong.contains("That password or code is not right.") && FakeServerApi.USER_WRITES.isEmpty(), wrong);
+        assertTrue(wrong.contains("That password or code is not right.") && FakeUsers.USER_WRITES.isEmpty(), wrong);
         String renewed = post(ada).formParam("store", "staff").formParam("confirmPassword", "ada")
                 .formParam("passwordWorksWith", "pap").when().post("/users/j.meyer/password").then().statusCode(200)
                 .extract().asString();
-        assertTrue(renewed.contains("value=\"" + FakeServerApi.GENERATED + "\"") && renewed.contains("PAP, TTLS-PAP and"
+        assertTrue(renewed.contains("value=\"" + FakeUsers.GENERATED + "\"") && renewed.contains("PAP, TTLS-PAP and"
                 + " TACACS+ only (bcrypt)"), renewed);
-        assertTrue(FakeServerApi.USER_WRITES.getLast().contains("\"passwordWorksWith\":\"pap\""));
+        assertTrue(FakeUsers.USER_WRITES.getLast().contains("\"passwordWorksWith\":\"pap\""));
 
         String disable = get(ada, "/users/j.meyer/disable?store=staff");
         assertTrue(disable.contains("refused from the next login") && disable.contains("name=\"confirmPassword\""),
                 disable);
-        int writes = FakeServerApi.USER_WRITES.size();
+        int writes = FakeUsers.USER_WRITES.size();
         String refused = post(ada).formParam("store", "staff").formParam("confirmPassword", "nope")
                 .formParam("disconnect", "on").when().post("/users/j.meyer/disable").then().statusCode(200).extract()
                 .asString();
-        assertTrue(refused.contains("That password or code is not right.") && FakeServerApi.USER_WRITES.size() == writes,
+        assertTrue(refused.contains("That password or code is not right.") && FakeUsers.USER_WRITES.size() == writes,
                 "a wrong password disables nobody");
         int coa = FakeServerApi.COA_CALLS.size();
         post(ada).formParam("store", "staff").formParam("confirmPassword", "ada").formParam("disconnect", "on")
                 .when().post("/users/j.meyer/disable").then().statusCode(303)
                 .header("Location", containsString("done=disabled&name=j.meyer"));
-        assertTrue(FakeServerApi.USER_WRITES.getLast().contains("\"disabled\":\"true\""));
+        assertTrue(FakeUsers.USER_WRITES.getLast().contains("\"disabled\":\"true\""));
         assertTrue(FakeServerApi.COA_CALLS.size() > coa && FakeServerApi.COA_CALLS.getLast().contains("user=j.meyer"),
                 "its sessions disconnected: " + FakeServerApi.COA_CALLS);
         assertTrue(audit.recent(20).stream().anyMatch(e -> e.sentence().equals("Disabled user j.meyer")
@@ -183,7 +165,7 @@ class UsersPageTest {
 
         post(ada).formParam("store", "staff").formParam("confirmPassword", "ada").when().post("/users/j.meyer/delete")
                 .then().statusCode(303).header("Location", containsString("done=deleted&name=j.meyer"));
-        assertTrue(FakeServerApi.USER_WRITES.getLast().startsWith("DELETE /users/staff/j.meyer 3"));
+        assertTrue(FakeUsers.USER_WRITES.getLast().startsWith("DELETE /users/staff/j.meyer 3"));
         assertTrue(audit.recent(20).stream().anyMatch(e -> e.sentence().equals("Deleted user j.meyer of store staff")
                 && e.kind() == AuditEntry.Kind.DELETE));
     }

@@ -4,6 +4,7 @@
  */
 package io.radiusward.console.operators;
 
+import static io.radiusward.console.TestForms.session;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.endsWith;
@@ -61,17 +62,6 @@ class OperatorsTest {
         ((MemoryConsoleUsers) ClientProxy.unwrap(users))
                 .create(new NewOperator(name, "Op " + name, role, hashes.rehash(name), false, null, "test"), Instant.now());
         return name;
-    }
-
-    /** Logs in and returns the session cookie; each login from its own address, so waits never get in the way. */
-    private static String session(String name) {
-        return TestForms.form()
-                .header("X-Forwarded-For", "192.0.2." + (NEXT.incrementAndGet() % 250 + 1))
-                .formParam("name", name)
-                .formParam("password", name)
-                .redirects().follow(false)
-                .when().post("/login")
-                .getCookie(SessionTokens.COOKIE);
     }
 
     private static Response post(String session, String path, String... params) {

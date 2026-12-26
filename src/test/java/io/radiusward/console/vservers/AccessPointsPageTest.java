@@ -4,6 +4,9 @@
  */
 package io.radiusward.console.vservers;
 
+import static io.radiusward.console.TestForms.get;
+import static io.radiusward.console.TestForms.post;
+import static io.radiusward.console.TestForms.session;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -12,14 +15,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.quarkus.test.common.QuarkusTestResource;
 import io.quarkus.test.junit.QuarkusTest;
-import io.radiusward.console.TestForms;
 import io.radiusward.console.audit.AuditEntry;
 import io.radiusward.console.audit.AuditLog;
 import io.radiusward.console.session.SessionTokens;
-import io.restassured.specification.RequestSpecification;
 import jakarta.inject.Inject;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -32,25 +32,8 @@ import org.junit.jupiter.api.Test;
 @QuarkusTestResource(value = FakeServerApi.class, restrictToAnnotatedClass = true)
 class AccessPointsPageTest {
 
-    private static final AtomicInteger NEXT = new AtomicInteger();
-
     @Inject
     AuditLog audit;
-
-    private static String session(String name) {
-        return TestForms.form().header("X-Forwarded-For", "198.51.100." + (NEXT.incrementAndGet() % 250 + 1))
-                .formParam("name", name).formParam("password", name).redirects().follow(false).when().post("/login")
-                .getCookie(SessionTokens.COOKIE);
-    }
-
-    private static String get(String session, String path) {
-        return given().cookie(SessionTokens.COOKIE, session).when().get(path).then().statusCode(200).extract().asString();
-    }
-
-    private static RequestSpecification post(String session) {
-        return TestForms.form().cookie(SessionTokens.COOKIE, session).redirects().follow(false)
-                .header("X-Forwarded-For", "203.0.113." + (NEXT.incrementAndGet() % 250 + 1));
-    }
 
     /** A page reached by a redirect: its query encoded already, sent as it is. */
     private static String redirected(String session, String path) {
@@ -65,7 +48,7 @@ class AccessPointsPageTest {
     }
 
     private static String lastCall() {
-        return FakeServerApi.DEVICE_CALLS.getLast();
+        return FakeNasClients.DEVICE_CALLS.getLast();
     }
 
     private List<AuditEntry> accessPointEntries() {
@@ -169,11 +152,11 @@ class AccessPointsPageTest {
         assertTrue(accessPointEntries().stream()
                 .anyMatch(e -> e.sentence().equals("Imported 2 access points behind hotel (1 blocked)")));
 
-        int calls = FakeServerApi.DEVICE_CALLS.size();
+        int calls = FakeNasClients.DEVICE_CALLS.size();
         String refused = post(ada).formParam("csv", "nope,x\na483e7001122,a,gone\na483e7001122\na483e7001122,b")
                 .when().post("/vservers/harbour/nas/access-points/hotel/import").then().statusCode(303)
                 .extract().header("Location");
-        assertEquals(calls, FakeServerApi.DEVICE_CALLS.size(), "a wrong line: nothing sent");
+        assertEquals(calls, FakeNasClients.DEVICE_CALLS.size(), "a wrong line: nothing sent");
         String page = redirected(ada, path(refused));
         assertTrue(page.contains("Nothing imported. line 1: nope is no MAC address; line 2: the state is registered or"
                 + " blocked; line 4: a4:83:e7:00:11:22 twice."), page);

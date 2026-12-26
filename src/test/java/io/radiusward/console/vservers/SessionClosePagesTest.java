@@ -4,6 +4,8 @@
  */
 package io.radiusward.console.vservers;
 
+import static io.radiusward.console.TestForms.get;
+import static io.radiusward.console.TestForms.session;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -92,16 +94,6 @@ class SessionClosePagesTest {
 
     private static final AtomicInteger NEXT = new AtomicInteger();
 
-    private static String cookie(String name) {
-        return TestForms.form().header("X-Forwarded-For", "198.51.109." + (NEXT.incrementAndGet() % 250 + 1))
-                .formParam("name", name).formParam("password", name).redirects().follow(false).when().post("/login")
-                .getCookie(SessionTokens.COOKIE);
-    }
-
-    private static String get(String cookie, String path) {
-        return given().cookie(SessionTokens.COOKIE, cookie).when().get(path).then().statusCode(200).extract().asString();
-    }
-
     private static String disconnect(String cookie, String key) {
         return TestForms.form().cookie(SessionTokens.COOKIE, cookie).formParam("confirmPassword", "otto").redirects()
                 .follow(false).when().post("/sessions/" + key + "/disconnect").then().statusCode(303).extract()
@@ -110,7 +102,7 @@ class SessionClosePagesTest {
 
     @Test
     void offeredOnlyAfterItsNasSaidItHasNoSuchSessionOrWasSilent() {
-        String otto = cookie("otto");
+        String otto = session("otto");
         assertFalse(get(otto, "/sessions?selected=" + GONE).contains("Close it in radiusward"), "not before a Disconnect");
         assertTrue(given().cookie(SessionTokens.COOKIE, otto).redirects().follow(false).when()
                 .get("/sessions/" + GONE + "/close").then().statusCode(303).extract().header("Location")
@@ -142,9 +134,9 @@ class SessionClosePagesTest {
 
     @Test
     void viewersCannotCloseAndAnOperatorConfirmsWithThePassword() {
-        given().cookie(SessionTokens.COOKIE, cookie("vera")).redirects().follow(false).when()
+        given().cookie(SessionTokens.COOKIE, session("vera")).redirects().follow(false).when()
                 .get("/sessions/" + SILENT + "/close").then().statusCode(403);
-        String fresh = cookie("otto");
+        String fresh = session("otto");
         disconnect(fresh, SILENT);
         // a fresh step-up from the Disconnect: no password asked again within 5 minutes
         TestForms.form().cookie(SessionTokens.COOKIE, fresh).redirects().follow(false).when()
@@ -174,7 +166,7 @@ class SessionClosePagesTest {
     /** What a wrong password was for is in the audit log, on every page that changes sessions; nothing is sent. */
     @Test
     void aWrongPasswordSaysWhatItWasFor() {
-        String otto = cookie("otto");
+        String otto = session("otto");
         int sent = FakeServerApi.COA_CALLS.size();
         String asked = send(otto, "/sessions/" + ACK + "/disconnect", null).statusCode(200).extract().asString();
         assertFalse(asked.contains("is not right"), "no password yet: asked for, not refused: " + asked);
@@ -189,7 +181,7 @@ class SessionClosePagesTest {
         assertEquals(sent, FakeServerApi.COA_CALLS.size(), "nothing reached the servers");
 
         send(otto, "/sessions/" + GONE + "/disconnect", "otto").statusCode(303); // a right one: the count starts again
-        String again = cookie("otto"); // its confirmation is that session's own
+        String again = session("otto"); // its confirmation is that session's own
         send(again, "/sessions/" + GONE + "/close", "wrong").statusCode(200);
         wrongPasswordFor("close the session of u2");
         send(again, "/sessions/" + GONE + "/close", "otto").statusCode(303); // closed: offered no more, as other tests expect
@@ -198,7 +190,7 @@ class SessionClosePagesTest {
     /** Every matching session at once: first what will be sent, then the password, then the run and its result. */
     @Test
     void manySessionsAreDisconnectedAfterTheReviewAndThePassword() {
-        String otto = cookie("otto");
+        String otto = session("otto");
         String nothing = send(otto, "/sessions/bulk", "otto", "action", "disconnect", "send", "true").statusCode(303)
                 .extract().header("Location");
         assertTrue(nothing.endsWith("/sessions"), "never without a filter: " + nothing);
@@ -244,7 +236,7 @@ class SessionClosePagesTest {
     /** The Active sessions review: what its bugs were, as they work now. */
     @Test
     void changeAllStartsWithItsFormABadRangeIsSaidInWordsAndBackKeepsTheVlan() {
-        String otto = cookie("otto");
+        String otto = session("otto");
         String bulk = get(otto, "/sessions/bulk?q=u1&action=change");
         assertTrue(bulk.contains("Show what will be sent") && !bulk.contains("Will be sent to each as"),
                 "Change all… asks what to change first: " + bulk);
@@ -312,7 +304,7 @@ class SessionClosePagesTest {
         assertFalse(SessionsResource.countConfirmed(2104, "2105"), "a typo, or the count changed meanwhile");
         assertTrue(SessionsResource.countConfirmed(2104, " 2104 "));
         assertTrue(SessionsResource.countConfirmed(2104, "2,104"), "as the page writes it");
-        String page = get(cookie("otto"), "/sessions");
+        String page = get(session("otto"), "/sessions");
         assertTrue(page.contains("list=\"nas-clients\"") && page.contains("<datalist id=\"nas-clients\">"),
                 "the NAS client typed, not picked from thousands");
         assertTrue(page.contains("<span class=\"badge ok\">as of ") && page.contains(">Refresh</a>"),
@@ -320,18 +312,18 @@ class SessionClosePagesTest {
         assertTrue(page.contains("<div class=\"summary-line\"><span class=\"muted\">SSIDs</span>")
                 && page.matches("(?s).*<span class=\"muted\">NAS</span> <a class=\"mono\" href=\"/sessions\\?nas=[^\"]+\">.*"),
                 "where they are, in one line, its counts links into the list: " + page);
-        assertFalse(get(cookie("otto"), "/sessions?q=u1").contains("summary-line"), "filtered: the list alone");
+        assertFalse(get(session("otto"), "/sessions?q=u1").contains("summary-line"), "filtered: the list alone");
         assertTrue(page.contains("counted ") && !page.contains("up to date"), "the summary says when it was counted");
         assertTrue(page.contains("data-suggest=\"/sessions/nas-names\""), "suggestions asked as the admin types");
         assertTrue(page.contains(">Started</a></th><th class=\"num\">") && !page.contains("MAC or caller</th>"),
                 "five columns, the MAC folded under the user, so Traffic stays in view");
-        String past = get(cookie("otto"), "/sessions?page=99");
+        String past = get(session("otto"), "/sessions?page=99");
         assertTrue(past.contains("No more sessions on this page: there are 4.") && past.contains(">Newest →</a>")
                 && !past.contains("No one is online"), past);
         assertTrue(past.contains("href=\"/sessions\">← Newer</a>"), "Newer jumps to the last page with sessions");
         assertEquals("500,000", io.radiusward.console.Numbers.grouped(500_000L));
         assertEquals("1,152", io.radiusward.console.Numbers.grouped(1152));
-        String names = given().cookie(SessionTokens.COOKIE, cookie("vera")).when().get("/sessions/nas-names?q=OTE")
+        String names = given().cookie(SessionTokens.COOKIE, session("vera")).when().get("/sessions/nas-names?q=OTE")
                 .then().statusCode(200).extract().asString();
         assertEquals("[\"hotel\"]", names, "a JSON list, which the page's script reads");
     }
@@ -339,7 +331,7 @@ class SessionClosePagesTest {
     /** The shared layout (sessions review): quiet sessions, chips, and a bulk action that keeps every filter. */
     @Test
     void quietSessionsChipsAndABulkActionThatKeepsTheFilter() throws Exception {
-        String otto = cookie("otto");
+        String otto = session("otto");
         String page = get(otto, "/sessions");
         assertTrue(page.contains("Quiet over 10 m <a href=\"/sessions?quiet=true\">"), "the quiet count: " + page);
         assertTrue(page.contains(">Wi‑Fi</a>") && page.contains(">Started last hour</a>") && page.contains(">Over 1 GB</a>")
@@ -376,7 +368,7 @@ class SessionClosePagesTest {
     /** A session with no update for longer than 10 minutes: marked quiet in the list, the panel and the status line. */
     @Test
     void aQuietSessionIsMarkedWhereverItShows() throws Exception {
-        String otto = cookie("otto");
+        String otto = session("otto");
         String key = "00000000-0000-0000-0000-0000000000a9";
         try (java.sql.Connection c = java.sql.DriverManager.getConnection(System.getenv("CONSOLE_TEST_DB_URL")
                         + "?currentSchema=" + SCHEMA, System.getenv("CONSOLE_TEST_DB_USER"),

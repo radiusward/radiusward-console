@@ -4,6 +4,7 @@
  */
 package io.radiusward.console.sso;
 
+import static io.radiusward.console.TestForms.session;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
@@ -97,12 +98,6 @@ class SsoSignInTest {
         return audit.recent(100).stream().filter(e -> name.equals(e.objectId())).findFirst().map(AuditEntry::sentence).orElse("");
     }
 
-    private static String passwordSession(String name) {
-        return TestForms.form().header("X-Forwarded-For", "198.18.0." + (NEXT.incrementAndGet() % 250 + 1))
-                .formParam("name", name).formParam("password", name).redirects().follow(false).when().post("/login")
-                .getCookie(SessionTokens.COOKIE);
-    }
-
     @Test
     void aMappedRoleSignsInAndAddsTheMemberFromTheProvider() {
         String name = "carla" + NEXT.incrementAndGet();
@@ -151,7 +146,7 @@ class SsoSignInTest {
 
     @Test
     void passwordsAreForAdminsOnlyAndNeverForTheProvidersMembers() {
-        assertNotNull(passwordSession("ada"), "an admin keeps the console password: the break-glass");
+        assertNotNull(session("ada"), "an admin keeps the console password: the break-glass");
         TestForms.form().formParam("name", "otto").formParam("password", "otto").redirects().follow(false).when().post("/login")
                 .then().header("Location", containsString("error"));
         assertTrue(audit.recent(100).stream().anyMatch(e -> e.sentence().equals("Refused a password login of otto: while "
@@ -164,7 +159,7 @@ class SsoSignInTest {
         given().when().get("/login").then().body(containsString("<b>admins only</b> while " + sso.label() + " sign-in is on"));
         given().when().get("/login?error=wrong").then().body(containsString("Not an admin? Sign in with " + sso.label() + "."));
 
-        String ada = passwordSession("ada");
+        String ada = session("ada");
         String team = given().cookie(SessionTokens.COOKIE, ada).when().get("/team").asString();
         int otto = team.indexOf(">otto</a>");
         assertTrue(otto > 0 && team.indexOf("can't log in while " + sso.label() + " is on", otto) > otto
@@ -182,7 +177,7 @@ class SsoSignInTest {
     void aMemberFromTheProviderIsMarkedInTheListAndCanBeDisabledOrDeletedHere() {
         String name = "nina" + NEXT.incrementAndGet();
         assertEquals(303, viaProvider("/login/sso", name, "radius-viewers", Map.of()).statusCode(), lastAbout(name));
-        String ada = passwordSession("ada");
+        String ada = session("ada");
         String team = given().cookie(SessionTokens.COOKIE, ada).when().get("/team").asString();
         assertTrue(team.contains(">" + name + "</a> <span class=\"badge\">" + sso.label() + "</span>"), "marked: " + team);
         String panel = given().cookie(SessionTokens.COOKIE, ada).when().get("/team?selected=" + name).asString();
@@ -198,7 +193,7 @@ class SsoSignInTest {
     void aTestSignInNeedsAnAdminAndRecordsTheSettingsItWorkedWith() {
         Response anonymous = viaProvider("/login/sso/test", "tess" + NEXT.incrementAndGet(), "radius-admins", Map.of());
         assertEquals(403, anonymous.statusCode());
-        String ada = passwordSession("ada");
+        String ada = session("ada");
         Response tested = viaProvider("/login/sso/test", "tess" + NEXT.incrementAndGet(), "radius-viewers",
                 Map.of(SessionTokens.COOKIE, ada));
         assertEquals(200, tested.statusCode());
@@ -222,7 +217,7 @@ class SsoSignInTest {
                 && out.contains("post_logout_redirect_uri=http%3A%2F%2Flocalhost%3A8081%2Flogin"), out);
         given().cookie(SessionTokens.COOKIE, session).redirects().follow(false).when().get("/").then().statusCode(302);
 
-        String ada = passwordSession("ada");
+        String ada = session("ada");
         TestForms.form().cookie(SessionTokens.COOKIE, ada).header("HX-Request", "true").redirects().follow(false).when().post("/logout")
                 .then().statusCode(200).header("HX-Redirect", "/login");
     }

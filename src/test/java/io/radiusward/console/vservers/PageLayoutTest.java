@@ -4,6 +4,7 @@
  */
 package io.radiusward.console.vservers;
 
+import static io.radiusward.console.TestForms.session;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -17,7 +18,6 @@ import io.quarkus.test.common.http.TestHTTPResource;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.QuarkusTestProfile;
 import io.quarkus.test.junit.TestProfile;
-import io.radiusward.console.TestForms;
 import io.radiusward.console.session.SessionTokens;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
@@ -179,21 +179,21 @@ class PageLayoutTest {
                 + " ORDER BY id LIMIT 1");
         String denied = one("SELECT id FROM auth_log WHERE command IS NOT NULL AND reply = 'Access-Reject' LIMIT 1");
         // the Users pages with a user whose names and groups are long
-        FakeServerApi.USERS.put("harbour.long-name.contractor-17", new io.vertx.core.json.JsonObject()
+        FakeUsers.USERS.put("harbour.long-name.contractor-17", new io.vertx.core.json.JsonObject()
                 .put("name", "harbour.long-name.contractor-17").put("fullName", "Maximiliane Eberhardt-Schönfeld")
                 .put("groups", "contractors, building-access, network-admins").put("password", "bcrypt")
                 .put("disabled", false).put("expiration", "2027-03-31").put("loginTime", "Wk0800-1800,Sa0900-1300")
                 .put("replies", "Framed-IP-Address = 10.21.14.42\nCisco-AVPair += \"ip:inacl#101=permit ip any any\"")
                 .put("version", 1L));
-        FakeServerApi.USERS.put("001ba944207f", new io.vertx.core.json.JsonObject().put("name", "001ba944207f")
+        FakeUsers.USERS.put("001ba944207f", new io.vertx.core.json.JsonObject().put("name", "001ba944207f")
                 .put("fullName", "harbour-lobby-colour-printer-2nd-floor").put("groups", "building-access")
                 .put("password", "none").put("disabled", false).put("replies", "").put("device", true)
                 .put("logsInWith", "mac").put("version", 1L));
-        FakeServerApi.GROUPS.put("building-access", new io.vertx.core.json.JsonObject().put("name", "building-access")
+        FakeUsers.GROUPS.put("building-access", new io.vertx.core.json.JsonObject().put("name", "building-access")
                 .put("vlan", "150").put("loginTime", "Wk0800-1800,Sa0900-1300").put("simultaneousUse", "2")
                 .put("sessionTimeout", "14400").put("poolName", "building").put("onlyWhen", "NAS-Port-Type == Ethernet")
                 .put("replies", "Aruba-User-Role = building-access-role").put("members", 31L).put("version", 1L));
-        FakeServerApi.WITH_DIRECTORY.set(true); // the directory's pages too
+        FakeUsers.WITH_DIRECTORY.set(true); // the directory's pages too
         // the TACACS+ page with rules beside its check, as the reviewer saw it
         FakeServerApi.TACACS_RULES.set(TacacsPageTest.RULES);
         FakeServerApi.LOADED.set("{\"servers\":[" + TacacsPageTest.server(1, true, false, TacacsPageTest.SHA, null)
@@ -276,15 +276,13 @@ class PageLayoutTest {
                 "/certs/guest.harbour/delete",
                 "/audit",
                 "/audit?quiet=true");
-        String cookie = TestForms.form().header("X-Forwarded-For", "198.51.120.1").formParam("name", "ada")
-                .formParam("password", "ada").redirects().follow(false).when().post("/login")
-                .getCookie(SessionTokens.COOKIE);
+        String cookie = session("ada");
         // a stored virtual server with its own settings and many transports: its Edit and Delete measured
-        FakeServerApi.put("layoutvs", Map.of("accounting.port", "22601", "auth.port", "22600", "radsec.port", "22602",
+        FakeVirtualServers.put("layoutvs", Map.of("accounting.port", "22601", "auth.port", "22600", "radsec.port", "22602",
                 "dtls.port", "22603", "tcp.auth.port", "22604", "tcp.accounting.port", "22605", "auth.stores", "staff",
                 "auth.store.staff.type", "file", "auth.store.staff.path", "/etc/staff"));
         // a NAS client with long values, as the reviewers' servers have them
-        FakeServerApi.NAS.put("harbour-core-distribution-switch-07", new FakeServerApi.NasRow(Map.of("address",
+        FakeNasClients.NAS.put("harbour-core-distribution-switch-07", new FakeNasClients.NasRow(Map.of("address",
                 "2001:db8:4400:1200::/64", "virtual-server", "harbour", "vendor", "juniper-erx",
                 "identity", "nas-identifier", "transports", "udp,radsec,tcp,tacacs-tls"), java.util.Set.of("secret"), 3));
         List<String> faults = new ArrayList<>();
@@ -313,9 +311,7 @@ class PageLayoutTest {
     /** In a browser: typing a port on New refreshes "what you will get" beside the form, without saving. */
     @Test
     void thePanelFollowsTheFormInABrowser() throws Exception {
-        String cookie = TestForms.form().header("X-Forwarded-For", "198.51.120.2").formParam("name", "ada")
-                .formParam("password", "ada").redirects().follow(false).when().post("/login")
-                .getCookie(SessionTokens.COOKIE);
+        String cookie = session("ada");
         installChromium();
         try (Playwright playwright = Playwright.create(
                         new Playwright.CreateOptions().setEnv(Map.of("PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD", "1")));
@@ -329,7 +325,7 @@ class PageLayoutTest {
                     new Page.WaitForFunctionOptions().setTimeout(10_000));
             assertTrue(page.textContent("#vs-preview").contains("22999"), "the panel shows the typed port");
             // Edit: a transport ticked there for the first time is in the panel too (its ports enabled before it is sent)
-            FakeServerApi.put("layoutudp", Map.of("accounting.port", "22901", "auth.port", "22900"));
+            FakeVirtualServers.put("layoutudp", Map.of("accounting.port", "22901", "auth.port", "22900"));
             page.navigate(base.toString().replaceAll("/$", "") + "/vservers/layoutudp/edit");
             page.check("input[name=dtls]"); // DTLS: on in the test servers, its port field disabled until ticked
             page.waitForFunction("() => document.querySelector('#vs-preview').textContent.includes('RADIUS over DTLS')",
@@ -347,12 +343,10 @@ class PageLayoutTest {
     /** In a browser: a user's groups are chips in order, moved, taken out and added; the form sends them in order. */
     @Test
     void groupChipsKeepTheOrderTheFormSends() throws Exception {
-        FakeServerApi.USERS.put("chip.user", new io.vertx.core.json.JsonObject().put("name", "chip.user")
+        FakeUsers.USERS.put("chip.user", new io.vertx.core.json.JsonObject().put("name", "chip.user")
                 .put("fullName", "").put("groups", "staff, building, vpn").put("password", "nt").put("disabled", false)
                 .put("replies", "").put("version", 1L));
-        String cookie = TestForms.form().header("X-Forwarded-For", "198.51.120.3").formParam("name", "ada")
-                .formParam("password", "ada").redirects().follow(false).when().post("/login")
-                .getCookie(SessionTokens.COOKIE);
+        String cookie = session("ada");
         installChromium();
         try (Playwright playwright = Playwright.create(
                         new Playwright.CreateOptions().setEnv(Map.of("PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD", "1")));
@@ -371,16 +365,14 @@ class PageLayoutTest {
             assertEquals("building, staff, contractors", page.inputValue("input[name=groups]"));
             assertEquals(3, page.locator(".chip").count());
         } finally {
-            FakeServerApi.USERS.remove("chip.user");
+            FakeUsers.USERS.remove("chip.user");
         }
     }
 
     /** In a browser: a CSV file chosen on Import fills the text the form sends. */
     @Test
     void aChosenFileFillsTheImportText() throws Exception {
-        String cookie = TestForms.form().header("X-Forwarded-For", "198.51.120.4").formParam("name", "ada")
-                .formParam("password", "ada").redirects().follow(false).when().post("/login")
-                .getCookie(SessionTokens.COOKIE);
+        String cookie = session("ada");
         installChromium();
         try (Playwright playwright = Playwright.create(
                         new Playwright.CreateOptions().setEnv(Map.of("PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD", "1")));

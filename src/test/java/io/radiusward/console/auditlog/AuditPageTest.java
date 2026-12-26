@@ -4,9 +4,9 @@
  */
 package io.radiusward.console.auditlog;
 
+import static io.radiusward.console.TestForms.session;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.containsString;
-import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -42,9 +42,7 @@ class AuditPageTest {
     io.radiusward.console.operator.ConsoleUsers users;
 
     private static String admin() {
-        return TestForms.form().header("X-Forwarded-For", "192.0.2." + (NEXT.incrementAndGet() % 250 + 1))
-                .formParam("name", "ada").formParam("password", "ada")
-                .redirects().follow(false).when().post("/login").getCookie(SessionTokens.COOKIE);
+        return session("ada");
     }
 
     private static String page(String session, String query) {
@@ -58,8 +56,7 @@ class AuditPageTest {
 
     @Test
     void onlyAdminsOpenTheAuditLog() {
-        String viewer = TestForms.form().formParam("name", "vera").formParam("password", "vera").redirects().follow(false)
-                .when().post("/login").getCookie(SessionTokens.COOKIE);
+        String viewer = session("vera");
         given().cookie(SessionTokens.COOKIE, viewer).when().get("/audit").then().statusCode(403);
         given().cookie(SessionTokens.COOKIE, admin()).when().get("/").then().body(containsString("href=\"/audit\""));
     }

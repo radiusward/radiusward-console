@@ -4,15 +4,15 @@
  */
 package io.radiusward.console.vservers;
 
+import static io.radiusward.console.TestForms.post;
+import static io.radiusward.console.TestForms.session;
 import static io.restassured.RestAssured.given;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.quarkus.test.common.QuarkusTestResource;
 import io.quarkus.test.junit.QuarkusTest;
-import io.radiusward.console.TestForms;
 import io.radiusward.console.session.SessionTokens;
-import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -21,15 +21,7 @@ import org.junit.jupiter.api.Test;
 @QuarkusTestResource(value = FakeServerApi.class, restrictToAnnotatedClass = true)
 class TacacsPageTest {
 
-    private static final AtomicInteger NEXT = new AtomicInteger();
-
     static final String SHA = "3f1c2b9e8d7a6f5e4d3c2b1a0f9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e";
-
-    private static String session(String name) {
-        return TestForms.form().header("X-Forwarded-For", "198.51.101." + (NEXT.incrementAndGet() % 250 + 1))
-                .formParam("name", name).formParam("password", name).redirects().follow(false).when().post("/login")
-                .getCookie(SessionTokens.COOKIE);
-    }
 
     private static String page() {
         return given().cookie(SessionTokens.COOKIE, session("vera")).when().get("/tacacs").then().statusCode(200)
@@ -104,16 +96,11 @@ class TacacsPageTest {
                 "<option value=\"harbour-ap\">harbour-ap</option>") && !harbour.contains("<option value=\"fw-edge-1\"")
                 && !harbour.contains("<b>fw-edge-1</b> is in no device group"), "its own NAS clients only: " + harbour);
         assertTrue(harbour.contains("<input type=\"hidden\" name=\"vs\" value=\"harbour\">"), "Check keeps the filter");
-        FakeServerApi.put("dune", java.util.Map.of("accounting.port", "21993"));
+        FakeVirtualServers.put("dune", java.util.Map.of("accounting.port", "21993"));
         String dune = given().cookie(SessionTokens.COOKIE, vera).when().get("/tacacs?vs=dune").then().statusCode(200)
                 .extract().asString();
         assertTrue(dune.contains("TACACS+ is not on for dune") && dune.contains("<a href=\"/vservers/dune/edit\">Edit"
                 + " dune</a>"), "how to turn it on: " + dune);
-    }
-
-    private static io.restassured.specification.RequestSpecification post(String session) {
-        return TestForms.form().cookie(SessionTokens.COOKIE, session).redirects().follow(false)
-                .header("X-Forwarded-For", "203.0.114." + (NEXT.incrementAndGet() % 250 + 1));
     }
 
     @Test

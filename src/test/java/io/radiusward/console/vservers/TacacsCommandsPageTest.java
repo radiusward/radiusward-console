@@ -4,17 +4,16 @@
  */
 package io.radiusward.console.vservers;
 
+import static io.radiusward.console.TestForms.session;
 import static io.restassured.RestAssured.given;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.quarkus.test.common.QuarkusTestResource;
 import io.quarkus.test.junit.QuarkusTest;
-import io.radiusward.console.TestForms;
 import io.radiusward.console.session.SessionTokens;
 import java.time.Instant;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -24,14 +23,6 @@ import org.junit.jupiter.api.Test;
 @QuarkusTest
 @QuarkusTestResource(value = FakeServerApi.class, restrictToAnnotatedClass = true)
 class TacacsCommandsPageTest {
-
-    private static final AtomicInteger NEXT = new AtomicInteger();
-
-    private static String session(String name) {
-        return TestForms.form().header("X-Forwarded-For", "198.51.103." + (NEXT.incrementAndGet() % 250 + 1))
-                .formParam("name", name).formParam("password", name).redirects().follow(false).when().post("/login")
-                .getCookie(SessionTokens.COOKIE);
-    }
 
     @Test
     void aViewerFindsItInTheMenuAndIsToldWhereRecordsComeFrom() {

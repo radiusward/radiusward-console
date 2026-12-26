@@ -4,6 +4,7 @@
  */
 package io.radiusward.console;
 
+import static io.radiusward.console.TestForms.session;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -29,12 +30,6 @@ class TimeZoneTest {
 
     @Inject
     AuditLog audit;
-
-    private static String session(String name) {
-        return TestForms.form().header("X-Forwarded-For", "192.0.2." + (NEXT.incrementAndGet() % 250 + 1))
-                .formParam("name", name).formParam("password", name)
-                .redirects().follow(false).when().post("/login").getCookie(SessionTokens.COOKIE);
-    }
 
     @Test
     void withoutAChoiceOrABrowserZoneTimesAreUtc() {

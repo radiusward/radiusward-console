@@ -4,6 +4,9 @@
  */
 package io.radiusward.console.vservers;
 
+import static io.radiusward.console.TestForms.get;
+import static io.radiusward.console.TestForms.post;
+import static io.radiusward.console.TestForms.session;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -12,12 +15,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.quarkus.test.common.QuarkusTestResource;
 import io.quarkus.test.junit.QuarkusTest;
-import io.radiusward.console.TestForms;
 import io.radiusward.console.audit.AuditLog;
 import io.radiusward.console.session.SessionTokens;
 import jakarta.inject.Inject;
 import java.util.Map;
-import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -27,18 +28,6 @@ import org.junit.jupiter.api.Test;
 @QuarkusTest
 @QuarkusTestResource(value = FakeServerApi.class, restrictToAnnotatedClass = true)
 class RealmsPageTest {
-
-    private static final AtomicInteger NEXT = new AtomicInteger();
-
-    private static String session(String name) {
-        return TestForms.form().header("X-Forwarded-For", "198.51.100." + (NEXT.incrementAndGet() % 250 + 1))
-                .formParam("name", name).formParam("password", name).redirects().follow(false).when().post("/login")
-                .getCookie(SessionTokens.COOKIE);
-    }
-
-    private static String get(String session, String path) {
-        return given().cookie(SessionTokens.COOKIE, session).when().get(path).then().statusCode(200).extract().asString();
-    }
 
     @Test
     void realmsHomeServersAndPoolsAreListedWithHowTheyStandOnEveryServer() {
@@ -94,26 +83,21 @@ class RealmsPageTest {
                 "its leases: an open session and a lease waiting for its Start");
         String found = get(otto, "/realms?selected=pool:vpn&q=novak");
         assertTrue(found.contains("i.novak") && !found.contains("d.silva"), "found by user");
-        assertTrue(FakeServerApi.LEASE_SEARCHES.contains("novak"), "asked of the servers");
+        assertTrue(FakeNetwork.LEASE_SEARCHES.contains("novak"), "asked of the servers");
     }
 
     @Inject
     AuditLog audit;
 
-    private static io.restassured.specification.RequestSpecification post(String session) {
-        return TestForms.form().cookie(SessionTokens.COOKIE, session).redirects().follow(false)
-                .header("X-Forwarded-For", "203.0.113." + (NEXT.incrementAndGet() % 250 + 1));
-    }
-
     private static String lastWrite() {
-        return FakeServerApi.WRITES.getLast();
+        return FakeVirtualServers.WRITES.getLast();
     }
 
     @Test
     void anAdminAddsAPoolToAVirtualServerWithItsOwnAuthenticationSettings() {
-        long version = FakeServerApi.put("quay", Map.of("accounting.port", "21991", "auth.port", "21990",
+        long version = FakeVirtualServers.put("quay", Map.of("accounting.port", "21991", "auth.port", "21990",
                 "auth.stores", "staff", "auth.store.staff.type", "file", "auth.store.staff.path", "/etc/staff"));
-        FakeServerApi.put("dune", Map.of("accounting.port", "21993")); // default's authentication: no pool of its own
+        FakeVirtualServers.put("dune", Map.of("accounting.port", "21993")); // default's authentication: no pool of its own
         String ada = session("ada");
         String page = get(ada, "/realms");
         assertTrue(page.contains("href=\"/realms/pools/new\"") && page.contains(">+ New pool</a>")
@@ -164,11 +148,11 @@ class RealmsPageTest {
 
     @Test
     void anAdminChangesAndDeletesAPoolMadeHereButNotOneOfTheFile() {
-        long version = FakeServerApi.put("cove", Map.of("accounting.port", "21995", "auth.port", "21994",
+        long version = FakeVirtualServers.put("cove", Map.of("accounting.port", "21995", "auth.port", "21994",
                 "auth.stores", "staff", "auth.store.staff.type", "file", "auth.store.staff.path", "/etc/staff",
                 "auth.pools", "lab, guest", "auth.pool.lab.range", "10.40.0.10-10.40.0.200", "auth.pool.lab.lease", "5m",
                 "auth.pool.guest.range", "10.41.0.0/24"));
-        FakeServerApi.EXTRA_POOLS.add("{\"name\":\"lab\",\"virtualServers\":[\"cove\"],\"ranges\":"
+        FakeNetwork.EXTRA_POOLS.add("{\"name\":\"lab\",\"virtualServers\":[\"cove\"],\"ranges\":"
                 + "[\"10.40.0.10-10.40.0.200\"],\"attribute\":\"Framed-IP-Address\",\"size\":191,\"leaseSeconds\":300,"
                 + "\"whenEmpty\":\"reject\",\"sessions\":true,\"inUse\":4}");
         String ada = session("ada");
@@ -221,10 +205,10 @@ class RealmsPageTest {
                 && confirm.contains("<input type=\"hidden\" name=\"back\" value=\"cove\">")
                 && confirm.contains("href=\"/realms?selected=pool%3Alab&amp;vs=cove\">Cancel</a>") && !confirm.contains("data-confirm"),
                 "a page, not a browser dialog, and the filter kept: " + confirm);
-        int writes = FakeServerApi.WRITES.size();
+        int writes = FakeVirtualServers.WRITES.size();
         String wrong = post(ada).formParam("vs", "cove").formParam("password", "nope").when()
                 .post("/realms/pools/lab/delete").then().statusCode(200).extract().asString();
-        assertTrue(wrong.contains("That password or code is not right.") && FakeServerApi.WRITES.size() == writes,
+        assertTrue(wrong.contains("That password or code is not right.") && FakeVirtualServers.WRITES.size() == writes,
                 "a wrong password deletes nothing");
         post(ada).formParam("vs", "cove").formParam("back", "cove").formParam("password", "ada").when()
                 .post("/realms/pools/lab/delete").then()
@@ -244,12 +228,12 @@ class RealmsPageTest {
         given().cookie(SessionTokens.COOKIE, ada).redirects().follow(false).when()
                 .get("/realms/pools/vpn/edit?vs=cove").then().statusCode(303)
                 .header("Location", containsString("problem="));
-        FakeServerApi.EXTRA_POOLS.clear();
+        FakeNetwork.EXTRA_POOLS.clear();
     }
 
     @Test
     void anAdminAddsChangesAndDeletesARealmOfADatabaseVirtualServer() {
-        FakeServerApi.put("pier", Map.of("accounting.port", "21997", "auth.port", "21996"));
+        FakeVirtualServers.put("pier", Map.of("accounting.port", "21997", "auth.port", "21996"));
         String ada = session("ada");
         String page = get(ada, "/realms");
         assertTrue(page.contains("href=\"/realms/new\"") && page.contains(">+ New realm</a>"), "an admin may add one");
@@ -280,7 +264,7 @@ class RealmsPageTest {
                 .equals("Added realm guests.example to [rad1.guests.example:1812] of virtual server pier")
                 && !e.details().toString().contains("guest-secret-1")), "audited without the secret");
 
-        FakeServerApi.EXTRA_PROXIES.add("{\"virtualServers\":[\"pier\"],\"timeoutMillis\":3000,\"retries\":2,"
+        FakeNetwork.EXTRA_PROXIES.add("{\"virtualServers\":[\"pier\"],\"timeoutMillis\":3000,\"retries\":2,"
                 + "\"deadAfterMillis\":30000,\"statusIntervalMillis\":10000,\"realms\":[{\"name\":\"guests.example\","
                 + "\"discover\":false,\"strip\":false,\"pool\":\"guests-example\",\"preProxyRemove\":[],"
                 + "\"postProxyRemove\":[]}],\"pools\":[{\"name\":\"guests-example\",\"type\":\"failover\","
@@ -293,7 +277,7 @@ class RealmsPageTest {
             assertFalse(get(ada, "/realms?selected=realm:partner.example").contains("/realms/edit?"),
                     "the file's realm is changed in the file");
         } finally {
-            FakeServerApi.EXTRA_PROXIES.clear();
+            FakeNetwork.EXTRA_PROXIES.clear();
         }
 
         String edit = get(ada, "/realms/edit?vs=pier&id=guests-example");
@@ -327,7 +311,7 @@ class RealmsPageTest {
                 .formParam("confirmPassword", "ada").when().post("/realms/new").then().statusCode(200)
                 .body(containsString("this virtual server has a realm of this name already"));
 
-        int writes = FakeServerApi.WRITES.size();
+        int writes = FakeVirtualServers.WRITES.size();
         String later = session("ada"); // another sign-in: no password confirmed in it yet
         post(later).formParam("virtualServer", "pier").formParam("name", "guests.example")
                 .formParam("home0.address", "rad1.guests.example:1812").formParam("replacing", "guests-example")
@@ -340,7 +324,7 @@ class RealmsPageTest {
                 .formParam("confirmPassword", "wrong")
                 .when().post("/realms/edit").then().statusCode(200)
                 .body(containsString("That password or code is not right."));
-        assertEquals(writes, FakeServerApi.WRITES.size(), "nothing written before the password");
+        assertEquals(writes, FakeVirtualServers.WRITES.size(), "nothing written before the password");
         post(later).formParam("virtualServer", "pier").formParam("name", "guests.example")
                 .formParam("home0.address", "rad1.guests.example:1812").formParam("replacing", "guests-example")
                 .formParam("confirmPassword", "ada")
@@ -366,7 +350,7 @@ class RealmsPageTest {
 
     @Test
     void aRealmNotOfTheConsolesShapeAndEveryOtherRealmAreGuarded() {
-        FakeServerApi.put("wharf", Map.of("accounting.port", "21999", "auth.port", "21998", "proxy.enabled", "true",
+        FakeVirtualServers.put("wharf", Map.of("accounting.port", "21999", "auth.port", "21998", "proxy.enabled", "true",
                 "realm.x.name", "x.example", "realm.x.pool", "group", "pool.group.servers", "a",
                 "home.a.address", "a.example"));
         String ada = session("ada");
@@ -378,13 +362,13 @@ class RealmsPageTest {
                 .header("Location", containsString("problem="));
         String form = get(ada, "/realms/new?vs=wharf");
         assertFalse(form.contains("it uses default's realms now"), "it has its own already");
-        int before = FakeServerApi.WRITES.size();
+        int before = FakeVirtualServers.WRITES.size();
         post(ada).formParam("virtualServer", "wharf").formParam("name", "*")
                 .formParam("home0.address", "hub.example").formParam("home0.secret", "hub-secret")
                 .formParam("stripVlans", "on")
                 .when().post("/realms/new").then().statusCode(200)
                 .body(containsString("This forwards every other realm's logins"));
-        assertEquals(before, FakeServerApi.WRITES.size(), "* asks for the password first");
+        assertEquals(before, FakeVirtualServers.WRITES.size(), "* asks for the password first");
         post(ada).formParam("virtualServer", "wharf").formParam("name", "bad name!")
                 .formParam("home0.address", "rad1 x").formParam("home0.transport", "tls")
                 .formParam("confirmPassword", "ada").when().post("/realms/new").then().statusCode(200)
@@ -404,16 +388,16 @@ class RealmsPageTest {
 
     @Test
     void refusalsAreShownByTheFieldTheyConcernAndAllAtOnce() {
-        FakeServerApi.put("reef", Map.of("accounting.port", "22001", "auth.port", "22000", "auth.stores", "staff",
+        FakeVirtualServers.put("reef", Map.of("accounting.port", "22001", "auth.port", "22000", "auth.stores", "staff",
                 "auth.store.staff.type", "file", "auth.store.staff.path", "/etc/staff"));
         String ada = session("ada");
-        int writes = FakeServerApi.WRITES.size();
+        int writes = FakeVirtualServers.WRITES.size();
         String both = post(ada).formParam("virtualServer", "reef").formParam("name", "reef-a").formParam("kind", "ipv4")
                 .formParam("addresses", "10.0.9.300").formParam("lease", "abc").formParam("whenEmpty", "reject")
                 .when().post("/realms/pools/new").then().statusCode(200).extract().asString();
         assertTrue(both.contains("10.0.9.300 is not an IPv4 address") && both.contains("a duration such as 5m, 60m or 1h"),
                 "both at once, before asking the servers: " + both);
-        assertEquals(writes, FakeServerApi.WRITES.size());
+        assertEquals(writes, FakeVirtualServers.WRITES.size());
 
         String clash = post(ada).formParam("virtualServer", "reef").formParam("name", "reef-b").formParam("kind", "ipv4")
                 .formParam("addresses", "10.20.64.0/24").formParam("lease", "5m").formParam("whenEmpty", "reject")
@@ -447,7 +431,7 @@ class RealmsPageTest {
 
     @Test
     void aHomeServerThatNeverAnsweredIsNotCalledAlive() {
-        FakeServerApi.EXTRA_PROXIES.add("{\"virtualServers\":[\"rv-quiet\"],\"timeoutMillis\":3000,\"retries\":2,"
+        FakeNetwork.EXTRA_PROXIES.add("{\"virtualServers\":[\"rv-quiet\"],\"timeoutMillis\":3000,\"retries\":2,"
                 + "\"deadAfterMillis\":30000,\"statusIntervalMillis\":10000,\"realms\":[{\"name\":\"quiet.example\","
                 + "\"discover\":false,\"strip\":false,\"pool\":\"quiet\",\"preProxyRemove\":[],\"postProxyRemove\":[]}],"
                 + "\"pools\":[{\"name\":\"quiet\",\"type\":\"failover\",\"servers\":[\"quiet-1\"]}],\"homes\":"
@@ -466,7 +450,7 @@ class RealmsPageTest {
                     && panel.indexOf("<span class=\"muted\">no answer yet</span>", realm) < panel.indexOf("</tr>", realm),
                     "the realm is not healthy either: " + panel);
         } finally {
-            FakeServerApi.EXTRA_PROXIES.clear();
+            FakeNetwork.EXTRA_PROXIES.clear();
         }
     }
 
@@ -517,10 +501,10 @@ class RealmsPageTest {
 
     @Test
     void aPoolIsRefusedWhereItWouldClashOrLacksItsAddresses() {
-        FakeServerApi.put("cove", Map.of("accounting.port", "21995", "auth.port", "21994",
+        FakeVirtualServers.put("cove", Map.of("accounting.port", "21995", "auth.port", "21994",
                 "auth.stores", "staff", "auth.store.staff.type", "file", "auth.store.staff.path", "/etc/staff"));
         String ada = session("ada");
-        int writes = FakeServerApi.WRITES.size();
+        int writes = FakeVirtualServers.WRITES.size();
         String taken = post(ada).formParam("virtualServer", "cove").formParam("name", "vpn")
                 .formParam("kind", "ipv4").formParam("addresses", "10.40.0.1-10.40.0.9")
                 .when().post("/realms/pools/new").then().statusCode(200).extract().asString();
@@ -537,14 +521,14 @@ class RealmsPageTest {
                 .formParam("kind", "ipv4").formParam("addresses", "10.50.0.1")
                 .when().post("/realms/pools/new").then().statusCode(200).extract().asString();
         assertTrue(notOwn.contains("not a virtual server of the database with its own authentication settings"));
-        assertEquals(writes, FakeServerApi.WRITES.size(), "nothing sent");
+        assertEquals(writes, FakeVirtualServers.WRITES.size(), "nothing sent");
         post(session("vera")).formParam("virtualServer", "cove").formParam("name", "x2").formParam("addresses", "10.0.0.1")
                 .when().post("/realms/pools/new").then().statusCode(403);
     }
 
     @Test
     void anAdminDrainsAndResumesAHomeServerSeenWithWhatItAnswered() {
-        FakeServerApi.DRAINED.clear();
+        FakeNetwork.DRAINED.clear();
         String vera = get(session("vera"), "/realms");
         assertTrue(vera.contains("19600 accepted") && vera.contains("<b>82 timeouts</b>"),
                 "each home server's answers over every server; uni's timeouts stand out: " + vera);
@@ -568,7 +552,7 @@ class RealmsPageTest {
                 "the one that takes over does not answer everywhere: warned: " + rad1);
         post(ada).formParam("back", "staff-vpn").when().post("/realms/homes/uni/drain").then().statusCode(303)
                 .header("Location", containsString("/realms?vs=staff-vpn&name=idp-radius.uni.example.edu%3A1812&done=drained"));
-        assertEquals("drain uni", FakeServerApi.NETWORK_CALLS.getLast());
+        assertEquals("drain uni", FakeNetwork.NETWORK_CALLS.getLast());
         String drained = get(ada, "/realms?done=drained&name=idp-radius.uni.example.edu:1812");
         assertTrue(drained.contains("<span class=\"badge warn\">drained</span>")
                 && drained.contains("action=\"/realms/homes/uni/resume\"")
@@ -576,7 +560,7 @@ class RealmsPageTest {
                 drained);
         String panel = get(ada, "/realms?selected=realm:uni.example.edu");
         assertTrue(panel.contains("<b>drained</b>, out of its server group"), "its panel says so: " + panel);
-        FakeServerApi.put("staff-vpn", Map.of("accounting.port", "22003", "proxy.enabled", "true",
+        FakeVirtualServers.put("staff-vpn", Map.of("accounting.port", "22003", "proxy.enabled", "true",
                 "realm.u.name", "uni.example.edu"));
         String tab = get(ada, "/vservers/staff-vpn/auth");
         assertTrue(tab.contains(">uni.example.edu</a> <span class=\"badge bad\">every home server drained: nothing is"
@@ -591,7 +575,7 @@ class RealmsPageTest {
                 "a screen reader hears the address too");
         post(ada).formParam("back", "staff-vpn").when().post("/realms/homes/uni/resume").then().statusCode(303)
                 .header("Location", containsString("done=resumed"));
-        assertEquals("resume uni", FakeServerApi.NETWORK_CALLS.getLast());
+        assertEquals("resume uni", FakeNetwork.NETWORK_CALLS.getLast());
         String gone = post(ada).when().post("/realms/homes/nope/drain").then().statusCode(303).extract()
                 .header("Location");
         assertTrue(gone.contains("problem=No+such+home+server"), gone);
@@ -613,7 +597,7 @@ class RealmsPageTest {
         assertTrue(pool.contains("Disconnect ends the session on its NAS"), "how a session's address is freed");
         post(ada).formParam("vs", "default").when().post("/realms/pools/vpn/leases/10.20.64.31/release").then()
                 .statusCode(303).header("Location", containsString("done=released"));
-        assertEquals("release vpn 10.20.64.31 virtual-server=default", FakeServerApi.NETWORK_CALLS.getLast());
+        assertEquals("release vpn 10.20.64.31 virtual-server=default", FakeNetwork.NETWORK_CALLS.getLast());
         assertTrue(audit.recent(50).stream().anyMatch(e -> e.sentence()
                 .equals("Released the held lease of 10.20.64.31 in pool vpn")));
         String refused = post(ada).when().post("/realms/pools/vpn/leases/10.20.64.17/release").then().statusCode(303)
@@ -624,29 +608,29 @@ class RealmsPageTest {
 
     @Test
     void howARealmNoEntryNamesIsDecidedIsShown() {
-        FakeServerApi.unknownRealms = "local";
+        FakeNetwork.unknownRealms = "local";
         assertTrue(get(session("vera"), "/realms").contains("decided here, by the identity stores"));
-        FakeServerApi.unknownRealms = "reject";
+        FakeNetwork.unknownRealms = "reject";
         try {
             assertTrue(get(session("vera"), "/realms").contains("rejected here, before any identity store is asked;"
                     + " decided here: example.org"));
         } finally {
-            FakeServerApi.unknownRealms = "local";
+            FakeNetwork.unknownRealms = "local";
         }
     }
 
     /** A pool that would give out a NAS client's address is refused; the form says what it gives before saving. */
     @Test
     void aPoolMeetingANasClientIsRefusedAndTheFormSaysWhatItGives() {
-        FakeServerApi.put("quay2", Map.of("accounting.port", "21981", "auth.port", "21980",
+        FakeVirtualServers.put("quay2", Map.of("accounting.port", "21981", "auth.port", "21980",
                 "auth.stores", "staff", "auth.store.staff.type", "file", "auth.store.staff.path", "/etc/staff"));
         String ada = session("ada");
-        int writes = FakeServerApi.WRITES.size();
+        int writes = FakeVirtualServers.WRITES.size();
         String refused = post(ada).formParam("virtualServer", "quay2").formParam("name", "near-core")
                 .formParam("kind", "ipv4").formParam("addresses", "10.8.0.250-10.8.1.20").formParam("lease", "5m")
                 .when().post("/realms/pools/new").then().statusCode(200).extract().asString();
         assertTrue(refused.contains("10.8.0.250 is in the network of NAS client core (10.8.0.0/24, default)")
-                && FakeServerApi.WRITES.size() == writes, "refused before the servers are asked: " + refused);
+                && FakeVirtualServers.WRITES.size() == writes, "refused before the servers are asked: " + refused);
 
         String clean = post(ada).formParam("virtualServer", "quay2").formParam("name", "branch2")
                 .formParam("kind", "ipv4").formParam("addresses", "10.70.0.10-10.70.0.15, 10.70.0.14-10.70.0.20")
@@ -669,8 +653,8 @@ class RealmsPageTest {
     /** One round of problems, the secret held instead of sent back, a virtual server chosen on purpose. */
     @Test
     void theRealmFormSaysEveryProblemAtOnceAndKeepsTheSecretOutOfThePage() {
-        FakeServerApi.put("pier2", Map.of("accounting.port", "21971", "auth.port", "21970"));
-        FakeServerApi.put("pier3", Map.of("accounting.port", "21973", "auth.port", "21972"));
+        FakeVirtualServers.put("pier2", Map.of("accounting.port", "21971", "auth.port", "21970"));
+        FakeVirtualServers.put("pier3", Map.of("accounting.port", "21973", "auth.port", "21972"));
         String ada = session("ada");
         String fresh = get(ada, "/realms/new");
         assertTrue(fresh.contains("<option value=\"\" selected>Choose a virtual server…</option>"),
@@ -687,12 +671,12 @@ class RealmsPageTest {
         assertFalse(first.contains("s3cret-typed"), "the secret is not sent back into the page");
         assertTrue(first.contains("placeholder=\"the one you typed is kept for this step\""), first);
 
-        int writes = FakeServerApi.WRITES.size();
+        int writes = FakeVirtualServers.WRITES.size();
         post(ada).formParam("virtualServer", "pier2").formParam("name", "partner2.example")
                 .formParam("home0.address", "192.0.2.40:1812").formParam("home0.transport", "udp")
                 .formParam("home0.secret", "").formParam("stripVlans", "on").formParam("confirmPassword", "ada").when().post("/realms/new").then()
                 .statusCode(200);
-        assertEquals(writes, FakeServerApi.WRITES.size(), "another realm's name: the held secret is not its");
+        assertEquals(writes, FakeVirtualServers.WRITES.size(), "another realm's name: the held secret is not its");
         // typed with an Operator-Name refused, then saved with it fixed and the secret field left empty
         String again = post(ada).formParam("virtualServer", "pier2").formParam("name", "partner3.example")
                 .formParam("home0.address", "192.0.2.40:1812").formParam("home0.transport", "udp")
@@ -728,7 +712,7 @@ class RealmsPageTest {
     /** An IPv6 pool counted before saving, a length it cannot give refused; an edit lists what it changes. */
     @Test
     void anIpv6PoolIsCountedAndAnEditSaysWhatItChanges() {
-        FakeServerApi.put("quay6", Map.of("accounting.port", "21961", "auth.port", "21960",
+        FakeVirtualServers.put("quay6", Map.of("accounting.port", "21961", "auth.port", "21960",
                 "auth.stores", "staff", "auth.store.staff.type", "file", "auth.store.staff.path", "/etc/staff"));
         String ada = session("ada");
         String counted = post(ada).formParam("virtualServer", "quay6").formParam("name", "v6").formParam("kind", "ipv6")
@@ -739,11 +723,11 @@ class RealmsPageTest {
                 .formParam("prefix", "2001:db8:40::/48").formParam("length", "24").when().post("/realms/pools/preview")
                 .then().statusCode(200).extract().asString();
         assertTrue(tooShort.contains("each gets a part of the pool&#39;s /48: /48 or longer"), tooShort);
-        int writes = FakeServerApi.WRITES.size();
+        int writes = FakeVirtualServers.WRITES.size();
         String refused = post(ada).formParam("virtualServer", "quay6").formParam("name", "v6").formParam("kind", "ipv6")
                 .formParam("prefix", "2001:db8:40::/48").formParam("length", "24").formParam("lease", "5m")
                 .when().post("/realms/pools/new").then().statusCode(200).extract().asString();
-        assertTrue(refused.contains("each gets a part of the pool") && FakeServerApi.WRITES.size() == writes,
+        assertTrue(refused.contains("each gets a part of the pool") && FakeVirtualServers.WRITES.size() == writes,
                 "refused on save too: " + refused);
 
         post(ada).formParam("virtualServer", "quay6").formParam("name", "v6").formParam("kind", "ipv6")
@@ -762,8 +746,8 @@ class RealmsPageTest {
     /** The port as the servers take it, everywhere; an address the servers would refuse said at once. */
     @Test
     void aHomeServersPortIsWrittenAndItsAddressCheckedAtOnce() {
-        FakeServerApi.put("pier6", Map.of("accounting.port", "21951", "auth.port", "21950"));
-        FakeServerApi.CERTS.put("partner-ca", new FakeServerApi.CertRow("ca", FakeServerApi.cert("Partner CA",
+        FakeVirtualServers.put("pier6", Map.of("accounting.port", "21951", "auth.port", "21950"));
+        FakeCertificates.CERTS.put("partner-ca", new FakeCertificates.CertRow("ca", FakeCertificates.cert("Partner CA",
                 "Partner CA", "AB:66", 300, true), "", 2));
         String ada = session("ada");
         String bad = post(ada).formParam("virtualServer", "pier6").formParam("name", "bad name!")
@@ -785,18 +769,18 @@ class RealmsPageTest {
                 && e.details().get("home servers").equals("192.0.2.20:2083 (RadSec), 192.0.2.21:1812")),
                 "the audit line has the port: " + audit.recent(3));
         // the panel names the RadSec home server's CA; an edit lists what it changes
-        FakeServerApi.EXTRA_PROXIES.add("{\"virtualServers\":[\"pier6\"],\"timeoutMillis\":3000,\"retries\":2,"
+        FakeNetwork.EXTRA_PROXIES.add("{\"virtualServers\":[\"pier6\"],\"timeoutMillis\":3000,\"retries\":2,"
                 + "\"deadAfterMillis\":30000,\"statusIntervalMillis\":10000,\"realms\":[{\"name\":\"tls.example\","
                 + "\"discover\":false,\"strip\":false,\"pool\":\"tls-example\",\"preProxyRemove\":[],"
                 + "\"postProxyRemove\":[]}],\"pools\":[{\"name\":\"tls-example\",\"type\":\"failover\","
                 + "\"servers\":[\"pier6-tls-example-1\"]}],\"homes\":["
-                + FakeServerApi.home("pier6-tls-example-1", "192.0.2.20", 2083, "tls", true, 5, 10, 10, 0)
+                + FakeNetwork.home("pier6-tls-example-1", "192.0.2.20", 2083, "tls", true, 5, 10, 10, 0)
                 + "],\"discovered\":[]}");
         try {
             String panel = get(ada, "/realms?selected=realm:tls.example");
             assertTrue(panel.contains("RadSec · trusted CA partner-ca"), "its CA: " + panel);
         } finally {
-            FakeServerApi.EXTRA_PROXIES.clear();
+            FakeNetwork.EXTRA_PROXIES.clear();
         }
         String bar = post(ada).formParam("virtualServer", "pier6").formParam("replacing", "tls-example")
                 .formParam("name", "tls.example").formParam("stripVlans", "on").formParam("strip", "on")
@@ -819,9 +803,9 @@ class RealmsPageTest {
     /** Every realm save asks for the password outside the 5 minutes: a realm decides who may log in. */
     @Test
     void savingARealmAsksForThePasswordKeepingWhatWasTyped() {
-        FakeServerApi.put("pier7", Map.of("accounting.port", "21941", "auth.port", "21940"));
+        FakeVirtualServers.put("pier7", Map.of("accounting.port", "21941", "auth.port", "21940"));
         String ada = session("ada");
-        int writes = FakeServerApi.WRITES.size();
+        int writes = FakeVirtualServers.WRITES.size();
         String ask = post(ada).formParam("virtualServer", "pier7").formParam("name", "plain.example")
                 .formParam("stripVlans", "on").formParam("home0.address", "192.0.2.50")
                 .formParam("home0.transport", "udp").formParam("home0.secret", "plain-secret")
@@ -836,7 +820,7 @@ class RealmsPageTest {
                 .formParam("home0.transport", "udp").formParam("confirmPassword", "nope")
                 .when().post("/realms/new").then().statusCode(200).extract().asString();
         assertTrue(wrong.contains("That password or code is not right.") && wrong.contains("value=\"plain.example\"")
-                && FakeServerApi.WRITES.size() == writes, "nothing saved, the edits kept: " + wrong);
+                && FakeVirtualServers.WRITES.size() == writes, "nothing saved, the edits kept: " + wrong);
         assertTrue(audit.recent(20).stream().anyMatch(e -> e.sentence().startsWith(
                 "Wrong password when confirming to add realm plain.example of virtual server pier7")),
                 "the wrong try names what it was for: " + audit.recent(3));

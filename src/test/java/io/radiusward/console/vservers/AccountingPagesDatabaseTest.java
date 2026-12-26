@@ -4,6 +4,7 @@
  */
 package io.radiusward.console.vservers;
 
+import static io.radiusward.console.TestForms.session;
 import static io.restassured.RestAssured.given;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -13,7 +14,6 @@ import io.quarkus.test.common.QuarkusTestResource;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.QuarkusTestProfile;
 import io.quarkus.test.junit.TestProfile;
-import io.radiusward.console.TestForms;
 import io.radiusward.console.session.SessionTokens;
 import java.sql.Connection;
 import java.sql.DriverManager;
@@ -23,7 +23,6 @@ import java.time.ZoneOffset;
 import jakarta.inject.Inject;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
@@ -111,19 +110,9 @@ class AccountingPagesDatabaseTest {
         }
     }
 
-    private static final AtomicInteger NEXT = new AtomicInteger();
-
-    private static String cookieOf(String name) {
-        return TestForms.form().header("X-Forwarded-For", "198.51.107." + (NEXT.incrementAndGet() % 250 + 1))
-                .formParam("name", name).formParam("password", name).redirects().follow(false).when()
-                .post("/login").getCookie(SessionTokens.COOKIE);
-    }
-
     /** A page with a link's query as the browser sends it: each parameter decoded once, not the string encoded again. */
     private static String getLink(String path, String query) {
-        String cookie = TestForms.form().header("X-Forwarded-For", "198.51.107." + (NEXT.incrementAndGet() % 250 + 1))
-                .formParam("name", "vera").formParam("password", "vera").redirects().follow(false).when()
-                .post("/login").getCookie(SessionTokens.COOKIE);
+        String cookie = session("vera");
         io.restassured.specification.RequestSpecification r = given().cookie(SessionTokens.COOKIE, cookie);
         for (String pair : query.split("&")) {
             String[] kv = pair.split("=", 2);
@@ -134,9 +123,7 @@ class AccountingPagesDatabaseTest {
     }
 
     private static String get(String path) {
-        String cookie = TestForms.form().header("X-Forwarded-For", "198.51.107." + (NEXT.incrementAndGet() % 250 + 1))
-                .formParam("name", "vera").formParam("password", "vera").redirects().follow(false).when()
-                .post("/login").getCookie(SessionTokens.COOKIE);
+        String cookie = session("vera");
         return given().cookie(SessionTokens.COOKIE, cookie).when().get(path).then().statusCode(200).extract().asString();
     }
 
@@ -191,12 +178,12 @@ class AccountingPagesDatabaseTest {
         assertTrue(ended.contains("<div class=\"status-strip\">") && ended.contains("Ended today <a href")
                 && ended.contains(">Where</th>") && ended.contains("&amp;from=%2Faccounting%2Fsessions%3Fq%3Dd.dupont"),
                 "its cards, and opening a session keeps the way back: " + ended);
-        String opened = given().cookie(SessionTokens.COOKIE, cookieOf("vera")).queryParam("session", E1)
+        String opened = given().cookie(SessionTokens.COOKIE, session("vera")).queryParam("session", E1)
                 .queryParam("from", "/accounting/sessions?q=dupont").when().get("/accounting?window=today").then().statusCode(200)
                 .extract().asString();
         assertTrue(opened.contains("<a class=\"btn small\" href=\"/accounting/sessions?q=dupont\">← Ended sessions</a>"),
                 opened);
-        assertFalse(given().cookie(SessionTokens.COOKIE, cookieOf("vera")).queryParam("session", E1)
+        assertFalse(given().cookie(SessionTokens.COOKIE, session("vera")).queryParam("session", E1)
                 .queryParam("from", "https://evil.example").when().get("/accounting?window=today").then().extract().asString()
                 .contains("← Ended sessions"),
                 "back leads to Ended sessions only");
@@ -430,7 +417,7 @@ class AccountingPagesDatabaseTest {
                 new String[] {"10", "30", "0", "30", "0", "13:00–13:00 · 0 ended badly · 0 ended normally", "", ""});
         assertEquals("12:00–13:00 · 0 ended badly · 3 ended normally", AccountingResource.lastWithSessions(bars),
                 "the label starts on the last slice that has sessions");
-        String slice = given().cookie(SessionTokens.COOKIE, cookieOf("vera")).queryParam("window", "custom")
+        String slice = given().cookie(SessionTokens.COOKIE, session("vera")).queryParam("window", "custom")
                 .queryParam("from", "2026-12-01T00:00").queryParam("to", "2026-12-31T00:00").queryParam("was", "today")
                 .when().get("/accounting/sessions").then().statusCode(200).extract().asString();
         assertTrue(slice.contains("Ended in the chosen time <b>") && slice.contains(">← today</a>")

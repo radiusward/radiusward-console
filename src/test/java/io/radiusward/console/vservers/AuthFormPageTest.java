@@ -4,6 +4,9 @@
  */
 package io.radiusward.console.vservers;
 
+import static io.radiusward.console.TestForms.get;
+import static io.radiusward.console.TestForms.post;
+import static io.radiusward.console.TestForms.session;
 import static io.restassured.RestAssured.given;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -11,15 +14,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.quarkus.test.common.QuarkusTestResource;
 import io.quarkus.test.junit.QuarkusTest;
-import io.radiusward.console.TestForms;
 import io.radiusward.console.audit.AuditEntry;
 import io.radiusward.console.audit.AuditLog;
 import io.radiusward.console.session.SessionTokens;
-import io.restassured.specification.RequestSpecification;
 import jakarta.inject.Inject;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -30,28 +30,11 @@ import org.junit.jupiter.api.Test;
 @QuarkusTestResource(value = FakeServerApi.class, restrictToAnnotatedClass = true)
 class AuthFormPageTest {
 
-    private static final AtomicInteger NEXT = new AtomicInteger();
-
     @Inject
     AuditLog audit;
 
-    private static String session(String name) {
-        return TestForms.form().header("X-Forwarded-For", "198.51.100." + (NEXT.incrementAndGet() % 250 + 1))
-                .formParam("name", name).formParam("password", name).redirects().follow(false).when().post("/login")
-                .getCookie(SessionTokens.COOKIE);
-    }
-
-    private static String get(String session, String path) {
-        return given().cookie(SessionTokens.COOKIE, session).when().get(path).then().statusCode(200).extract().asString();
-    }
-
-    private static RequestSpecification post(String session) {
-        return TestForms.form().cookie(SessionTokens.COOKIE, session).redirects().follow(false)
-                .header("X-Forwarded-For", "203.0.113." + (NEXT.incrementAndGet() % 250 + 1));
-    }
-
     private static String version(String name) {
-        return Long.toString(FakeServerApi.ROWS.get(name).version());
+        return Long.toString(FakeVirtualServers.ROWS.get(name).version());
     }
 
     private static Map<String, String> own(String name) {
@@ -65,7 +48,7 @@ class AuthFormPageTest {
 
     @Test
     void aVirtualServerGetsSettingsOfItsOwnWithASealedPasswordAndGivesThemUp() {
-        FakeServerApi.put("reef", Map.of("accounting.port", "22201"));
+        FakeVirtualServers.put("reef", Map.of("accounting.port", "22201"));
         String ada = session("ada");
         assertTrue(get(ada, "/vservers/reef/auth").contains("href=\"/vservers/reef/auth/edit?own=true\""),
                 "default's: the button to start its own");
@@ -93,12 +76,12 @@ class AuthFormPageTest {
         post(ada).formParams(withPassword).formParam("confirmPassword", "ada").when().post("/vservers/reef/auth/edit")
                 .then().statusCode(303);
 
-        String sent = FakeServerApi.WRITES.getLast();
+        String sent = FakeVirtualServers.WRITES.getLast();
         assertTrue(sent.contains("\"auth.stores\":\"staff\"") && sent.contains("\"auth.store.staff.type\":\"sql\"")
                 && sent.contains("\"auth.eap.methods\":\"peap\"") && sent.contains("\"auth.reject.delay\":\"2s\""), sent);
         assertFalse(sent.contains("\"settings\":{") && sent.substring(sent.indexOf("\"settings\":{"),
                 sent.indexOf('}', sent.indexOf("\"settings\":{"))).contains("s3cret-db"), "never in its settings");
-        assertTrue(FakeServerApi.VS_SECRET_WRITES.getLast().contains("\"auth.store.staff.password\":\"s3cret-db\""),
+        assertTrue(FakeVirtualServers.VS_SECRET_WRITES.getLast().contains("\"auth.store.staff.password\":\"s3cret-db\""),
                 "sent as a secret, sealed by the servers");
         List<AuditEntry> entries = audit.recent(200).stream().filter(e -> "reef".equals(e.objectId())).toList();
         assertTrue(entries.stream().anyMatch(e -> e.sentence().contains("Changed who may log in on virtual server reef")
@@ -114,15 +97,15 @@ class AuthFormPageTest {
         post(ada).formParam("version", version("reef")).formParam("settings", "default").formParam("totpMode", "x")
                 .formParam("totpDigits", "6").formParam("rejectDelay", "1s").formParam("confirmPassword", "ada")
                 .when().post("/vservers/reef/auth/edit").then().statusCode(303);
-        String back = FakeServerApi.WRITES.getLast();
+        String back = FakeVirtualServers.WRITES.getLast();
         assertTrue(back.contains("\"settings\":{\"accounting.port\":\"22201\"}"), "no auth.* left: " + back);
-        assertTrue(FakeServerApi.VS_SECRET_WRITES.getLast().contains("\"auth.store.staff.password\":null"),
-                FakeServerApi.VS_SECRET_WRITES.getLast());
+        assertTrue(FakeVirtualServers.VS_SECRET_WRITES.getLast().contains("\"auth.store.staff.password\":null"),
+                FakeVirtualServers.VS_SECRET_WRITES.getLast());
     }
 
     @Test
     void theFormSaysWhatIsMissingByStore() {
-        FakeServerApi.put("lagoon2", Map.of("accounting.port", "22211"));
+        FakeVirtualServers.put("lagoon2", Map.of("accounting.port", "22211"));
         String ada = session("ada");
         String page = post(ada).formParam("version", version("lagoon2")).formParam("settings", "own")
                 .formParam("store0.name", "Dir").formParam("store0.type", "ldap").formParam("store0.url", "dc1")
@@ -141,7 +124,7 @@ class AuthFormPageTest {
 
     @Test
     void aChangeTheServersCannotApplyIsNotCalledSaved() {
-        FakeServerApi.put("shoal", Map.of("accounting.port", "22221"));
+        FakeVirtualServers.put("shoal", Map.of("accounting.port", "22221"));
         String ada = session("ada");
         String page = post(ada).formParam("version", version("shoal")).formParam("settings", "own")
                 .formParam("store0.name", "users").formParam("store0.type", "file")
@@ -154,18 +137,18 @@ class AuthFormPageTest {
 
     @Test
     void checkItTriesAStoreWithTheValuesAsTypedWithoutSavingIt() {
-        FakeServerApi.put("atoll", Map.of("accounting.port", "22231"));
+        FakeVirtualServers.put("atoll", Map.of("accounting.port", "22231"));
         String ada = session("ada");
-        long version = FakeServerApi.ROWS.get("atoll").version();
+        long version = FakeVirtualServers.ROWS.get("atoll").version();
         String reached = post(ada).formParam("settings", "own").formParam("store0.name", "staff")
                 .formParam("store0.type", "sql").formParam("store0.url", "jdbc:postgresql://db/radius")
                 .formParam("store0.user", "radius").formParam("store0.password", "typed-pw")
                 .when().post("/vservers/atoll/auth/store-check?store=0").then().statusCode(200).extract().asString();
         assertTrue(reached.contains("reached") && reached.contains("in 12 ms"), reached);
-        String asked = FakeServerApi.STORE_CHECKS.getLast();
+        String asked = FakeVirtualServers.STORE_CHECKS.getLast();
         assertTrue(asked.contains("\"store\":\"staff\"") && asked.contains("\"url\":\"jdbc:postgresql://db/radius\"")
                 && asked.contains("\"secrets\":{\"password\":\"typed-pw\"}"), asked);
-        assertTrue(FakeServerApi.ROWS.get("atoll").version() == version, "nothing saved");
+        assertTrue(FakeVirtualServers.ROWS.get("atoll").version() == version, "nothing saved");
 
         String missing = post(ada).formParam("settings", "own").formParam("store0.name", "users")
                 .formParam("store0.type", "file").formParam("store0.path", "/missing/users")
@@ -195,7 +178,7 @@ class AuthFormPageTest {
                 && accepted.contains("not leased in a test") && accepted.contains("Tunnel-Private-Group-Id = 100")
                 && accepted.contains("If accepted, the network would get"), accepted);
         assertFalse(accepted.contains("arctangent"), "the password is not shown back");
-        String sent = FakeServerApi.LOGIN_TESTS.getLast();
+        String sent = FakeVirtualServers.LOGIN_TESTS.getLast();
         assertTrue(sent.contains("\"nas\":\"hotel\"")
                 && sent.contains("\"Called-Station-Id\":\"00-11-22-33-44-55:Harbour\""), sent);
         List<AuditEntry> entries = audit.recent(200).stream().filter(e -> "harbour".equals(e.objectId())).toList();
@@ -217,8 +200,8 @@ class AuthFormPageTest {
 
     @Test
     void eapsCertificateIsPickedFromCertificatesOrGivenAsAFileWithItsKey() {
-        FakeServerApi.certificatesFixture();
-        FakeServerApi.put("atoll", Map.of("accounting.port", "22301"));
+        FakeCertificates.certificatesFixture();
+        FakeVirtualServers.put("atoll", Map.of("accounting.port", "22301"));
         String ada = session("ada");
         String form = get(ada, "/vservers/atoll/auth/edit?own=true");
         assertTrue(form.contains("<select name=\"eapSource\">")
@@ -244,7 +227,7 @@ class AuthFormPageTest {
         fields.put("confirmPassword", "ada"); // its own authentication: confirmed
         var saved = post(ada).formParams(fields).when().post("/vservers/atoll/auth/edit");
         assertEquals(303, saved.statusCode(), saved.asString());
-        String sent = FakeServerApi.WRITES.getLast();
+        String sent = FakeVirtualServers.WRITES.getLast();
         assertTrue(sent.contains("\"auth.eap.tls.certificate\":\"db:guest.harbour\"")
                 && sent.contains("\"auth.eap.tls.ca\":\"db:harbour-devices\"") && !sent.contains("auth.eap.tls.key")
                 && !sent.contains("atoll.pem"), "the stored ones, no key file: " + sent);
@@ -254,8 +237,8 @@ class AuthFormPageTest {
 
     @Test
     void defaultsEapCertificateIsOfferedByNameAndWrittenAsItsFilesKeyIncluded() {
-        FakeServerApi.certificatesFixture();
-        FakeServerApi.put("lagoon9", Map.of("accounting.port", "22401"));
+        FakeCertificates.certificatesFixture();
+        FakeVirtualServers.put("lagoon9", Map.of("accounting.port", "22401"));
         String ada = session("ada");
         String form = get(ada, "/vservers/lagoon9/auth/edit?own=true");
         assertTrue(form.contains("<option value=\"default\">radius.example.org — default&#39;s EAP certificate (file)</option>")
@@ -276,7 +259,7 @@ class AuthFormPageTest {
                 Map.entry("confirmPassword", "ada")));
         var saved = post(ada).formParams(fields).when().post("/vservers/lagoon9/auth/edit");
         assertEquals(303, saved.statusCode(), saved.asString());
-        String sent = FakeServerApi.WRITES.getLast();
+        String sent = FakeVirtualServers.WRITES.getLast();
         assertTrue(sent.contains("\"auth.eap.tls.certificate\":\"/etc/radiusward/tls/eap.pem\"")
                 && sent.contains("\"auth.eap.tls.key\":\"/etc/radiusward/tls/eap.key\"")
                 && sent.contains("\"auth.eap.tls.ca\":\"/etc/radiusward/tls/users-ca.pem\""),
@@ -288,15 +271,15 @@ class AuthFormPageTest {
         fields.put("eapSource", "default:radsec");
         var radsec = post(ada).formParams(fields).when().post("/vservers/lagoon9/auth/edit");
         assertEquals(303, radsec.statusCode(), radsec.asString());
-        assertTrue(FakeServerApi.WRITES.getLast().contains("\"auth.eap.tls.certificate\":\"/etc/radiusward/tls/radsec.pem\"")
-                && FakeServerApi.WRITES.getLast().contains("\"auth.eap.tls.key\":\"/etc/radiusward/tls/radsec.key\""),
+        assertTrue(FakeVirtualServers.WRITES.getLast().contains("\"auth.eap.tls.certificate\":\"/etc/radiusward/tls/radsec.pem\"")
+                && FakeVirtualServers.WRITES.getLast().contains("\"auth.eap.tls.key\":\"/etc/radiusward/tls/radsec.key\""),
                 "default's RadSec certificate for EAP: its files, key included");
     }
 
     /** "Who may log in": what saving changes, listed in the save bar before it is saved, refreshed as it is filled in. */
     @Test
     void theFormSaysWhatChangesBeforeSaving() {
-        FakeServerApi.put("jetty", Map.of("accounting.port", "22801", "auth.port", "22800", "auth.stores", "local",
+        FakeVirtualServers.put("jetty", Map.of("accounting.port", "22801", "auth.port", "22800", "auth.stores", "local",
                 "auth.store.local.type", "file", "auth.store.local.path", "/etc/radiusward/users", "auth.pools",
                 "jetty-pool", "auth.pool.jetty-pool.range", "10.66.0.10-10.66.0.20"));
         String ada = session("ada");
@@ -312,8 +295,8 @@ class AuthFormPageTest {
                 && back.contains("<span class=\"badge bad\">removed</span> its IP pool jetty-pool")
                 && back.contains("<span class=\"badge ok\">added</span> default&#39;s users can log in here"),
                 "back to default's: what goes, what comes: " + back);
-        int writes = FakeServerApi.WRITES.size();
-        assertEquals(writes, FakeServerApi.WRITES.size(), "nothing saved");
+        int writes = FakeVirtualServers.WRITES.size();
+        assertEquals(writes, FakeVirtualServers.WRITES.size(), "nothing saved");
         given().cookie(SessionTokens.COOKIE, session("vera")).contentType("application/x-www-form-urlencoded")
                 .formParam("settings", "default").redirects().follow(false).when().post("/vservers/jetty/auth/changes")
                 .then().statusCode(org.hamcrest.Matchers.anyOf(org.hamcrest.Matchers.is(403),
@@ -323,11 +306,11 @@ class AuthFormPageTest {
     /** Choosing an EAP certificate from another CA: the save bar warns, as Renew does. */
     @Test
     void anEapCertificateFromAnotherCaIsWarnedOf() {
-        FakeServerApi.CERTS.put("eap-one", new FakeServerApi.CertRow("server", FakeServerApi.cert("radius.one.example",
+        FakeCertificates.CERTS.put("eap-one", new FakeCertificates.CertRow("server", FakeCertificates.cert("radius.one.example",
                 "CA One", "AB:01", 200, false), "", 3));
-        FakeServerApi.CERTS.put("eap-two", new FakeServerApi.CertRow("server", FakeServerApi.cert("radius.two.example",
+        FakeCertificates.CERTS.put("eap-two", new FakeCertificates.CertRow("server", FakeCertificates.cert("radius.two.example",
                 "CA Two", "AB:02", 200, false), "", 4));
-        FakeServerApi.put("pier9", Map.of("accounting.port", "22901", "auth.port", "22900", "auth.stores", "local",
+        FakeVirtualServers.put("pier9", Map.of("accounting.port", "22901", "auth.port", "22900", "auth.stores", "local",
                 "auth.store.local.type", "file", "auth.store.local.path", "/etc/radiusward/users", "auth.eap.methods",
                 "peap", "auth.eap.tls.certificate", "db:eap-one"));
         String ada = session("ada");

@@ -4,19 +4,18 @@
  */
 package io.radiusward.console.vservers;
 
-import static io.restassured.RestAssured.given;
+import static io.radiusward.console.TestForms.get;
+import static io.radiusward.console.TestForms.post;
+import static io.radiusward.console.TestForms.session;
 import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.quarkus.test.common.QuarkusTestResource;
 import io.quarkus.test.junit.QuarkusTest;
-import io.radiusward.console.TestForms;
 import io.radiusward.console.audit.AuditEntry;
 import io.radiusward.console.audit.AuditLog;
-import io.radiusward.console.session.SessionTokens;
 import jakarta.inject.Inject;
-import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -26,36 +25,19 @@ import org.junit.jupiter.api.Test;
 @QuarkusTestResource(value = FakeServerApi.class, restrictToAnnotatedClass = true)
 class DirectoryUsersPageTest {
 
-    private static final AtomicInteger NEXT = new AtomicInteger();
-
     @Inject
     AuditLog audit;
 
-    private static String session(String name) {
-        return TestForms.form().header("X-Forwarded-For", "198.51.100." + (NEXT.incrementAndGet() % 250 + 1))
-                .formParam("name", name).formParam("password", name).redirects().follow(false).when().post("/login")
-                .getCookie(SessionTokens.COOKIE);
-    }
-
-    private static String get(String session, String path) {
-        return given().cookie(SessionTokens.COOKIE, session).when().get(path).then().statusCode(200).extract().asString();
-    }
-
-    private static io.restassured.specification.RequestSpecification post(String session) {
-        return TestForms.form().cookie(SessionTokens.COOKIE, session).redirects().follow(false)
-                .header("X-Forwarded-For", "203.0.113." + (NEXT.incrementAndGet() % 250 + 1));
-    }
-
     @BeforeEach
     void on() {
-        FakeServerApi.WITH_DIRECTORY.set(true);
-        FakeServerApi.USERS.clear();
-        FakeServerApi.USER_WRITES.clear();
+        FakeUsers.WITH_DIRECTORY.set(true);
+        FakeUsers.USERS.clear();
+        FakeUsers.USER_WRITES.clear();
     }
 
     @AfterEach
     void off() {
-        FakeServerApi.WITH_DIRECTORY.set(false);
+        FakeUsers.WITH_DIRECTORY.set(false);
     }
 
     @Test
@@ -78,10 +60,10 @@ class DirectoryUsersPageTest {
                 && sure.contains("the directory is not changed"), sure);
         String wrong = post(ada).formParam("store", "ad").formParam("confirmPassword", "nope").when()
                 .post("/users/c.dupont/block").then().statusCode(200).extract().asString();
-        assertTrue(wrong.contains("That password or code is not right.") && FakeServerApi.USER_WRITES.isEmpty());
+        assertTrue(wrong.contains("That password or code is not right.") && FakeUsers.USER_WRITES.isEmpty());
         post(ada).formParam("store", "ad").formParam("confirmPassword", "ada").when().post("/users/c.dupont/block")
                 .then().statusCode(303).header("Location", containsString("done=blocked&name=c.dupont"));
-        String sent = FakeServerApi.USER_WRITES.getLast();
+        String sent = FakeUsers.USER_WRITES.getLast();
         assertTrue(sent.startsWith("POST /users/staff null ") && sent.contains("\"name\":\"c.dupont\"")
                 && sent.contains("\"disabled\":\"true\"") && sent.contains("\"logsInWith\":\"certificate\"")
                 && !sent.contains("generatePassword"), "a refusing entry without a password: " + sent);
@@ -91,7 +73,7 @@ class DirectoryUsersPageTest {
 
         post(ada).formParam("store", "ad").formParam("confirmPassword", "ada").when().post("/users/c.dupont/unblock")
                 .then().statusCode(303).header("Location", containsString("done=unblocked"));
-        assertTrue(FakeServerApi.USER_WRITES.getLast().startsWith("DELETE /users/staff/c.dupont 1"));
-        assertFalse(FakeServerApi.USERS.containsKey("c.dupont"));
+        assertTrue(FakeUsers.USER_WRITES.getLast().startsWith("DELETE /users/staff/c.dupont 1"));
+        assertFalse(FakeUsers.USERS.containsKey("c.dupont"));
     }
 }
