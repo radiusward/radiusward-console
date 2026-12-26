@@ -70,28 +70,28 @@ class AccountingDataTest {
                     + " (gen_random_uuid(), " + hall + ", 'OLD', 'b.nowak', null, null, now() - interval '70 days',"
                     + " now() - interval '70 days', now() - interval '70 days', 60, 1, 1, 0, null, null, 'default')");
             try (Connection c = db.getConnection()) {
-                List<AccountingData.Record> all = AccountingData.records(c,
-                        new AccountingData.RecordFilter("", "", "", "15m", "", null), UTC, names, 50);
-                assertEquals(List.of(5L, 4L, 3L, 2L), all.stream().map(AccountingData.Record::position).toList(),
+                List<AccountingRecords.Record> all = AccountingRecords.records(c,
+                        new AccountingRecords.RecordFilter("", "", "", "15m", "", null), UTC, names, 50);
+                assertEquals(List.of(5L, 4L, 3L, 2L), all.stream().map(AccountingRecords.Record::position).toList(),
                         "the last 15 minutes, newest first");
                 assertEquals("bras-east-1", all.get(1).nas(), "an entry with its own id");
                 assertEquals("Accounting-On", all.get(1).typeText());
                 assertEquals("User-Request", all.get(2).causeText());
                 assertEquals("15 m", all.get(2).timeText());
-                assertEquals(List.of(3L), positions(c, new AccountingData.RecordFilter("stop", "", "", "today", "",
+                assertEquals(List.of(3L), positions(c, new AccountingRecords.RecordFilter("stop", "", "", "today", "",
                         null), names));
-                assertEquals(List.of(4L), positions(c, new AccountingData.RecordFilter("on-off", "", "", "today", "",
+                assertEquals(List.of(4L), positions(c, new AccountingRecords.RecordFilter("on-off", "", "", "today", "",
                         null), names));
-                assertEquals(List.of(5L), positions(c, new AccountingData.RecordFilter("", "", "harbour", "today", "",
+                assertEquals(List.of(5L), positions(c, new AccountingRecords.RecordFilter("", "", "harbour", "today", "",
                         null), names));
-                assertEquals(List.of(4L), positions(c, new AccountingData.RecordFilter("", "bras-east-1", "", "today",
+                assertEquals(List.of(4L), positions(c, new AccountingRecords.RecordFilter("", "bras-east-1", "", "today",
                         "", null), names));
-                assertEquals(List.of(3L, 2L, 1L), positions(c, new AccountingData.RecordFilter("", "", "", "15m", S1,
+                assertEquals(List.of(3L, 2L, 1L), positions(c, new AccountingRecords.RecordFilter("", "", "", "15m", S1,
                         null), names), "one session's records, however old");
-                assertEquals(List.of(2L, 1L), positions(c, new AccountingData.RecordFilter("", "", "", "today", "",
+                assertEquals(List.of(2L, 1L), positions(c, new AccountingRecords.RecordFilter("", "", "", "today", "",
                         3L), names), "older than a page");
 
-                AccountingData.Cards cards = AccountingData.cards(c, "", UTC, names);
+                AccountingRecords.Cards cards = AccountingRecords.cards(c, "", UTC, names);
                 assertEquals(4, cards.endedToday(), "ended today: not the open one or the one 70 days ago");
                 assertEquals(1, cards.byRestart());
                 assertEquals(1, cards.byIdle());
@@ -99,28 +99,28 @@ class AccountingDataTest {
                 assertEquals("bras-east-1", cards.idleTopNas());
                 assertEquals("100", cards.idleTopShare());
                 assertEquals(2 / 60.0, cards.perSecond(), 1e-9, "two records in the last minute");
-                assertEquals(1, AccountingData.cards(c, "harbour", UTC, names).endedToday(), "one virtual server's");
+                assertEquals(1, AccountingRecords.cards(c, "harbour", UTC, names).endedToday(), "one virtual server's");
 
-                assertEquals(List.of("B1", "B2", "A1"), ended(c, new AccountingData.EndedFilter("", "", "", "default",
+                assertEquals(List.of("B1", "B2", "A1"), ended(c, new EndedSessions.EndedFilter("", "", "", "default",
                         "today", 0), names), "default's ended today, newest first");
-                assertEquals(List.of("B2"), ended(c, new AccountingData.EndedFilter("", "idle", "", "", "today", 0),
+                assertEquals(List.of("B2"), ended(c, new EndedSessions.EndedFilter("", "idle", "", "", "today", 0),
                         names));
-                assertEquals(List.of("B1"), ended(c, new AccountingData.EndedFilter("", "restart", "", "", "today", 0),
+                assertEquals(List.of("B1"), ended(c, new EndedSessions.EndedFilter("", "restart", "", "", "today", 0),
                         names));
-                assertEquals(List.of("C1", "A1"), ended(c, new AccountingData.EndedFilter("", "stop", "", "", "today",
+                assertEquals(List.of("C1", "A1"), ended(c, new EndedSessions.EndedFilter("", "stop", "", "", "today",
                         0), names));
-                assertEquals(List.of("A1"), ended(c, new AccountingData.EndedFilter("84:63:b0", "", "", "", "today",
+                assertEquals(List.of("A1"), ended(c, new EndedSessions.EndedFilter("84:63:b0", "", "", "", "today",
                         0), names), "a MAC however it is written");
                 List<Object> args = new ArrayList<>();
-                AccountingData.Ended a1 = AccountingData.ended(c, AccountingData.endedWhere(new AccountingData
+                EndedSessions.Ended a1 = EndedSessions.ended(c, EndedSessions.endedWhere(new EndedSessions
                         .EndedFilter("A1", "", "", "", "today", 0), UTC, names, args), args, names, 5, 0).getFirst();
                 assertEquals("Stop", a1.howText());
                 assertEquals("User-Request", a1.howDetail());
-                assertTrue(AccountingData.endedCsv(List.of(a1)).contains(",Stop (User-Request)\r\n"));
+                assertTrue(EndedSessions.endedCsv(List.of(a1)).contains(",Stop (User-Request)\r\n"));
 
-                List<AccountingData.Usage> usage = AccountingData.usage(c, new AccountingData.UsageFilter("", "", ""),
+                List<UserUsage.Usage> usage = UserUsage.usage(c, new UserUsage.UsageFilter("", "", ""),
                         UTC, 50);
-                AccountingData.Usage bob = usage.stream().filter(u -> u.user().equals("b.nowak")
+                UserUsage.Usage bob = usage.stream().filter(u -> u.user().equals("b.nowak")
                         && u.virtualServer().equals("default")).findFirst().orElseThrow();
                 assertEquals(2, bob.sessions(), "this month's: the ended one and the open one, not 70 days ago");
                 assertEquals(1020, bob.seconds());
@@ -129,10 +129,10 @@ class AccountingDataTest {
                 assertEquals("b.nowak", usage.getFirst().user(), "most data first");
                 assertTrue(usage.stream().anyMatch(u -> u.user().equals("b.nowak") && u.virtualServer().equals(
                         "harbour")), "the same name on another virtual server: another row");
-                assertEquals(1, AccountingData.usage(c, new AccountingData.UsageFilter("", "harbour", ""), UTC, 50)
+                assertEquals(1, UserUsage.usage(c, new UserUsage.UsageFilter("", "harbour", ""), UTC, 50)
                         .size());
-                String anonymous = AccountingData.usageCsv(usage, true);
-                assertTrue(!anonymous.contains("b.nowak") && anonymous.contains(AccountingData.anonymous("b.nowak")),
+                String anonymous = UserUsage.usageCsv(usage, true);
+                assertTrue(!anonymous.contains("b.nowak") && anonymous.contains(UserUsage.anonymous("b.nowak")),
                         anonymous);
             }
         } finally {
@@ -140,15 +140,15 @@ class AccountingDataTest {
         }
     }
 
-    private static List<Long> positions(Connection c, AccountingData.RecordFilter f, Map<Integer, String> names)
+    private static List<Long> positions(Connection c, AccountingRecords.RecordFilter f, Map<Integer, String> names)
             throws Exception {
-        return AccountingData.records(c, f, UTC, names, 50).stream().map(AccountingData.Record::position).toList();
+        return AccountingRecords.records(c, f, UTC, names, 50).stream().map(AccountingRecords.Record::position).toList();
     }
 
-    private static List<String> ended(Connection c, AccountingData.EndedFilter f, Map<Integer, String> names)
+    private static List<String> ended(Connection c, EndedSessions.EndedFilter f, Map<Integer, String> names)
             throws Exception {
         List<Object> args = new ArrayList<>();
-        String where = AccountingData.endedWhere(f, UTC, names, args);
+        String where = EndedSessions.endedWhere(f, UTC, names, args);
         List<String> ids = new ArrayList<>();
         try (var st = c.prepareStatement("SELECT acct_session_id FROM accounting_session" + where
                 + " ORDER BY stopped_at DESC")) {

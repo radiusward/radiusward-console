@@ -923,7 +923,7 @@ public class LoginLog {
                     ending = cause == VirtualServerAccounting.IDLE_TIMEOUT ? "Stop lost"
                             : cause == VirtualServerAccounting.NAS_RESTART ? "NAS restart"
                             : cause == VirtualServerAccounting.OPERATOR ? "Closed by an operator"
-                            : term == null ? "Stop" : AccountingData.cause(term);
+                            : term == null ? "Stop" : TerminateCauses.cause(term);
                 }
                 return new SessionOf(r.getString(1), stopped == null, stopped == null ? null : stopped.toInstant(),
                         ending);

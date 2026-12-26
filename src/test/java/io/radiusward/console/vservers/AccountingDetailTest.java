@@ -75,7 +75,7 @@ class AccountingDetailTest {
             try (Connection c = db.getConnection()) {
                 // part of a user, a MAC however written, an address, a session id: when asked
                 for (String q : List.of("dupont", "84:63:b0:e4", "8463.b0e4", "10.21.14", "A1")) {
-                    AccountingData.RecordFilter part = new AccountingData.RecordFilter(q, "", "", "", "today", null, null,
+                    AccountingRecords.RecordFilter part = new AccountingRecords.RecordFilter(q, "", "", "", "today", null, null,
                             "", null, true);
                     assertEquals("part", part.searchKind(), q);
                     assertEquals(List.of(10L), positions(c, part, names), q);
@@ -85,7 +85,7 @@ class AccountingDetailTest {
                 assertEquals(List.of(), positions(c, search("dupont", "today", null, null), names),
                         "part of a name is not searched unless asked");
                 assertEquals("mac", search("8463.b0e4.b2ba", "today", null, null).searchKind());
-                assertEquals("8463b0e4b2ba", AccountingData.wholeMac("84-63-B0-E4-B2-BA"));
+                assertEquals("8463b0e4b2ba", AccountingRecords.wholeMac("84-63-B0-E4-B2-BA"));
                 assertEquals("address", search("10.21.14.204", "today", null, null).searchKind());
                 assertEquals(List.of(10L), positions(c, search("10.21.14.204", "today", null, null), names));
                 assertEquals("address", search("2001:db8::1", "today", null, null).searchKind());
@@ -94,7 +94,7 @@ class AccountingDetailTest {
                         "not 10.21.0.14, as Java reads three parts");
                 assertEquals(List.of(), positions(c, search("nobody", "7d", null, null), names));
                 assertFalse(search("dupont", "15m", null, null).live(), "a search does not follow new records");
-                assertTrue(new AccountingData.RecordFilter("", "", "", "15m", "", null).live());
+                assertTrue(new AccountingRecords.RecordFilter("", "", "", "15m", "", null).live());
                 // a custom time: from and to
                 assertEquals(List.of(10L), positions(c, search("", "custom", now.minus(Duration.ofMinutes(30)), null),
                         names));
@@ -102,7 +102,7 @@ class AccountingDetailTest {
                         now.minus(Duration.ofHours(1))), names), "before the chosen end only");
 
                 // a record opened: when sent and committed, from where, all its attributes
-                AccountingData.RecordDetail d = AccountingData.record(c, LocalDate.now(UTC), E1, names);
+                AccountingRecords.RecordDetail d = AccountingRecords.record(c, LocalDate.now(UTC), E1, names);
                 assertEquals("1.5 s later", d.delayText());
                 assertEquals("10.0.4.17", d.nasIp());
                 assertEquals(2, d.serverId());
@@ -119,40 +119,40 @@ class AccountingDetailTest {
                 assertEquals("12", attrs.get("NAS-Port"));
                 assertEquals("User-Name", d.attributes().getFirst().name(), "the typed ones first");
                 assertTrue(d.attributesText().contains("NAS-Port = 12\n"), d.attributesText());
-                assertNull(AccountingData.record(c, LocalDate.now(UTC), UUID.randomUUID(), names), "not there");
+                assertNull(AccountingRecords.record(c, LocalDate.now(UTC), UUID.randomUUID(), names), "not there");
                 assertEquals(LocalDate.now(UTC) + "_" + E1, d.record().id());
-                assertEquals(List.of(new AccountingData.Attribute("(not readable)", "{oops")),
-                        AccountingData.attributes("{oops"));
+                assertEquals(List.of(new AccountingRecords.Attribute("(not readable)", "{oops")),
+                        AccountingRecords.attributes("{oops"));
 
                 // ended sessions in a custom time
-                assertEquals(List.of("S-NEW"), ended(c, new AccountingData.EndedFilter("", "", "", "", "custom",
+                assertEquals(List.of("S-NEW"), ended(c, new EndedSessions.EndedFilter("", "", "", "", "custom",
                         now.minus(Duration.ofMinutes(30)), null, 0), names));
-                assertEquals(List.of("S-OLD"), ended(c, new AccountingData.EndedFilter("", "", "", "", "custom",
+                assertEquals(List.of("S-OLD"), ended(c, new EndedSessions.EndedFilter("", "", "", "", "custom",
                         now.minus(Duration.ofHours(4)), now.minus(Duration.ofHours(1)), 0), names));
 
                 // usage: groups of the latest accepted login in the period, a group filter, a custom period
                 LocalDate today = LocalDate.now(UTC);
-                AccountingData.UsageFilter period = new AccountingData.UsageFilter("custom", "", "", "",
+                UserUsage.UsageFilter period = new UserUsage.UsageFilter("custom", "", "", "",
                         today.minusDays(1), today);
-                List<AccountingData.Usage> rows = AccountingData.usage(c, period, UTC, 50, true);
+                List<UserUsage.Usage> rows = UserUsage.usage(c, period, UTC, 50, true);
                 assertEquals(2, rows.size());
                 Instant from = period.from(UTC);
                 Instant to = period.to(UTC);
                 Map<String, String> groups = new java.util.HashMap<>();
-                AccountingData.withGroups(c, rows, from, to).forEach(u -> groups.put(u.user(), u.groups()));
+                UserUsage.withGroups(c, rows, from, to).forEach(u -> groups.put(u.user(), u.groups()));
                 assertEquals("staff,vpn", groups.get("c.dupont"), "the latest accept's, not the reject's");
                 assertNull(groups.get("f.rossi"), "in no group");
-                assertEquals(List.of("guest", "staff", "vpn"), AccountingData.groupsSeen(c, from, to),
+                assertEquals(List.of("guest", "staff", "vpn"), UserUsage.groupsSeen(c, from, to),
                         "accepted logins' groups only");
-                assertEquals(List.of("c.dupont"), AccountingData.usage(c, new AccountingData.UsageFilter("custom", "",
-                        "", "guest", today.minusDays(1), today), UTC, 50, true).stream().map(AccountingData.Usage::user)
+                assertEquals(List.of("c.dupont"), UserUsage.usage(c, new UserUsage.UsageFilter("custom", "",
+                        "", "guest", today.minusDays(1), today), UTC, 50, true).stream().map(UserUsage.Usage::user)
                         .toList(), "in that group at an accepted login in the period, even if not at the latest");
-                assertEquals(List.of(), AccountingData.usage(c, new AccountingData.UsageFilter("custom", "", "",
+                assertEquals(List.of(), UserUsage.usage(c, new UserUsage.UsageFilter("custom", "", "",
                         "banned", today.minusDays(1), today), UTC, 50, true), "a rejected login's group is not one");
-                assertEquals(List.of(), AccountingData.usage(c, new AccountingData.UsageFilter("custom", "", "", "",
+                assertEquals(List.of(), UserUsage.usage(c, new UserUsage.UsageFilter("custom", "", "", "",
                         today.plusDays(1), today.plusDays(2)), UTC, 50, true), "nothing started in the future");
-                assertTrue(AccountingData.usageCsv(AccountingData.withGroups(c, rows, from, to), false)
-                        .contains(",\"staff,vpn\"\r\n") || AccountingData.usageCsv(AccountingData.withGroups(c, rows,
+                assertTrue(UserUsage.usageCsv(UserUsage.withGroups(c, rows, from, to), false)
+                        .contains(",\"staff,vpn\"\r\n") || UserUsage.usageCsv(UserUsage.withGroups(c, rows,
                                 from, to), false).contains(",staff,vpn\r\n"), "groups in the CSV");
             }
         } finally {
@@ -160,19 +160,19 @@ class AccountingDetailTest {
         }
     }
 
-    private static AccountingData.RecordFilter search(String q, String window, Instant from, Instant to) {
-        return new AccountingData.RecordFilter(q, "", "", "", window, from, to, "", null);
+    private static AccountingRecords.RecordFilter search(String q, String window, Instant from, Instant to) {
+        return new AccountingRecords.RecordFilter(q, "", "", "", window, from, to, "", null);
     }
 
-    private static List<Long> positions(Connection c, AccountingData.RecordFilter f, Map<Integer, String> names)
+    private static List<Long> positions(Connection c, AccountingRecords.RecordFilter f, Map<Integer, String> names)
             throws Exception {
-        return AccountingData.records(c, f, UTC, names, 50).stream().map(AccountingData.Record::position).toList();
+        return AccountingRecords.records(c, f, UTC, names, 50).stream().map(AccountingRecords.Record::position).toList();
     }
 
-    private static List<String> ended(Connection c, AccountingData.EndedFilter f, Map<Integer, String> names)
+    private static List<String> ended(Connection c, EndedSessions.EndedFilter f, Map<Integer, String> names)
             throws Exception {
         List<Object> args = new java.util.ArrayList<>();
-        String where = AccountingData.endedWhere(f, UTC, names, args);
+        String where = EndedSessions.endedWhere(f, UTC, names, args);
         List<String> ids = new java.util.ArrayList<>();
         try (var st = c.prepareStatement("SELECT acct_session_id FROM accounting_session" + where
                 + " ORDER BY stopped_at DESC")) {
@@ -190,7 +190,7 @@ class AccountingDetailTest {
 
     @Test
     void anIpv6PrefixReadsAsAnAddressNotAsBase64() {
-        java.util.function.Function<byte[], String> prefix = raw -> AccountingData.ipv6Prefix(
+        java.util.function.Function<byte[], String> prefix = raw -> AccountingRecords.ipv6Prefix(
                 new io.vertx.core.json.JsonObject().put("base64", java.util.Base64.getEncoder().encodeToString(raw)));
         org.junit.jupiter.api.Assertions.assertEquals("2001:db8:a:100::/56",
                 prefix.apply(new byte[] {0, 56, 0x20, 0x01, 0x0d, (byte) 0xb8, 0, 0x0a, 0x01}));
@@ -202,12 +202,12 @@ class AccountingDetailTest {
         one[0] = (byte) 0xfe;
         one[1] = (byte) 0x80;
         one[15] = 1;
-        org.junit.jupiter.api.Assertions.assertEquals("fe80::1", AccountingData.ipv6Text(one));
+        org.junit.jupiter.api.Assertions.assertEquals("fe80::1", AccountingRecords.ipv6Text(one));
         byte[] mid = {0x20, 0x01, 0x0d, (byte) 0xb8, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1};
-        org.junit.jupiter.api.Assertions.assertEquals("2001:db8::1:0:0:1", AccountingData.ipv6Text(mid),
+        org.junit.jupiter.api.Assertions.assertEquals("2001:db8::1:0:0:1", AccountingRecords.ipv6Text(mid),
                 "the first of the longest runs of zeros, as RFC 5952 says");
-        org.junit.jupiter.api.Assertions.assertEquals(java.util.List.of(new AccountingData.Attribute(
-                "Delegated-IPv6-Prefix", "2001:db8:a:100::/56")), AccountingData.attributes(
+        org.junit.jupiter.api.Assertions.assertEquals(java.util.List.of(new AccountingRecords.Attribute(
+                "Delegated-IPv6-Prefix", "2001:db8:a:100::/56")), AccountingRecords.attributes(
                         "{\"Delegated-IPv6-Prefix\":[{\"base64\":\"ADggAQ24AAoB\"}]}"), "in the panel too");
     }
 }

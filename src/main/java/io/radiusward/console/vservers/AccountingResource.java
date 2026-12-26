@@ -31,8 +31,17 @@ import java.util.Map;
 @RolesAllowed(Roles.VIEWER)
 public class AccountingResource {
 
+    /** Rows of an export, at most. */
+    static final int EXPORT_MAX = 10_000;
+
     @Inject
-    AccountingData data;
+    AccountingRecords accountingRecords;
+
+    @Inject
+    EndedSessions endedSessions;
+
+    @Inject
+    UserUsage userUsage;
 
     @Inject
     NasNames names;
@@ -67,17 +76,18 @@ public class AccountingResource {
         if (uri.getRequestUri().getRawQuery() == null) { // Accounting from the menu: sessions first, raw records a tab
             return jakarta.ws.rs.core.Response.seeOther(java.net.URI.create("/accounting/sessions")).build();
         }
-        AccountingData.RecordFilter f = new AccountingData.RecordFilter(q, type, nas, vs, window, local(from), local(to),
-                session, before, "true".equals(part));
+        AccountingRecords.RecordFilter f = new AccountingRecords.RecordFilter(q, type, nas, vs, window, local(from),
+                local(to), session, before, "true".equals(part));
         List<String> vss = names.virtualServers();
-        AccountingData.Ended theSession = session == null || session.isBlank() ? null
-                : data.endedOne(session.trim(), names.of(vss));
+        EndedSessions.Ended theSession = session == null || session.isBlank() ? null
+                : endedSessions.endedOne(session.trim(), names.of(vss));
         Map<Integer, String> nasNames = names.of(vss);
-        AccountingData.Records r = data.records(f, Times.zone(), nasNames, AccountingData.RECORDS_PAGE, f.session().isEmpty());
+        AccountingRecords.Records r = accountingRecords.records(f, Times.zone(), nasNames,
+                AccountingRecords.RECORDS_PAGE, f.session().isEmpty());
         // one session's records open on its newest: the Stop of an ended one, with its attributes
         String open = selected != null ? selected
                 : !f.session().isEmpty() && !r.records().isEmpty() ? r.records().getFirst().id() : null;
-        AccountingData.RecordDetail chosen = open == null ? null : data.record(open, nasNames);
+        AccountingRecords.RecordDetail chosen = open == null ? null : accountingRecords.record(open, nasNames);
         Map<String, String> keep = recordQuery(f, from, to);
         Map<String, String> older = new LinkedHashMap<>(keep);
         if (!r.records().isEmpty()) {
@@ -92,13 +102,14 @@ public class AccountingResource {
                 .data("f", f)
                 .data("chosen", chosen)
                 .data("theSession", theSession)
-                .data("startedText", r.records().stream().filter(x -> x.statusType() == AccountingData.START)
+                .data("startedText", r.records().stream().filter(x -> x.statusType() == AccountingRecords.START)
                         .map(x -> Times.clockOrDay(x.happenedAt())).findFirst()
                         .orElse(theSession == null ? "" : theSession.startedText()))
                 // the last record's own time (newest first), as the timeline shows it; else the stored one
                 .data("lastText", r.records().isEmpty() ? (theSession == null ? "" : theSession.stoppedText())
                         : Times.clockOrDay(r.records().getFirst().happenedAt()))
-                .data("userOnline", theSession != null && !theSession.onlineNow() && data.userOnline(theSession.user()))
+                .data("userOnline", theSession != null && !theSession.onlineNow()
+                        && endedSessions.userOnline(theSession.user()))
                 .data("timeline", f.session().isEmpty() ? null : timeline(r.records(), theSession))
                 // one session opened: its own header; the Ended sessions tab when it has ended
                 .data("tab", theSession != null && !theSession.onlineNow() ? "ended" : "records")
@@ -114,7 +125,7 @@ public class AccountingResource {
                 .data("toText", to == null ? "" : to);
     }
 
-    private static Map<String, String> recordQuery(AccountingData.RecordFilter f, String from, String to) {
+    private static Map<String, String> recordQuery(AccountingRecords.RecordFilter f, String from, String to) {
         Map<String, String> m = new LinkedHashMap<>();
         m.put("q", f.q());
         m.put("type", f.type());
@@ -137,19 +148,19 @@ public class AccountingResource {
             @QueryParam("nas") String nas, @QueryParam("vs") String vs, @QueryParam("window") String window,
             @QueryParam("from") String from, @QueryParam("to") String to, @QueryParam("session") String session,
             @QueryParam("part") String part) {
-        AccountingData.RecordFilter f = new AccountingData.RecordFilter(q, type, nas, vs, window, local(from), local(to),
-                session, null, "true".equals(part));
-        AccountingData.Records r = data.records(f, Times.zone(), names.of(names.virtualServers()),
-                AccountingData.EXPORT_MAX, false);
+        AccountingRecords.RecordFilter f = new AccountingRecords.RecordFilter(q, type, nas, vs, window, local(from),
+                local(to), session, null, "true".equals(part));
+        AccountingRecords.Records r = accountingRecords.records(f, Times.zone(), names.of(names.virtualServers()),
+                EXPORT_MAX, false);
         return r.off() || r.problem() != null ? unavailable(r.off(), r.problem())
-                : csv(AccountingData.recordsCsv(r.records()), "accounting-records.csv");
+                : csv(AccountingRecords.recordsCsv(r.records()), "accounting-records.csv");
     }
 
     /**
      * One session's records as a line, oldest first: its Start, how many Interims, its Stop and why, each as {@code
      * [what, when, tone]}; {@code null} without records.
      */
-    static List<String[]> timeline(List<AccountingData.Record> newestFirst) {
+    static List<String[]> timeline(List<AccountingRecords.Record> newestFirst) {
         return timeline(newestFirst, null);
     }
 
@@ -157,16 +168,16 @@ public class AccountingResource {
      * As above; {@code session}, when known, ends a session closed without a Stop as the cluster closed it (Stop lost,
      * NAS restart, an operator) rather than as still open.
      */
-    static List<String[]> timeline(List<AccountingData.Record> newestFirst, AccountingData.Ended session) {
+    static List<String[]> timeline(List<AccountingRecords.Record> newestFirst, EndedSessions.Ended session) {
         if (newestFirst.isEmpty()) {
             return null;
         }
-        List<AccountingData.Record> records = new java.util.ArrayList<>(newestFirst);
+        List<AccountingRecords.Record> records = new java.util.ArrayList<>(newestFirst);
         java.util.Collections.reverse(records);
         List<String[]> out = new java.util.ArrayList<>();
         int interims = 0;
-        for (AccountingData.Record x : records) {
-            if (x.statusType() == AccountingData.INTERIM) {
+        for (AccountingRecords.Record x : records) {
+            if (x.statusType() == AccountingRecords.INTERIM) {
                 interims++;
                 continue;
             }
@@ -174,9 +185,9 @@ public class AccountingResource {
                 out.add(new String[] {interims + (interims == 1 ? " interim update" : " interim updates"), "", ""});
                 interims = 0;
             }
-            if (x.statusType() == AccountingData.START) {
+            if (x.statusType() == AccountingRecords.START) {
                 out.add(new String[] {"Start", Times.clockOrDay(x.happenedAt()), ""});
-            } else if (x.statusType() == AccountingData.STOP) {
+            } else if (x.statusType() == AccountingRecords.STOP) {
                 out.add(new String[] {"Stop", Times.clockOrDay(x.happenedAt())
                         + (x.causeText() == null ? "" : " · " + x.causeText()), x.causeTone()});
             }
@@ -185,7 +196,7 @@ public class AccountingResource {
             out.add(new String[] {interims + (interims == 1 ? " interim update" : " interim updates"),
                     "latest " + Times.clockOrDay(records.getLast().happenedAt()), ""});
         }
-        if (records.stream().noneMatch(x -> x.statusType() == AccountingData.STOP)) {
+        if (records.stream().noneMatch(x -> x.statusType() == AccountingRecords.STOP)) {
             if (session != null && !session.onlineNow()) { // closed by the cluster: no Stop ever came
                 out.add(new String[] {"closed", "by the cluster · " + session.howText(), session.tone()});
             } else {
@@ -223,16 +234,16 @@ public class AccountingResource {
      * The ended sessions' strip as {@code [x, normal y, normal height, bad y, bad height, label, query, mark]} in 30
      * units, each bar a link to its slice; a slice with any at least 4 units high; {@code mark}: an hour or a day.
      */
-    static List<String[]> endedBars(List<AccountingData.EndedBar> bars, Map<String, String> keep, String window) {
+    static List<String[]> endedBars(List<EndedSessions.EndedBar> bars, Map<String, String> keep, String window) {
         List<String[]> out = new java.util.ArrayList<>();
-        long max = bars.stream().mapToLong(AccountingData.EndedBar::total).max().orElse(0);
+        long max = bars.stream().mapToLong(EndedSessions.EndedBar::total).max().orElse(0);
         if (max == 0) {
             return out;
         }
         java.time.ZoneId z = Times.zone();
         java.time.LocalDate lastDay = null;
         int x = 0;
-        for (AccountingData.EndedBar b : bars) {
+        for (EndedSessions.EndedBar b : bars) {
             long hb = b.bad() == 0 ? 0 : Math.max(4, Math.round(30.0 * b.bad() / max));
             long hn = b.normal() == 0 ? 0 : Math.max(b.bad() == 0 ? 4 : 1, Math.round(30.0 * b.total() / max) - hb);
             Map<String, String> m = new LinkedHashMap<>(keep);
@@ -282,15 +293,15 @@ public class AccountingResource {
     }
 
     /** Each line of the ended summary with the link that lists its sessions, the page's other filters kept. */
-    static List<List<String[]>> endedSummaryLinks(AccountingData.EndedSummary s, Map<String, String> keep) {
+    static List<List<String[]>> endedSummaryLinks(EndedSessions.EndedSummary s, Map<String, String> keep) {
         List<List<String[]>> out = new java.util.ArrayList<>();
         if (s == null) {
             return List.of(List.of(), List.of(), List.of());
         }
         for (int col = 0; col < 3; col++) {
-            List<AccountingData.EndedTop> tops = col == 0 ? s.how() : col == 1 ? s.where() : s.who();
+            List<EndedSessions.EndedTop> tops = col == 0 ? s.how() : col == 1 ? s.where() : s.who();
             List<String[]> lines = new java.util.ArrayList<>();
-            for (AccountingData.EndedTop t : tops) {
+            for (EndedSessions.EndedTop t : tops) {
                 Map<String, String> m = new LinkedHashMap<>(keep);
                 m.remove("page");
                 if (col > 0) {
@@ -339,19 +350,19 @@ public class AccountingResource {
             @QueryParam("from") String from, @QueryParam("to") String to, @QueryParam("page") Integer page,
             @QueryParam("big") String big, @QueryParam("ssid") String ssid, @QueryParam("sort") String sort,
             @QueryParam("user") String user, @QueryParam("was") String was) {
-        AccountingData.EndedFilter f = new AccountingData.EndedFilter(q, how, nas, vs, window, local(from), local(to),
+        EndedSessions.EndedFilter f = new EndedSessions.EndedFilter(q, how, nas, vs, window, local(from), local(to),
                 page == null ? 0 : page, "true".equals(big) || "big".equals(how), ssid, sort, user);
         List<String> vss = names.virtualServers();
         Map<Integer, String> nasNames = names.of(vss);
-        AccountingData.EndedPage p = data.ended(f, Times.zone(), nasNames, AccountingData.ENDED_PAGE);
+        EndedSessions.EndedPage p = endedSessions.ended(f, Times.zone(), nasNames, EndedSessions.ENDED_PAGE);
         List<String[]> bars = new java.util.ArrayList<>();
-        long idleChosen = "custom".equals(f.window()) ? data.idleCount(f, Times.zone(), nasNames) : -1;
+        long idleChosen = "custom".equals(f.window()) ? endedSessions.idleCount(f, Times.zone(), nasNames) : -1;
         Map<String, String> keep = new LinkedHashMap<>(Map.of("q", f.q(), "how", f.how(), "nas", f.nas(), "vs", f.vs(),
                 "window", f.window().equals("today") ? "" : f.window()));
         keep.put("big", f.big() ? "true" : "");
         keep.put("ssid", f.ssid());
         keep.put("user", f.user());
-        bars.addAll(endedBars(data.endedStrip(f, Times.zone(), nasNames), keep, f.window()));
+        bars.addAll(endedBars(endedSessions.endedStrip(f, Times.zone(), nasNames), keep, f.window()));
         keep.put("sort", f.sort());
         if (f.window().equals("custom")) {
             keep.put("from", from == null ? "" : from);
@@ -368,7 +379,7 @@ public class AccountingResource {
                 .data("query", query(keep))
                 .data("olderQuery", query(older))
                 .data("newerQuery", f.page() == 0 ? null : query(newer))
-                .data("cards", data.cards(f.vs(), Times.zone(), nasNames))
+                .data("cards", accountingRecords.cards(f.vs(), Times.zone(), nasNames))
                 .data("sinks", sinkHealth.read())
                 .data("chips", chips(keep))
                 .data("summaryLinks", endedSummaryLinks(p.summary(), keep))
@@ -401,11 +412,11 @@ public class AccountingResource {
     public Response endedExport(@QueryParam("q") String q, @QueryParam("how") String how, @QueryParam("nas") String nas,
             @QueryParam("vs") String vs, @QueryParam("window") String window, @QueryParam("from") String from,
             @QueryParam("to") String to, @QueryParam("big") String big) {
-        AccountingData.EndedPage p = data.ended(new AccountingData.EndedFilter(q, how, nas, vs, window, local(from),
+        EndedSessions.EndedPage p = endedSessions.ended(new EndedSessions.EndedFilter(q, how, nas, vs, window, local(from),
                 local(to), 0, "true".equals(big) || "big".equals(how)), Times.zone(),
-                names.of(names.virtualServers()), AccountingData.EXPORT_MAX);
+                names.of(names.virtualServers()), EXPORT_MAX);
         return p.off() || p.problem() != null ? unavailable(p.off(), p.problem())
-                : csv(AccountingData.endedCsv(p.sessions()), "ended-sessions.csv");
+                : csv(EndedSessions.endedCsv(p.sessions()), "ended-sessions.csv");
     }
 
     // ---- usage ----
@@ -416,10 +427,10 @@ public class AccountingResource {
     public TemplateInstance usage(@QueryParam("month") String month, @QueryParam("vs") String vs,
             @QueryParam("q") String q, @QueryParam("group") String group, @QueryParam("from") String from,
             @QueryParam("to") String to, @QueryParam("sort") String sort, @QueryParam("page") Integer page) {
-        AccountingData.UsageFilter f = new AccountingData.UsageFilter(month, vs, q, group, day(from), day(to), sort,
+        UserUsage.UsageFilter f = new UserUsage.UsageFilter(month, vs, q, group, day(from), day(to), sort,
                 page == null ? 0 : page);
         java.time.YearMonth shown = f.yearMonth(Times.zone());
-        AccountingData.UsagePage p = data.usage(f, Times.zone(), AccountingData.PAGE);
+        UserUsage.UsagePage p = userUsage.usage(f, Times.zone(), UserUsage.PAGE);
         java.time.YearMonth now = java.time.YearMonth.now(Times.zone());
         return usage.data("p", p)
                 .data("f", f)
@@ -432,12 +443,12 @@ public class AccountingResource {
                         .toList())
                 .data("virtualServers", names.virtualServers())
                 .data("query", query(usageQuery(f)))
-                .data("first", (long) f.page() * AccountingData.PAGE + 1)
-                .data("last", (long) f.page() * AccountingData.PAGE + p.users().size())
+                .data("first", (long) f.page() * UserUsage.PAGE + 1)
+                .data("last", (long) f.page() * UserUsage.PAGE + p.users().size())
                 .data("sortQuery", query(without(usageQuery(f), "sort")))
                 .data("newerQuery", f.page() == 0 ? null : query(paged(usageQuery(f), f.sort(), f.page() - 1)))
                 .data("lastPageQuery", p.total() == null || p.total().users() == 0 ? null
-                        : query(paged(usageQuery(f), f.sort(), (int) ((p.total().users() - 1) / AccountingData.PAGE))))
+                        : query(paged(usageQuery(f), f.sort(), (int) ((p.total().users() - 1) / UserUsage.PAGE))))
                 .data("olderQuery", query(paged(usageQuery(f), f.sort(), f.page() + 1)));
     }
 
@@ -448,7 +459,7 @@ public class AccountingResource {
         return out;
     }
 
-    private static Map<String, String> usageQuery(AccountingData.UsageFilter f) {
+    private static Map<String, String> usageQuery(UserUsage.UsageFilter f) {
         Map<String, String> m = new LinkedHashMap<>(Map.of("month", f.month(), "vs", f.vs(), "q", f.q(),
                 "group", f.group()));
         if (f.custom()) {
@@ -458,7 +469,7 @@ public class AccountingResource {
         return m;
     }
 
-    static String periodText(AccountingData.UsageFilter f) {
+    static String periodText(UserUsage.UsageFilter f) {
         java.time.LocalDate from = f.fromDay() != null ? f.fromDay()
                 : java.time.YearMonth.now(Times.zone()).atDay(1);
         java.time.LocalDate to = f.toDay() != null ? f.toDay() : java.time.LocalDate.now(Times.zone());
@@ -473,10 +484,10 @@ public class AccountingResource {
     public Response usageExport(@QueryParam("month") String month, @QueryParam("vs") String vs,
             @QueryParam("q") String q, @QueryParam("group") String group, @QueryParam("from") String from,
             @QueryParam("to") String to, @QueryParam("anonymise") boolean anonymise) {
-        AccountingData.UsageFilter f = new AccountingData.UsageFilter(month, vs, q, group, day(from), day(to));
-        AccountingData.UsagePage p = data.usage(f, Times.zone(), AccountingData.EXPORT_MAX);
+        UserUsage.UsageFilter f = new UserUsage.UsageFilter(month, vs, q, group, day(from), day(to));
+        UserUsage.UsagePage p = userUsage.usage(f, Times.zone(), EXPORT_MAX);
         return p.off() || p.problem() != null ? unavailable(p.off(), p.problem())
-                : csv(AccountingData.usageCsv(p.users(), anonymise),
+                : csv(UserUsage.usageCsv(p.users(), anonymise),
                         "usage-" + (f.custom() ? (f.fromDay() + "-to-" + f.toDay()).replace("null", "")
                                 : f.yearMonth(Times.zone()).toString()) + (anonymise ? "-anonymised" : "") + ".csv");
     }

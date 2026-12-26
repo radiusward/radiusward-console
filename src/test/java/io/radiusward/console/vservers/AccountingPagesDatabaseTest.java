@@ -295,16 +295,16 @@ class AccountingPagesDatabaseTest {
     void theTimelineSaysWhenThingsHappenedAtTheNas() {
         java.time.Instant stored = java.time.Instant.now();
         java.time.Instant start = stored.minusSeconds(4 * 3600 + 50 * 60);
-        AccountingData.Record s1 = new AccountingData.Record(1, stored, AccountingData.START, "u", "n", null, "default",
+        AccountingRecords.Record s1 = new AccountingRecords.Record(1, stored, AccountingRecords.START, "u", "n", null, "default",
                 null, 0, 0, null, "k", java.time.LocalDate.now(), "e1", null, null, start);
-        AccountingData.Record s2 = new AccountingData.Record(2, stored, AccountingData.STOP, "u", "n", null, "default",
+        AccountingRecords.Record s2 = new AccountingRecords.Record(2, stored, AccountingRecords.STOP, "u", "n", null, "default",
                 17400L, 0, 0, 2, "k", java.time.LocalDate.now(), "e2", null, null, stored.minusSeconds(60));
         java.util.List<String[]> line = AccountingResource.timeline(java.util.List.of(s2, s1));
         assertEquals("Start", line.get(0)[0]);
         assertEquals(Times.clockOrDay(start), line.get(0)[1], "the NAS's time, not when it was stored");
         assertTrue(line.get(1)[1].startsWith(Times.clockOrDay(stored.minusSeconds(60)))
                 && line.get(1)[1].endsWith("Lost-Carrier") && line.get(1)[2].equals("bad"), String.join("|", line.get(1)));
-        assertEquals("16,172 h 17 m", new AccountingData.Usage("u", "v", 1, 16172L * 3600 + 17 * 60, 0, 0).onlineText());
+        assertEquals("16,172 h 17 m", new UserUsage.Usage("u", "v", 1, 16172L * 3600 + 17 * 60, 0, 0).onlineText());
         assertTrue(TacacsCommands.changes("interface") && TacacsCommands.changes("switchport")
                 && !TacacsCommands.changes("show") && !TacacsCommands.changes("PING") && !TacacsCommands.changes(""),
                 "everything is a change but what only reads");
@@ -358,8 +358,8 @@ class AccountingPagesDatabaseTest {
         assertTrue(ended.contains("<section class=\"card status-card\">") && ended.contains("<svg class=\"strip-bars\"")
                 && ended.matches("(?s).*data-label=\"[^\"]* · \\d+ ended badly · \\d+ ended normally\">.*"),
                 "a strip of endings over time, each bar saying what it holds: " + ended);
-        assertEquals("was 9 % yesterday", new AccountingData.Cards(0, null, 10, 8, 0, 2, null, 0, 100, 9).idleWasText());
-        assertEquals("", new AccountingData.Cards(0, null, 10, 8, 0, 2, null, 0, 0, 0).idleWasText());
+        assertEquals("was 9 % yesterday", new AccountingRecords.Cards(0, null, 10, 8, 0, 2, null, 0, 100, 9).idleWasText());
+        assertEquals("", new AccountingRecords.Cards(0, null, 10, 8, 0, 2, null, 0, 0, 0).idleWasText());
         String key = "00000000-0000-0000-0000-0000000000c3";
         try (java.sql.Connection c = java.sql.DriverManager.getConnection(System.getenv("CONSOLE_TEST_DB_URL")
                         + "?currentSchema=" + SCHEMA, System.getenv("CONSOLE_TEST_DB_USER"),
