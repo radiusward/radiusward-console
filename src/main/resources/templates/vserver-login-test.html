@@ -50,7 +50,7 @@
 {#if result.accepted}
 <section class="card"><header><h2>If accepted, the network would get</h2></header><div class="body">
   {#if result.reply.isEmpty}<p class="muted">no attributes: the NAS decides the rest</p>{#else}
-  <table class="vs-compare"><thead><tr><th>Attribute</th></tr></thead><tbody>{#for r in result.reply}<tr><td class="mono">{r}</td></tr>{/for}</tbody></table>{/if}
+  <table class="vs-compare"><thead><tr><th>Attribute</th></tr></thead><tbody>{#for r in result.replyShown}<tr><td class="mono">{r}</td></tr>{/for}</tbody></table>{/if}
 </div></section>
 {/if}
 {/if}

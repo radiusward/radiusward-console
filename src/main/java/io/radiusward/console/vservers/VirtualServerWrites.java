@@ -317,6 +317,22 @@ public class VirtualServerWrites {
                     .toList();
         }
 
+        /** The reply as the page shows it: a session or idle time also in words ({@code Session-Timeout = 28800 (8 h)}). */
+        public List<String> replyShown() {
+            return reply().stream().map(r -> {
+                java.util.regex.Matcher m = TIME.matcher(r);
+                return m.matches() ? r + " (" + timeText(Long.parseLong(m.group(1))) + ")" : r;
+            }).toList();
+        }
+
+        private static final java.util.regex.Pattern TIME =
+                java.util.regex.Pattern.compile("(?:Session|Idle)-Timeout = (\\d{1,10})");
+
+        private static String timeText(long seconds) {
+            return seconds < 86_400 && seconds % 3600 == 0 ? GroupForm.duration(Long.toString(seconds))
+                    : Sessions.duration(java.time.Duration.ofSeconds(seconds));
+        }
+
         public String request() {
             return steps.stream().filter(s -> s.startsWith("request: ")).map(s -> s.substring("request: ".length()))
                     .findFirst().orElse("");

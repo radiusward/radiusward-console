@@ -510,9 +510,12 @@ public class Realms {
         List<String> said = new java.util.ArrayList<>();
         for (String vs : virtualServers) {
             Done d = disconnect(actor, user, vs, area);
+            if (d.message().equals(NONE_OPEN)) {
+                continue; // most virtual servers of a store: nothing was sent, nothing to say
+            }
             if (d.ok()) {
                 said.add(d.message());
-            } else if (!d.message().contains("no session")) {
+            } else {
                 said.add(vs + ": " + d.message());
             }
         }
@@ -533,10 +536,13 @@ public class Realms {
                 "Disconnected " + user + " on virtual server " + virtualServer);
     }
 
-    /** As {@link #disconnect(io.radiusward.console.operator.Operators.Actor, String, String)}, filed under {@code area}. */
+    /**
+     * As {@link #disconnect(io.radiusward.console.operator.Operators.Actor, String, String)}, filed under {@code area};
+     * not in the audit log when no session was open.
+     */
     public Done disconnect(io.radiusward.console.operator.Operators.Actor actor, String user, String virtualServer,
             String area) {
-        return disconnect(actor, () -> coa.disconnect(user, virtualServer), area, user,
+        return disconnect(actor, false, () -> coa.disconnect(user, virtualServer), area, user,
                 "Disconnected " + user + " on virtual server " + virtualServer);
     }
 
@@ -553,6 +559,14 @@ public class Realms {
     static final String AREA_POOLS = "Realms and pools";
 
     private Done disconnect(io.radiusward.console.operator.Operators.Actor actor,
+            java.util.function.Supplier<Response> request, String area, String object, String sentence) {
+        return disconnect(actor, true, request, area, object, sentence);
+    }
+
+    /** What {@link #disconnectText} says of no session at all. */
+    private static final String NONE_OPEN = "no active session of this user any more";
+
+    private Done disconnect(io.radiusward.console.operator.Operators.Actor actor, boolean recordNone,
             java.util.function.Supplier<Response> request, String area, String object, String sentence) {
         if (!canDisconnect()) {
             return new Done(false, "The console has no token for the servers' CoA API: set RADIUSWARD_COA_API_TOKEN"
@@ -584,14 +598,16 @@ public class Realms {
             return new Done(false, "The RADIUS servers' answer could not be read.");
         }
         String said = disconnectText(by);
-        record(actor, area, "Session", object, sentence + ": " + said);
+        if (recordNone || !by.isEmpty()) {
+            record(actor, area, "Session", object, sentence + ": " + said);
+        }
         return new Done(by.isEmpty() || by.containsKey("ack"), said);
     }
 
     /** What the NASes answered, in words: {@code ack} ended, {@code nak} refused, the others not reached. */
     static String disconnectText(Map<String, Integer> by) {
         if (by.isEmpty()) {
-            return "no active session of this user any more";
+            return NONE_OPEN;
         }
         List<String> parts = new ArrayList<>();
         by.forEach((result, n) -> parts.add(n + " " + switch (result) {

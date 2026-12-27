@@ -80,9 +80,41 @@ class SelectedUsersPageTest {
         assertTrue(FakeUsers.USER_WRITES.isEmpty());
         String done = two(ada).formParam("expiration", "2099-12-31").formParam("confirmPassword", "ada").when()
                 .post("/users-selected/expiry/run").then().statusCode(200).extract().asString();
-        assertTrue(done.contains("<b>2</b> now expire at the end of 2099-12-31"), done);
+        assertTrue(done.contains("<b>2</b> now expire at the end of 31 Dec 2099"), done);
         assertEquals("2099-12-31", FakeUsers.USERS.get("t.berg").getString("expiration"));
         assertTrue(FakeUsers.USER_WRITES.stream().noneMatch(w -> w.contains("assword\":\"")), "passwords untouched");
+    }
+
+    @Test
+    void theyGoBackToTheListAsItWas() {
+        String ada = session("ada");
+        assertTrue(get(ada, "/users?sort=expires&q=n").contains("name=\"keep\" value=\"&amp;q=n&amp;sort=expires\""));
+        String form = two(ada).formParam("keep", "&q=n&sort=expires").formParam("after", "a+b").when()
+                .post("/users-selected/expiry").then().statusCode(200).extract().asString();
+        String list = "href=\"/users?store=staff&amp;q=n&amp;sort=expires&amp;after=a%2Bb";
+        assertEquals(3, form.split(java.util.regex.Pattern.quote(list + "\""), -1).length, "both Cancels: " + form);
+        assertTrue(form.contains("name=\"keep\" value=\"&amp;q=n&amp;sort=expires\""), form);
+        String done = two(ada).formParam("keep", "&q=n&sort=expires").formParam("after", "a+b").formParam("expiration", "2099-12-31")
+                .formParam("confirmPassword", "ada").when().post("/users-selected/expiry/run").then().statusCode(200).extract()
+                .asString();
+        assertTrue(done.contains(list + "\">Done</a>") && done.contains(list + "&amp;selected=t.berg\""), done);
+        assertFalse(two(ada).formParam("keep", "&done=deleted&name=x").when().post("/users-selected/expiry").then()
+                .statusCode(200).extract().asString().contains("done=deleted"), "only what the list carries");
+    }
+
+    @Test
+    void disconnectIsForThoseWhoTickItAndSaysOnlyWhatWasOpen() {
+        FakeUsers.USERS.put("d.silva", FakeUsers.USERS.get("t.berg").copy().put("name", "d.silva"));
+        String ada = session("ada");
+        String form = two(ada).when().post("/users-selected/disable").then().statusCode(200).extract().asString();
+        assertTrue(form.contains("name=\"disconnect\">") && !form.contains("name=\"disconnect\" checked"), form);
+        String done = post(ada).formParam("store", "staff").formParam("name", "c.novak", "d.silva").formParam("disconnect", "on")
+                .formParam("confirmPassword", "ada").when().post("/users-selected/disable/run").then().statusCode(200).extract()
+                .asString();
+        assertTrue(done.contains("Its sessions: none was open.") && done.contains("session ended")
+                && !done.contains("no active session"), done);
+        assertTrue(audit.recent(20).stream().noneMatch(e -> e.sentence().startsWith("Disconnected c.novak")), "nothing was sent");
+        assertTrue(audit.recent(20).stream().anyMatch(e -> e.sentence().startsWith("Disconnected d.silva")));
     }
 
     @Test

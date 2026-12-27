@@ -63,7 +63,7 @@ public class SelectedUsersResource {
         Users.Store store = store(f);
         List<Users.User> chosen = store == null ? List.of() : chosen(store, f);
         boolean confirm = ask || action.equals("disable") || !acting.actor().stepUpFresh(Instant.now());
-        return base(store, action).data("chosen", chosen).data("done", List.of())
+        return base(store, action, f).data("chosen", chosen).data("done", List.of())
                 .data("groups", store == null ? List.of() : users.groupList(store.id()).groups().stream()
                         .filter(g -> !g.undefined()).map(Users.Group::name).toList())
                 .data("group", nz(f.getFirst("group"))).data("expiration", nz(f.getFirst("expiration")))
@@ -71,8 +71,17 @@ public class SelectedUsersResource {
                 .data("needsCode", acting.needsCode()).data("canDisconnect", realms.canDisconnect());
     }
 
-    private TemplateInstance base(Users.Store store, String action) {
-        return page.data("store", store).data("action", action).data("changed", 0L).data("unchanged", 0L).data("refused", 0L);
+    /** The list's search, filters and sort order, as its addresses carry them. */
+    private static final java.util.regex.Pattern KEEP =
+            java.util.regex.Pattern.compile("(?:&(?:q|group|show|sort)=[A-Za-z0-9%+._*-]*)*");
+
+    private TemplateInstance base(Users.Store store, String action, MultivaluedMap<String, String> f) {
+        String keep = nz(f.getFirst("keep"));
+        String after = nz(f.getFirst("after"));
+        return page.data("keep", KEEP.matcher(keep).matches() ? keep : "").data("after", after)
+                .data("back", (KEEP.matcher(keep).matches() ? keep : "") + (after.isEmpty() ? ""
+                        : "&after=" + java.net.URLEncoder.encode(after, java.nio.charset.StandardCharsets.UTF_8)))
+                .data("store", store).data("action", action).data("changed", 0L).data("unchanged", 0L).data("refused", 0L);
     }
 
     @POST
@@ -112,8 +121,8 @@ public class SelectedUsersResource {
             done.add(!disconnect || !d.result().equals("changed") ? d
                     : new Done(d.name(), d.result(), realms.disconnectOn(actor, u.name(), store.virtualServers(), Users.AREA)));
         }
-        return base(store, action).data("chosen", List.of()).data("done", done).data("groups", List.of())
-                .data("group", group).data("expiration", day).data("problem", null).data("ask", false)
+        return base(store, action, f).data("chosen", List.of()).data("done", done).data("groups", List.of())
+                .data("group", group).data("expiration", Users.dayText(day)).data("problem", null).data("ask", false)
                 .data("needsCode", false).data("canDisconnect", false).data("changed", count(done, "changed"))
                 .data("unchanged", count(done, "unchanged")).data("refused", count(done, "refused"));
     }

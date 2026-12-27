@@ -724,3 +724,12 @@ function showAsked() {
 document.addEventListener('DOMContentLoaded', showAsked);
 document.addEventListener('change', showAsked);
 document.addEventListener('htmx:after:settle', showAsked);
+
+// A test login in a user's panel: the password typed for it does not stay on the screen, whatever the answer.
+document.addEventListener('htmx:finally:request', (event) => {
+  if (String(event.detail.ctx.request.action).endsWith('/test-login')) {
+    document.querySelectorAll('.test-here input[name=testPassword]').forEach((input) => {
+      input.value = '';
+    });
+  }
+});

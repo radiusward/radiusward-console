@@ -347,6 +347,7 @@ class BrowserScriptTest {
             page.click(".test-here button");
             page.waitForSelector("#user-tested .notice");
             assertTrue(page.textContent("#user-tested").contains("Would be"), page.textContent("#user-tested"));
+            page.waitForFunction("() => document.querySelector('input[name=testPassword]').value === ''");
             assertTrue(page.isVisible("aside h2:has-text('test.here')"), "the panel is still open");
         } finally {
             FakeUsers.USERS.remove("test.here");
