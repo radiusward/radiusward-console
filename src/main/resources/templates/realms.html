@@ -120,6 +120,7 @@
     <header><h2>{chosenPool.name}</h2>{#if poolSource.get(chosenPool.name)}<span class="badge accent">console</span>{#else}<span class="badge">file</span>{/if}<a href="/realms{#if vs}?vs={vs}{/if}" class="close-x" aria-label="Close">✕</a></header>
     <div class="body stack">
       {#if chosenPool.tone == 'bad' || chosenPool.tone == 'warn'}<p class="notice {chosenPool.tone}">{chosenPool.percent} % in use: {#if chosenPool.whenEmpty == 'reject'}once it is full, logins that need an address are refused{#else}once it is full, logins go on without an address{/if}.</p>{/if}
+      {#if leases}<p><a href="#leases">Addresses in use{#if leases.anyHeld} and held{/if} ↓</a></p>{/if}
       <dl class="facts">
         <dt>Addresses</dt><dd class="mono">{chosenPool.addresses} <span class="note">· {chosenPool.size}</span></dd>
         <dt>Who gets one</dt><dd>users and groups with <span class="mono">Pool-Name := {chosenPool.name}</span>, on {#for v in chosenPool.virtualServers}{v}{#if v_hasNext}, {/if}{/for}</dd>
@@ -135,15 +136,18 @@
       <div class="vs-buttons"><a class="btn small" href="/realms/pools/{chosenPool.name}/edit?vs={chosenPool.firstVirtualServer}{#if vs}&back={vs}{/if}">Edit</a>
         <a class="btn small danger" href="/realms/pools/{chosenPool.name}/delete?vs={chosenPool.firstVirtualServer}{#if vs}&back={vs}{/if}" aria-label="Delete pool {chosenPool.name}">Delete…</a></div>
       {/if}
-      <form class="filters" method="get" action="/realms"><input type="hidden" name="selected" value="{chosenPool.key}">{#if vs}<input type="hidden" name="vs" value="{vs}">{/if}
+      <form id="leases" class="filters section-anchor" method="get" action="/realms#leases"><input type="hidden" name="selected" value="{chosenPool.key}">{#if vs}<input type="hidden" name="vs" value="{vs}">{/if}
         <input class="mono" type="search" name="q" value="{q}" placeholder="Address, user or MAC" aria-label="Find a lease"><button type="submit" class="btn small">Find</button></form>
       {#if leases}
       {#if leases.problem}<p class="notice warn">{leases.problem}</p>{#else}
-      <table><thead><tr><th>Address · state</th><th>User · MAC · NAS</th></tr></thead><tbody>
-        {#for l in leases.leases}<tr><td><span class="mono">{l.address}</span><div class="cert-sub">{#if l.held}<span class="badge warn">held</span> <span class="note">until {l.heldText}, no Start yet</span>{#if admin}<a class="btn small" href="/realms/pools/{chosenPool.name}/leases/{l.address}/release?vs={chosenPool.firstVirtualServer}{#if vs}&back={vs}{/if}" aria-label="Release {l.address}">Release…</a>{/if}{#else}<span class="badge ok">session</span> <span class="note">since {l.sinceText}</span>{#if canDisconnect && l.disconnectable} <a class="btn small" href="/realms/pools/{chosenPool.name}/leases/{l.address}/disconnect?user={l.user}&vs={l.virtualServer}" aria-label="Disconnect {l.user}">Disconnect…</a>{/if}{/if}</div></td>
+      {#if admin && leases.anyHeld}<form method="post" action="/leases-selected/release" class="u-contents" data-picks>{#csrf /}<input type="hidden" name="pool" value="{chosenPool.name}"><input type="hidden" name="vs" value="{chosenPool.firstVirtualServer}"><input type="hidden" name="back" value="{vs}"><input type="hidden" name="q" value="{q}">
+      <div class="picked-bar" data-picked hidden><b data-picked-count></b><span class="spacer"></span><button type="submit" class="btn small">Release…</button></div>{/if}
+      <table><thead><tr>{#if admin && leases.anyHeld}<th class="pick"><input type="checkbox" data-pick-all aria-label="Select every held address listed"></th>{/if}<th>Address · state</th><th>User · MAC · NAS</th></tr></thead><tbody>
+        {#for l in leases.leases}<tr>{#if admin && leases.anyHeld}<td class="pick">{#if l.held}<input type="checkbox" name="address" value="{l.address}" aria-label="Select {l.address}">{/if}</td>{/if}<td><span class="mono">{l.address}</span><div class="cert-sub">{#if l.held}<span class="badge warn">held</span> <span class="note">until {l.heldText}, no Start yet</span>{#if admin}<a class="btn small" href="/realms/pools/{chosenPool.name}/leases/{l.address}/release?vs={chosenPool.firstVirtualServer}{#if vs}&back={vs}{/if}{qParam}" aria-label="Release {l.address}">Release…</a>{/if}{#else}<span class="badge ok">session</span> <span class="note">since {l.sinceText}</span>{#if canDisconnect && l.disconnectable} <a class="btn small" href="/realms/pools/{chosenPool.name}/leases/{l.address}/disconnect?user={l.user}&vs={l.virtualServer}" aria-label="Disconnect {l.user}">Disconnect…</a>{/if}{/if}</div></td>
           <td class="cert-wrap">{l.user}{#if l.device || l.nas}<div class="muted mono cert-sub">{l.device}{#if l.device && l.nas} · {/if}{l.nas}</div>{/if}</td></tr>{/for}
-        {#if leases.leases.isEmpty}<tr><td colspan="2" class="muted">{#if q}No lease in use matches {q}.{#else}No address in use.{/if}</td></tr>{/if}
+        {#if leases.leases.isEmpty}<tr><td colspan="2" class="muted">{#if q}No address in use matches {q}. <a href="/realms?selected={chosenPool.selectKey}{vsQuery}#leases">Show them all</a>{#else}No address in use.{/if}</td></tr>{/if}
       </tbody></table>
+      {#if admin && leases.anyHeld}</form>{/if}
       <p class="note">An address with a session is freed by its Accounting-Stop: {#if canDisconnect}Disconnect ends the session on its NAS, which then sends it{#else}end the session with <span class="mono">radiusward admin disconnect</span> (the console can once it has the servers' CoA token, RADIUSWARD_COA_API_TOKEN){/if}. A held one (no Start yet) frees itself after the pool's lease; Release frees it now.</p>
       {#if leases.leases.size == 100}<p class="note">The first 100: search to narrow them down.</p>{/if}
       {/if}

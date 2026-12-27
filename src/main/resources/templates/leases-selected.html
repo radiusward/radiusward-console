@@ -1,0 +1,32 @@
+{#include layout}
+{#title}Release addresses · Realms and pools{/title}
+<span data-nav-section="/realms" hidden></span>
+<div class="page-head">
+  <div><h1>Release addresses</h1><p>{#if done.isEmpty}{held.size} held address{#if held.size != 1}es{/if} of pool <span class="mono">{pool}</span>.{#else}Each address of pool <span class="mono">{pool}</span> was released on its own.{/if}</p></div>
+  <div class="actions"><a class="btn" href="{list}">{#if done.isEmpty}Cancel{#else}Done{/if}</a></div>
+</div>
+{#if problem}<p class="notice bad" role="alert">{problem}</p>{/if}
+{#if !done.isEmpty}
+<p class="notice {#if kept == 0}ok{#else}warn{/if}" role="status"><b>{released}</b> released: free for the next login{#if kept > 0} · <b>{kept} not released</b>{/if}.</p>
+<section class="card"><div class="nas-scroll"><table>
+  <thead><tr><th>Address</th><th>Result</th></tr></thead>
+  <tbody>{#for d in done}<tr><td class="mono">{d.name}</td><td class="cert-wrap"><span class="badge {#if d.result == 'changed'}ok">released{#else}bad">not released{/if}</span> {d.note}</td></tr>{/for}</tbody>
+</table></div></section>
+{#else if !held.isEmpty}
+<section class="card narrow-card"><form class="body vs-form" method="post" action="/leases-selected/release/run">
+  {#csrf /}
+  <input type="hidden" name="pool" value="{pool}"><input type="hidden" name="vs" value="{vs}"><input type="hidden" name="back" value="{back}"><input type="hidden" name="q" value="{q}">
+  <div class="nas-scroll"><table>
+    <thead><tr><th>Address</th><th>User · MAC</th><th>Held until</th></tr></thead>
+    <tbody>{#for l in held}<tr><td class="mono u-nowrap"><input type="hidden" name="address" value="{l.address}">{l.address}</td><td class="cert-wrap">{l.user}{#if l.device}<div class="muted mono cert-sub">{l.device}</div>{/if}</td><td class="u-nowrap">{l.heldText}</td></tr>{/for}</tbody>
+  </table></div>
+  {#if !gone.isEmpty}<p class="notice warn">Left out, not held any more: {#for a in gone}<span class="mono">{a}</span>{#if a_hasNext}, {/if}{/for}.</p>{/if}
+  <ul><li>each was given with an Access-Accept whose session has not started; released, the next login may get it</li><li>the device that held one gets it again first if it asks</li><li>one whose session starts meanwhile is not released</li></ul>
+  {#if ask}<label>Your password<input name="confirmPassword" type="password" autocomplete="current-password" required>
+    <span class="note">you won't be asked again for 5 minutes</span></label>
+  {#if needsCode}<label>Code from your app<input name="code" inputmode="numeric" autocomplete="one-time-code" required maxlength="11" spellcheck="false"></label>{/if}{/if}
+  <div class="vs-buttons"><button type="submit" class="btn primary">Release {held.size} address{#if held.size != 1}es{/if}</button><a class="btn" href="{list}">Cancel</a></div>
+  <p class="note">Each release gets an entry of its own in the audit log.</p>
+</form></section>
+{/if}
+{/include}

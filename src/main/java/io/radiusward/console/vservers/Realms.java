@@ -797,10 +797,29 @@ public class Realms {
     }
 
     /** Pool {@code name}'s leases in use, those of {@code q}; empty with a problem when they cannot be read. */
-    public record Leases(List<Lease> leases, String problem) {}
+    public record Leases(List<Lease> leases, String problem) {
 
+        /** Whether Release has something to free here. */
+        public boolean anyHeld() {
+            return leases.stream().anyMatch(Lease::held);
+        }
+    }
+
+    /** Of pool {@code name}, those that hold {@code q}; a MAC address in any notation, as each NAS writes its own. */
     public Leases leases(String name, String q, String virtualServer) {
-        Answer a = send(() -> api.leases(name, q == null ? "" : q, virtualServer));
+        Map<String, Lease> found = new java.util.LinkedHashMap<>();
+        for (String text : io.radiusward.console.MacText.searches(q)) {
+            Leases some = leasesHolding(name, text, virtualServer);
+            if (some.problem() != null) {
+                return some;
+            }
+            some.leases().forEach(l -> found.putIfAbsent(l.address(), l));
+        }
+        return new Leases(List.copyOf(found.values()), null);
+    }
+
+    private Leases leasesHolding(String name, String q, String virtualServer) {
+        Answer a = send(() -> api.leases(name, q, virtualServer));
         if (a.problem() != null) {
             return new Leases(List.of(), a.problem());
         }
@@ -855,6 +874,9 @@ public class Realms {
         return List.copyOf(out);
     }
 
+    /** What {@link #send} says of servers it cannot reach. */
+    static final String NO_ANSWER = "The RADIUS servers' management API does not answer.";
+
     private record Answer(int status, String body, String problem) {}
 
     private Answer send(java.util.function.Supplier<Response> request) {
@@ -865,7 +887,7 @@ public class Realms {
         try (Response r = request.get()) {
             return new Answer(r.getStatus(), r.hasEntity() ? r.readEntity(String.class) : "", null);
         } catch (ProcessingException e) {
-            return new Answer(0, "", "The RADIUS servers' management API does not answer.");
+            return new Answer(0, "", NO_ANSWER);
         }
     }
 }

@@ -98,8 +98,11 @@ public class PoolsResource {
     @RolesAllowed(Roles.ADMIN)
     public TemplateInstance confirmRelease(@jakarta.ws.rs.PathParam("name") String name,
             @jakarta.ws.rs.PathParam("address") String address, @QueryParam("vs") String vs,
-            @QueryParam("back") String back) {
+            @QueryParam("back") String back, @QueryParam("q") String q) {
         List<RealmsPages.Hidden> fields = new java.util.ArrayList<>();
+        if (q != null && !q.isBlank()) {
+            fields.add(new RealmsPages.Hidden("q", q));
+        }
         if (vs != null && !vs.isBlank()) {
             fields.add(new RealmsPages.Hidden("vs", vs));
         }
@@ -109,7 +112,7 @@ public class PoolsResource {
         return pages.confirm("Release " + address, address + " was given with an Access-Accept whose session has not started."
                 + " Released, the next login may get it; the device that held it gets it again first if it asks.",
                 "/realms/pools/" + name + "/leases/" + address + "/release", "Release " + address,
-                RealmsPages.list(back, "pool:" + name), fields);
+                RealmsPages.leases(back, name, q), fields);
     }
 
     @jakarta.ws.rs.POST
@@ -118,10 +121,11 @@ public class PoolsResource {
     @jakarta.ws.rs.Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     public jakarta.ws.rs.core.Response release(@jakarta.ws.rs.PathParam("name") String name,
             @jakarta.ws.rs.PathParam("address") String address, @jakarta.ws.rs.FormParam("vs") String vs,
-            @jakarta.ws.rs.FormParam("back") String back) {
+            @jakarta.ws.rs.FormParam("back") String back, @jakarta.ws.rs.FormParam("q") String q) {
         Realms.Done d = realms.release(acting.actor(), name, address, vs == null || vs.isBlank() ? null : vs);
         return RealmsPages.answer("/realms?selected=" + URLEncoder.encode("pool:" + name, StandardCharsets.UTF_8) + "&"
-                + RealmsPages.filter(back) + "name=" + URLEncoder.encode(address, StandardCharsets.UTF_8) + "&", d, "released");
+                + RealmsPages.filter(back) + (q == null || q.isBlank() ? "" : "q=" + URLEncoder.encode(q, StandardCharsets.UTF_8) + "&")
+                + "name=" + URLEncoder.encode(address, StandardCharsets.UTF_8) + "&", d, "released");
     }
 
     @GET

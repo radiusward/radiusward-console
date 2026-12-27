@@ -3,7 +3,7 @@
 <div class="page-head">
   <div><h1>Disconnect <span class="mono">{user}</span></h1>
     <p>A Disconnect-Request goes to the NAS of every active session of <span class="mono">{user}</span> on virtual server <span class="mono">{vs}</span>, not only the one holding <span class="mono">{address}</span>. The NAS ends them and sends their Accounting-Stops, which free their addresses. The device may log in again at once: to keep it out, change the user in its identity store first.</p></div>
-  <div class="actions"><a class="btn" href="/realms?selected=pool:{pool}">Cancel</a></div>
+  <div class="actions"><a class="btn" href="/realms?selected=pool:{pool}#leases">Cancel</a></div>
 </div>
 {#if !canDisconnect}
 <section class="card"><div class="body"><p class="notice warn">The console has no token for the servers' CoA API: set RADIUSWARD_COA_API_TOKEN to their <span class="mono">coa.api.token</span> (with <span class="mono">coa.enabled</span> on the servers).</p></div></section>
@@ -21,7 +21,7 @@
     </div>
     {/if}
     <p class="note">Recorded in the audit log with what the NASes answered.</p>
-    <div class="vs-buttons"><button type="submit" class="btn danger">Disconnect {user}</button><a class="btn" href="/realms?selected=pool:{pool}">Cancel</a></div>
+    <div class="vs-buttons"><button type="submit" class="btn danger">Disconnect {user}</button><a class="btn" href="/realms?selected=pool:{pool}#leases">Cancel</a></div>
   </form>
 </section>
 {/if}

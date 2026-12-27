@@ -292,6 +292,14 @@ pointed at the wrong port. Each virtual server has a General, NAS clients, Authe
   `config.api.token`). Without the token, or with a server from before virtual servers, the page says what is missing.
   The page shows what that one RADIUS server reports.
 
+## Address pools
+
+A pool's panel in Realms and pools lists the addresses in use, the first 100 or those a search finds. One **held** (given
+with an Access-Accept, its session not started) can be released, alone or several selected at once; each release has an
+audit entry of its own, and an address whose session has started meanwhile stays. One with a session is freed by its
+Accounting-Stop: Disconnect ends the session. Releasing several asks for your password when it was not typed in the last
+five minutes.
+
 ## Users
 
 People, devices and groups of the RADIUS servers' SQL identity store, through their `/users` API (radiusward's
