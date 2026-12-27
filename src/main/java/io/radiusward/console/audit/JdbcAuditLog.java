@@ -98,8 +98,10 @@ public final class JdbcAuditLog implements AuditLog {
             p.add(Timestamp.from(q.to()));
         }
         if (q.text() != null && !q.text().isBlank()) {
-            sql.append(" AND ").append(SEARCHED).append(" ILIKE ?");
-            p.add("%" + q.text().strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%");
+            List<String> texts = q.texts();
+            sql.append(" AND (").append(String.join(" OR ", java.util.Collections.nCopies(texts.size(), SEARCHED + " ILIKE ?")))
+                    .append(')');
+            texts.forEach(t -> p.add("%" + t.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"));
         }
         if (paging && q.beforeId() != null) {
             sql.append(" AND id < ?");

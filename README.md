@@ -312,7 +312,8 @@ tables the servers read.
   typed in the last five minutes.
 - **Devices (MAC)**: let in by MAC authentication, the MAC kept in the store's `mac.format`; the MACs the
   authentication log refused as unknown on the virtual servers that ask the store are listed to register — a guest
-  portal's never, and one that also logged in as a person is marked so.
+  portal's never, and one that also logged in as a person is marked so. The list has pages of 50; under the first,
+  the latest 50 refused MACs that no device of the store has.
 - **Several devices at once**: refused MACs selected and registered into one group, each with a name of its own, or
   registered devices given another group or none, blocked, unblocked or deleted; an audit entry each. Blocking,
   unblocking and deleting ask for your password every time, the others when it was not typed in the last five minutes.

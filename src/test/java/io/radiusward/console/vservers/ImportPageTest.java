@@ -119,6 +119,8 @@ class ImportPageTest {
                 .post("/users/import/run").then().statusCode(200).extract().asString();
         assertTrue(done.contains("<b>1</b> added") && FakeUsers.USERS.containsKey("001ba944207f")
                 && !done.contains("first password") && done.contains("<td class=\"mono\">00:1b:a9:44:20:7f</td>"), done);
+        assertTrue(audit.recent(5).stream().anyMatch(e -> e.sentence().equals("Imported 1 device into store staff")),
+                audit.recent(5).toString());
         String wrongColumns = post(ada).formParam("store", "staff").formParam("kind", "devices").formParam("csv",
                 "name,full_name\nx,y\n").when().post("/users/import/check").then().statusCode(200).extract().asString();
         assertTrue(wrongColumns.contains("unknown column full_name"), wrongColumns);

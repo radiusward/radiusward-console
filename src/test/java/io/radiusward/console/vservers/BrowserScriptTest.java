@@ -467,6 +467,65 @@ class BrowserScriptTest {
         }
     }
 
+    /** A device registered on a later page of the list is not among the refused, whatever notation the store keeps. */
+    @Test
+    void aDeviceOnALaterPageIsNotShownAsUnregistered() throws Exception {
+        for (int i = 0; i < 60; i++) {
+            String mac = "00:00:EE:00:00:%02X".formatted(i);
+            FakeUsers.USERS.put(mac, new io.vertx.core.json.JsonObject().put("name", mac).put("groups", "").put("device", true)
+                    .put("password", "none").put("logsInWith", "mac").put("version", 1L));
+        }
+        sql("INSERT INTO auth_log (authdate, nas, username, reply, reason) SELECT now() - g * interval '1 second',"
+                + " 'ap-hall-03', '0000ee0000' || lpad(to_hex(g), 2, '0'), 'Access-Reject', 'user not in any store'"
+                + " FROM generate_series(55, 130) g");
+        try {
+            go("/users/devices?store=staff");
+            assertEquals(0, page.locator("input[value='00:00:ee:00:00:3b']").count(), "registered, on the second page");
+            assertEquals(1, page.locator("input[value='00:00:ee:00:00:3c']").count(), "not registered");
+            assertEquals(50, page.locator("form[action$='/register'] tbody .pick input").count(), "a full page of them");
+            assertTrue(page.textContent("h3.u-bt").contains("the latest 50"), page.textContent("h3.u-bt"));
+            fits("Devices, more than one page");
+            page.click("a:has-text('Next →')");
+            page.waitForSelector("a:has-text('← Previous')");
+            assertEquals(0, page.locator("form[action$='/register']").count(), "under the first page only");
+            assertTrue(page.isVisible("a:has-text('More than 50 refused MACs are on the first page →')"));
+            sql("DELETE FROM auth_log WHERE username LIKE '0000ee00%' AND username > '0000ee00003d'");
+            page.reload();
+            String others = page.textContent("a[href$='#refused']");
+            assertTrue(others.matches("\\d+ refused MACs are on the first page →"), others);
+            go("/users/devices?store=staff");
+            assertEquals(others.replaceAll("\\D", ""), String.valueOf(page.locator("#refused ~ form tbody tr, #refused ~ .nas-scroll tbody tr")
+                    .count()), "the number the first page lists");
+            page.click("a:has-text('Next →')");
+            page.waitForSelector("a:has-text('← Previous')");
+            fits("Devices, the last page");
+            page.click("a:has-text('00:00:ee:00:00:3b')");
+            page.waitForSelector("aside.card h2:has-text('00:00:ee:00:00:3b')");
+            page.click("aside.card a:has-text('Block…')");
+            page.waitForSelector("h1:has-text('Block')");
+            page.click(".vs-buttons a:has-text('Cancel')");
+            page.waitForSelector("aside.card h2:has-text('00:00:ee:00:00:3b')");
+            assertTrue(page.textContent(".table-foot").contains("51–60 of 60 devices"), "back on its page");
+        } finally {
+            sql("DELETE FROM auth_log WHERE username LIKE '0000ee00%'");
+            FakeUsers.USERS.keySet().removeIf(n -> n.startsWith("00:00:EE"));
+        }
+    }
+
+    @Test
+    void aFileTooLargeIsSaidBeforeItIsSent() {
+        go("/users/import?store=staff&kind=devices");
+        page.setInputFiles("input[type=file]", new com.microsoft.playwright.options.FilePayload("big.csv", "text/csv",
+                new byte[1_048_577]));
+        assertEquals("The file is larger than 1 MiB: split it.", page.evalOnSelector("input[type=file]", "i => i.validationMessage"));
+        assertEquals("", page.inputValue("#import-csv"));
+        page.setInputFiles("input[type=file]", new com.microsoft.playwright.options.FilePayload("ok.csv", "text/csv",
+                ("mac,name,group\n" + "02abcd010001,printer,cameras\n".repeat(200)).getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        page.waitForFunction("() => document.querySelector('#import-csv').value.startsWith('mac')");
+        page.click("button:has-text('Check the file')");
+        page.waitForSelector("button:has-text('Import 1 device')");
+    }
+
     private void fits(String what) {
         for (int width : PageLayoutTest.WIDTHS) {
             page.setViewportSize(width, 900);

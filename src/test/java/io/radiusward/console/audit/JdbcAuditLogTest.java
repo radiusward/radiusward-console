@@ -82,6 +82,11 @@ class JdbcAuditLogTest {
 
         assertEquals(1, log.purgeBefore(t0.minus(java.time.Duration.ofDays(400))));
         assertEquals(6, log.count(all));
+        log.record(new AuditEntry(t0, "ada", null, AuditEntry.Kind.CHANGE, "Users", "device", "001ba944207f", null,
+                "Blocked device 001ba944207f", Map.of()));
+        for (String mac : new String[] {"00:1B:a9:44:20:7f", "00-1b-a9-44-20-7f", "001b.a944.207f", "001BA944207F"}) {
+            assertEquals(1, log.count(new AuditLog.Query(java.util.Set.of(), null, null, null, null, mac, null, null, null, 9)), mac);
+        }
     }
 
     @Test

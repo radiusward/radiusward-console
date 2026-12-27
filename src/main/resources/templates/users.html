@@ -44,7 +44,7 @@
       </tbody>
     </table></div>
     {#if admin}</form>{/if}
-    <div class="table-foot">{rows.size} of {listing.total}{#if searched} in {store.name}{#if !elsewhere.rows.isEmpty} · {elsewhere.rows.size} in other stores{/if}{/if}{#if last.sinceText} · logins since {last.sinceText}{/if}<span class="spacer"></span>{#if after}<a class="btn small" href="/users?store={store.id}{keep}">← First</a>{/if}{#if listing.next} <a class="btn small" href="/users?store={store.id}{keep}&amp;after={listing.next}">Next →</a>{/if}</div>
+    <div class="table-foot">{pages.text}{#if searched} in {store.name}{#if !elsewhere.rows.isEmpty} · {elsewhere.rows.size} in other stores{/if}{/if}{#if last.sinceText} · logins since {last.sinceText}{/if}<span class="spacer"></span>{#if pages.first}<a class="btn small" href="/users?store={store.id}{keep}">← First</a>{/if}{#if pages.before != null} <a class="btn small" href="/users?store={store.id}{keep}{#if pages.before}&amp;after={pages.before}{/if}">← Previous</a>{/if}{#if listing.next} <a class="btn small" href="/users?store={store.id}{keep}&amp;after={listing.next}">Next →</a>{/if}</div>
   </section>
 
   {#if chosen}
@@ -65,15 +65,15 @@
       {#if chosen.expiration}Expires at the end of {chosen.expirationText}{#else}Never expires{/if}</p>
     </div>
     <div class="body u-bt vs-buttons">
-      {#if admin}<a class="btn primary" href="/users?store={store.id}{keep}{#if after}&amp;after={after}{/if}&amp;selected={chosen.name}&amp;edit=true">Edit</a><a class="btn" href="/users/{chosen.name}/password?store={store.id}">Reset password…</a>{/if}{#if operator}<a class="btn" href="/traces/new?kind=user&amp;name={chosen.name}">Trace…</a>{/if}
-      {#if admin}<span class="apart">{#if chosen.disabled}<a class="btn" href="/users/{chosen.name}/enable?store={store.id}">Enable…</a>{#else}<a class="btn" href="/users/{chosen.name}/disable?store={store.id}">Disable…</a>{/if}<a class="btn danger" href="/users/{chosen.name}/delete?store={store.id}">Delete…</a></span>{/if}
+      {#if admin}<a class="btn primary" href="/users?store={store.id}{keep}{#if after}&amp;after={after}{/if}&amp;selected={chosen.name}&amp;edit=true">Edit</a><a class="btn" href="/users/{chosen.name}/password?store={store.id}{backParam}">Reset password…</a>{/if}{#if operator}<a class="btn" href="/traces/new?kind=user&amp;name={chosen.name}">Trace…</a>{/if}
+      {#if admin}<span class="apart">{#if chosen.disabled}<a class="btn" href="/users/{chosen.name}/enable?store={store.id}{backParam}">Enable…</a>{#else}<a class="btn" href="/users/{chosen.name}/disable?store={store.id}{backParam}">Disable…</a>{/if}<a class="btn danger" href="/users/{chosen.name}/delete?store={store.id}{backParam}">Delete…</a></span>{/if}
       <a class="u-basis-full" href="/audit?object={chosen.name}">History of changes →</a>
     </div>
     {#else}
     <form method="post" action="/users/{chosen.name}/edit" class="u-contents">
     <div class="u-contents" hx-post="/users/{chosen.name}/changes" hx-trigger="change, input delay:400ms" hx-sync="this:replace" hx-target="#user-changes" hx-swap="outerHTML">
     {#csrf /}
-    <input type="hidden" name="store" value="{store.id}"><input type="hidden" name="version" value="{version}">
+    <input type="hidden" name="store" value="{store.id}"><input type="hidden" name="back" value="{back}"><input type="hidden" name="version" value="{version}">
     <div class="body vs-form">
       <label>Full name<input name="fullName" value="{f.fullName}" maxlength="200"></label>
       <label>Groups, in order<input name="groups" value="{f.groups}" list="user-groups" spellcheck="false" data-chips="user-groups" aria-label="Groups, in order">

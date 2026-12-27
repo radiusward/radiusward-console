@@ -108,10 +108,11 @@ public class SelectedUsersResource {
         if (action.equals("expiry") && (!UserImport.day(day) || Users.passed(day))) {
             return form(action, f, "Choose a day from today on.", false);
         }
+        String people = StoreTabs.count(chosen.size(), "user");
         String what = switch (action) {
-            case "group" -> "add " + chosen.size() + " users to group " + group;
-            case "expiry" -> "set the expiry of " + chosen.size() + " users to " + day;
-            default -> action + " " + chosen.size() + " users";
+            case "group" -> "add " + people + " to group " + group;
+            case "expiry" -> "set the expiry of " + people + " to " + day;
+            default -> action + " " + people;
         };
         Acting.Confirmation you = everyTime(action)
                 ? acting.confirm(f.getFirst("confirmPassword"), f.getFirst("code"), what)

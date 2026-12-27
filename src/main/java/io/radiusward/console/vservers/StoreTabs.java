@@ -72,7 +72,8 @@ public class StoreTabs {
         return s.name() + (l.problem() != null ? "" : " · " + count(l.total(), kind.equals("devices") ? "device" : "user"));
     }
 
-    private static String count(long n, String what) {
+    /** {@code 1 device}, {@code 1,203 devices}. */
+    static String count(long n, String what) {
         return io.radiusward.console.Numbers.grouped(n) + " " + what + (n == 1 ? "" : "s");
     }
 

@@ -127,4 +127,50 @@ class DevicesPageTest {
         assertFalse(get(ada, "/users/devices/new").contains("confirmPassword")
                 || get(ada, "/users/devices?selected=001ba9442091").contains("confirmPassword"), "typed a moment ago");
     }
+
+    @Test
+    void aLongListIsReadInPagesAndGoesBackToThePageItCameFrom() {
+        for (int i = 0; i < 120; i++) {
+            String mac = "0000dd0000%02x".formatted(i);
+            FakeUsers.USERS.put(mac, new JsonObject().put("name", mac).put("groups", "").put("password", "none")
+                    .put("device", true).put("logsInWith", "mac").put("version", 1L));
+        }
+        String ada = session("ada");
+        String first = get(ada, "/users/devices?store=staff");
+        assertTrue(first.contains("1–50 of 120 devices") && first.contains("&amp;after=0000dd000031\">Next →</a>")
+                && !first.contains("← First") && !first.contains("← Previous") && !first.contains(">00:00:dd:00:00:32</a>"), first);
+        String second = get(ada, "/users/devices?store=staff&after=0000dd000031");
+        assertTrue(second.contains(">00:00:dd:00:00:32</a>") && second.contains("51–100 of 120 devices")
+                && second.contains("href=\"/users/devices?store=staff\">← Previous</a>") && second.contains("Next →")
+                && second.contains("name=\"after\" value=\"0000dd000031\"")
+                && second.contains("store=staff&amp;after=0000dd000031&amp;selected=0000dd000032"), second);
+        String last = get(ada, "/users/devices?store=staff&after=0000dd000063");
+        assertTrue(last.contains("101–120 of 120 devices") && !last.contains("Next →") && last.contains("← First")
+                && last.contains("&amp;after=0000dd000031\">← Previous</a>"), last);
+        String gone = get(ada, "/users/devices?store=staff&after=0000dd000031x");
+        assertTrue(gone.contains("50 of 120 devices") && !gone.contains("–") && gone.contains("← First")
+                && !gone.contains("← Previous"), "started after one deleted meanwhile: no numbers made up");
+        assertTrue(get(ada, "/users/devices?store=staff&after=0000dd000077").contains("No device after this one."));
+        assertTrue(get(ada, "/users/devices?store=staff&q=0000dd").contains("store=staff&amp;q=0000dd&amp;after=0000dd000031\">Next"),
+                "the search goes along");
+        String panel = get(ada, "/users/devices?store=staff&after=0000dd000031&selected=0000dd000033");
+        String back = "&back=%26after%3D0000dd000031";
+        assertTrue(panel.contains("/disable?store=staff" + back.replace("&", "&amp;")) || panel.contains("/disable?store=staff"
+                + back), panel);
+        post(ada).formParam("store", "staff").formParam("name", "cam").formParam("group", "").formParam("back",
+                "&after=0000dd000031").when().post("/users/devices/0000dd000033/edit").then().statusCode(303)
+                .header("Location", org.hamcrest.Matchers.endsWith("&done=saved&name=cam&after=0000dd000031"));
+        String asked = post(ada).formParam("store", "staff").formParam("name", "cam").formParam("group", "staff").formParam("back",
+                "&after=0000dd000031").when().post("/users/devices/0000dd000033/edit").then().statusCode(200).extract().asString();
+        assertTrue(asked.contains("51–100 of 120 devices") && asked.contains("Your password"), "the page stays while it asks");
+        String block = io.restassured.RestAssured.given().urlEncodingEnabled(false).cookie(io.radiusward.console.session.SessionTokens.COOKIE, ada).when()
+                    .get("/users/0000dd000033/disable?store=staff" + back).then().statusCode(200).extract().asString();
+        assertTrue(block.contains("store=staff&amp;after=0000dd000031&amp;selected=0000dd000033"), block);
+        post(ada).formParam("store", "staff").formParam("back", "&after=0000dd000031").formParam("confirmPassword", "ada").when()
+                .post("/users/0000dd000033/delete").then().statusCode(303)
+                .header("Location", org.hamcrest.Matchers.endsWith("&after=0000dd000031"));
+        String form = post(ada).formParam("store", "staff").formParam("name", "0000dd000032").formParam("after", "0000dd000031")
+                .when().post("/devices-selected/block").then().statusCode(200).extract().asString();
+        assertTrue(form.contains("href=\"/users/devices?store=staff&amp;after=0000dd000031\""), form);
+    }
 }

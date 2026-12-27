@@ -34,6 +34,20 @@ public interface AuditLog {
             this(kinds, who, area, object, address, text, from, to, beforeId, limit, null);
         }
 
+        /**
+         * What to search for {@link #text}: itself, or for a MAC address each way of writing it, since a device is
+         * recorded under the name its store keeps.
+         */
+        java.util.List<String> texts() {
+            String t = text.strip();
+            if (!t.matches("[0-9A-Fa-f]{12}|([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}|([0-9A-Fa-f]{4}\\.){2}[0-9A-Fa-f]{4}")) {
+                return java.util.List.of(t);
+            }
+            String hex = t.replaceAll("[^0-9A-Fa-f]", "");
+            String pairs = hex.replaceAll("(..)(?!$)", "$1:");
+            return java.util.List.of(hex, pairs, pairs.replace(':', '-'), hex.replaceAll("(....)(?!$)", "$1."));
+        }
+
         public Query withLimit(int n, Long before) {
             return new Query(kinds, who, area, object, address, text, from, to, before, n, vserver);
         }
