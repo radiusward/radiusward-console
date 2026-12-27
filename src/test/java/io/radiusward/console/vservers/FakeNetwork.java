@@ -26,6 +26,9 @@ final class FakeNetwork {
         return objects.isEmpty() ? "" : "," + String.join(",", objects);
     }
 
+    /** Leases a test adds to pool vpn's: their JSON objects. */
+    static final List<String> EXTRA_LEASES = new CopyOnWriteArrayList<>();
+
     /** Every lease search asked: its query (S13). */
     static final List<String> LEASE_SEARCHES = new CopyOnWriteArrayList<>();
 
@@ -100,7 +103,9 @@ final class FakeNetwork {
                 String query = exchange.getRequestURI().getQuery();
                 NETWORK_CALLS.add("release " + release.group(1) + " " + release.group(2) + " "
                         + (query == null ? "" : query));
-                if (release.group(2).equals("10.20.64.17")) {
+                if (release.group(2).equals("10.20.64.66")) { // the server goes away
+                    exchange.close();
+                } else if (release.group(2).equals("10.20.64.17")) {
                     FakeServerApi.respond(exchange, 409, "{\"error\":\"10.20.64.17 is in use by an open session: Disconnect ends"
                             + " the session, and its Stop frees the address\"}");
                 } else {
@@ -132,7 +137,9 @@ final class FakeNetwork {
                     + "\"nas\":\"10.0.0.2\",\"virtualServer\":\"staff-vpn\",\"since\":\"2026-12-20T08:12:00Z\"}";
             String other = "{\"address\":\"10.20.64.31\",\"user\":\"i.novak\",\"device\":\"aa-bb-cc-00-00-02\","
                     + "\"heldUntil\":\"2026-12-20T09:45:00Z\"}";
-            String list = qq.isEmpty() ? all + "," + other : qq.contains("novak") ? other : "";
+            String list = java.util.stream.Stream.concat(java.util.stream.Stream.of(all, other), EXTRA_LEASES.stream())
+                    .filter(l -> l.toLowerCase(java.util.Locale.ROOT).contains(qq.toLowerCase(java.util.Locale.ROOT)))
+                    .collect(java.util.stream.Collectors.joining(","));
             FakeServerApi.respond(exchange, 200, "{\"pool\":\"vpn\",\"leases\":[" + list + "]}");
         } else {
             FakeServerApi.respond(exchange, 404, "{\"error\":\"no such pool\"}");

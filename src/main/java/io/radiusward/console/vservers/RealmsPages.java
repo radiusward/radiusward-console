@@ -46,6 +46,12 @@ class RealmsPages {
                 .data("problem", problem).data("needsCode", acting.needsCode());
     }
 
+    /** Back to pool {@code pool}'s addresses, with their search. */
+    static String leases(String back, String pool, String q) {
+        return list(back, "pool:" + pool) + (q == null || q.isBlank() ? "" : "&q="
+                + URLEncoder.encode(q.strip(), StandardCharsets.UTF_8)) + "#leases";
+    }
+
     static String list(String back, String selected) {
         String q = (selected == null ? "" : "selected=" + URLEncoder.encode(selected, StandardCharsets.UTF_8))
                 + (back == null || back.isBlank() ? "" : (selected == null ? "" : "&") + "vs="

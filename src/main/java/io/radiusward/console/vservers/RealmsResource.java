@@ -225,6 +225,7 @@ public class RealmsResource {
                 .data("chosenPool", chosenPool)
                 .data("leases", leases)
                 .data("q", q == null ? "" : q)
+                .data("qParam", q == null || q.isBlank() ? "" : "&q=" + URLEncoder.encode(q, StandardCharsets.UTF_8))
                 .data("vs", only)
                 .data("vsQuery", only.isEmpty() ? "" : "&vs=" + URLEncoder.encode(only, StandardCharsets.UTF_8))
                 .data("virtualServers", List.copyOf(virtualServers))

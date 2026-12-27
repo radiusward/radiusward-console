@@ -37,7 +37,8 @@
   <ul><li>{#if action == 'block'}refused from their next MAC authentication; entries and groups are kept, and Unblock lets each in again{#else if action == 'unblock'}let in again from their next try, with the group they have{#else}their entries go; at its next try each shows up as not registered; the login log and accounting stay{/if}</li></ul>
   {#if action == 'unblock'}{#else if canDisconnect}<label class="inline"><input type="checkbox" name="disconnect"> Also disconnect their open sessions now (CoA Disconnect-Request to the NAS)</label>{#else}<p class="note">Sessions already open stay open: the console has no CoA token to end them.</p>{/if}
   {/if}
-  {#if ask}<label>Your password<input name="confirmPassword" type="password" autocomplete="current-password" required></label>
+  {#if ask}<label>Your password<input name="confirmPassword" type="password" autocomplete="current-password" required>{#if action == 'register' || action == 'group'}
+    <span class="note">you won't be asked again for 5 minutes</span>{/if}</label>
   {#if needsCode}<label>Code from your app<input name="code" inputmode="numeric" autocomplete="one-time-code" required maxlength="11" spellcheck="false"></label>{/if}{/if}
   <div class="vs-buttons"><button type="submit" class="btn {#if action == 'block' || action == 'delete'}danger{#else}primary{/if}">{#if action == 'register'}Register{#else if action == 'group'}Change the group of{#else if action == 'block'}Block{#else if action == 'unblock'}Unblock{#else}Delete{/if} {count} device{#if count != 1}s{/if}</button><a class="btn" href="/users/devices?store={store.id}{back}">Cancel</a></div>
   <p class="note">Each device gets an entry of its own in the audit log.</p>

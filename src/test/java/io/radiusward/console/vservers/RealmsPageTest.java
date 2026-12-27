@@ -606,6 +606,91 @@ class RealmsPageTest {
         assertFalse(get(session("vera"), "/realms?selected=pool:vpn").contains("Release…"), "a viewer releases nothing");
     }
 
+    private static String heldLease(String address, String user) {
+        return "{\"address\":\"" + address + "\",\"user\":\"" + user + "\",\"device\":\"aa-bb-cc-00-00-09\","
+                + "\"heldUntil\":\"2026-12-20T09:47:00Z\"}";
+    }
+
+    @Test
+    void severalHeldLeasesAreReleasedAndTheResultSaysWhatBecameOfEach() {
+        FakeNetwork.EXTRA_LEASES.add(heldLease("10.20.64.40", "p.held"));
+        try {
+            String ada = session("ada");
+            String pool = get(ada, "/realms?selected=pool:vpn&vs=staff-vpn");
+            assertTrue(pool.contains("name=\"address\" value=\"10.20.64.31\"") && pool.contains("name=\"address\" value=\"10.20.64.40\""), pool);
+            assertFalse(pool.contains("name=\"address\" value=\"10.20.64.17\""), "one with a session cannot be selected");
+            String asked = post(ada).formParam("pool", "vpn").formParam("vs", "default").formParam("back", "staff-vpn")
+                    .formParam("address", "10.20.64.31", "10.20.64.40", "10.20.64.17", "../x").when().post("/leases-selected/release").then()
+                    .statusCode(200).extract().asString();
+            assertTrue(asked.contains("2 held addresses of pool") && asked.contains(">Release 2 addresses</button>")
+                    && asked.contains("p.held") && asked.contains("Your password")
+                    && asked.contains("asked again for 5 minutes"), asked);
+            assertTrue(asked.contains("Left out, not held any more: <span class=\"mono\">10.20.64.17</span>.")
+                    && !asked.contains("name=\"address\" value=\"10.20.64.17\"") && !asked.contains("../x"), asked);
+            int calls = FakeNetwork.NETWORK_CALLS.size();
+            String refused = post(ada).formParam("pool", "vpn").formParam("vs", "default").formParam("address", "10.20.64.31")
+                    .formParam("confirmPassword", "wrong").when().post("/leases-selected/release/run").then().statusCode(200)
+                    .extract().asString();
+            assertTrue(refused.contains("role=\"alert\"") && refused.contains(">Release 1 address</button>"), refused);
+            assertEquals(calls, FakeNetwork.NETWORK_CALLS.size(), "nothing without the password");
+            // the session of .17 started after the page was shown: the servers refuse it, the others go on
+            String result = post(ada).formParam("pool", "vpn").formParam("vs", "default").formParam("back", "staff-vpn")
+                    .formParam("address", "10.20.64.31", "10.20.64.17", "10.20.64.40", "10.20.64.40").formParam("confirmPassword", "ada")
+                    .when().post("/leases-selected/release/run").then().statusCode(200).extract().asString();
+            assertTrue(result.contains("<b>2</b> released") && result.contains("<b>1 not released</b>")
+                    && result.contains("is in use by an open session"), result);
+            assertTrue(result.contains("href=\"/realms?selected=pool%3Avpn&amp;vs=staff-vpn#leases\""), "back to the pool: " + result);
+            assertEquals(java.util.List.of("release vpn 10.20.64.31 virtual-server=default", "release vpn 10.20.64.17 virtual-server=default",
+                    "release vpn 10.20.64.40 virtual-server=default"), FakeNetwork.NETWORK_CALLS.subList(calls,
+                    FakeNetwork.NETWORK_CALLS.size()));
+            assertEquals(1, audit.recent(50).stream().filter(e -> e.sentence()
+                    .equals("Released the held lease of 10.20.64.40 in pool vpn")).count());
+        } finally {
+            FakeNetwork.EXTRA_LEASES.clear();
+        }
+    }
+
+    @Test
+    void aLeaseIsFoundByItsMacInAnyNotationAndTheSearchIsKept() {
+        String ada = session("ada");
+        for (String mac : new String[] {"aa-bb-cc-00-00-02", "aa:bb:cc:00:00:02", "AABBCC000002", "aabb.cc00.0002"}) {
+            String pool = get(ada, "/realms?selected=pool:vpn&q=" + mac);
+            assertTrue(pool.contains(">10.20.64.31<") && !pool.contains(">10.20.64.17<"), mac + ": " + pool);
+        }
+        String none = get(ada, "/realms?selected=pool:vpn&vs=staff-vpn&q=zzz");
+        assertTrue(none.contains("No address in use matches zzz. <a href=\"/realms?selected=pool%3Avpn&amp;vs=staff-vpn#leases\">Show them all</a>")
+                || none.contains("No address in use matches zzz. <a href=\"/realms?selected=pool%3Avpn&vs=staff-vpn#leases\">Show them all</a>"), none);
+        assertTrue(get(ada, "/realms?selected=pool:vpn&q=i.novak").contains("/release?vs=default&amp;q=i.novak\""), "Release… takes it along");
+        assertTrue(get(ada, "/realms/pools/vpn/leases/10.20.64.31/release?vs=default&q=i.novak").contains("q=i.novak#leases\""));
+        post(ada).formParam("vs", "default").formParam("q", "i.novak").when().post("/realms/pools/vpn/leases/10.20.64.31/release")
+                .then().statusCode(303).header("Location", containsString("&q=i.novak&"));
+    }
+
+    @Test
+    void aReleaseOfSeveralStopsWhenTheServersDoNotAnswer() {
+        String ada = session("ada");
+        int calls = FakeNetwork.NETWORK_CALLS.size();
+        String result = post(ada).formParam("pool", "vpn").formParam("address", "10.20.64.66", "10.20.64.31").formParam(
+                "confirmPassword", "ada").when().post("/leases-selected/release/run").then().statusCode(200).extract().asString();
+        assertTrue(result.contains("<b>0</b> released") && result.contains("API does not answer")
+                && result.contains("Not tried: the servers did not answer for the one before."), result);
+        assertEquals(calls + 1, FakeNetwork.NETWORK_CALLS.size(), "the second is not tried");
+    }
+
+    @Test
+    void nothingIsReleasedWithoutASelectionNorByAViewer() {
+        String ada = session("ada");
+        String none = post(ada).formParam("pool", "vpn").when().post("/leases-selected/release").then().statusCode(200).extract()
+                .asString();
+        assertTrue(none.contains("No address is selected.") && !none.contains("/release/run"), none);
+        String gone = post(ada).formParam("pool", "vpn").formParam("address", "10.20.64.17").when().post("/leases-selected/release")
+                .then().statusCode(200).extract().asString();
+        assertTrue(gone.contains("None of the selected addresses is held any more") && !gone.contains("/release/run"), gone);
+        assertFalse(get(session("vera"), "/realms?selected=pool:vpn").contains("data-picks"), "a viewer selects nothing");
+        post(session("vera")).formParam("pool", "vpn").formParam("address", "10.20.64.31").when().post("/leases-selected/release/run")
+                .then().statusCode(403);
+    }
+
     @Test
     void howARealmNoEntryNamesIsDecidedIsShown() {
         FakeNetwork.unknownRealms = "local";

@@ -526,6 +526,63 @@ class BrowserScriptTest {
         page.waitForSelector("button:has-text('Import 1 device')");
     }
 
+    @Test
+    void heldAddressesAreSelectedAndReleased() {
+        FakeNetwork.EXTRA_LEASES.add("{\"address\":\"10.20.64.41\",\"user\":\"harbour.long-name.contractor-17@partner.example\","
+                + "\"device\":\"aa-bb-cc-00-00-09\",\"heldUntil\":\"2026-12-20T09:47:00Z\"}");
+        try {
+            go("/realms?selected=pool:vpn");
+            assertEquals(2, page.locator("aside.card tbody .pick input").count(), "the held ones only");
+            assertFalse(page.isVisible("aside.card .picked-bar"));
+            page.check("[aria-label='Select every held address listed']");
+            assertEquals("2 selected", page.textContent("aside.card [data-picked-count]"));
+            fits("A pool, held addresses selected");
+            page.click("aside.card .picked-bar button");
+            page.waitForSelector("button:has-text('Release 2 addresses')");
+            fits("Release addresses");
+            if (page.isVisible("input[name=confirmPassword]")) {
+                page.fill("input[name=confirmPassword]", "ada");
+            }
+            page.click("button:has-text('Release 2 addresses')");
+            page.waitForSelector("p.notice.ok:has-text('2 released')");
+            fits("Addresses released");
+            page.click("a:has-text('Done')");
+            page.waitForSelector("aside.card h2:has-text('vpn')");
+            assertInView("#leases", "Done lands at the addresses");
+            page.evaluate("() => window.scrollTo(0, 0)");
+            page.fill("#leases input[name=q]", "zzz");
+            page.click("#leases button");
+            page.waitForSelector("a:has-text('Show them all')");
+            assertInView("#leases", "so does a search");
+            page.click("a:has-text('Show them all')");
+            page.waitForSelector("aside.card tbody .pick input");
+            assertInView("#leases", "and its end");
+            page.evaluate("() => window.scrollTo(0, 0)");
+            page.click("a[href='#leases']");
+            assertInView("#leases", "the link at the top of the panel");
+
+            for (int i = 0; i < 98; i++) { // as many as the servers list
+                FakeNetwork.EXTRA_LEASES.add("{\"address\":\"10.20.65.%d\",\"user\":\"u%d\",\"device\":\"\",\"heldUntil\":\"2026-12-20T09:47:00Z\"}"
+                        .formatted(i, i));
+            }
+            go("/realms?selected=pool:vpn");
+            page.check("[aria-label='Select every held address listed']");
+            assertEquals("100 selected", page.textContent("aside.card [data-picked-count]"));
+            page.click("aside.card .picked-bar button");
+            page.click("button:has-text('Release 100 addresses')");
+            page.waitForSelector("p.notice.ok:has-text('100 released')");
+        } finally {
+            FakeNetwork.EXTRA_LEASES.clear();
+        }
+    }
+
+    private void assertInView(String selector, String what) {
+        page.waitForFunction("s => { const r = document.querySelector(s)?.getBoundingClientRect();"
+                + " return r && r.top >= 0 && r.bottom <= innerHeight; }", selector,
+                new com.microsoft.playwright.Page.WaitForFunctionOptions().setTimeout(3_000));
+        assertTrue(page.isVisible(selector), what);
+    }
+
     private void fits(String what) {
         for (int width : PageLayoutTest.WIDTHS) {
             page.setViewportSize(width, 900);
