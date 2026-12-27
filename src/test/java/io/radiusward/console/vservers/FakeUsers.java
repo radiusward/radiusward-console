@@ -17,6 +17,9 @@ final class FakeUsers {
     private FakeUsers() {}
 
     /** The users of the writable store "staff" (ADR 0083), by name, as the API shows them; tests add and remove. */
+    /** The queries of the lists read. */
+    static final java.util.List<String> LISTS = new java.util.concurrent.CopyOnWriteArrayList<>();
+
     static final Map<String, io.vertx.core.json.JsonObject> USERS = new java.util.concurrent.ConcurrentSkipListMap<>();
 
     /** Each write to /users: method, path, If-Match and body. */
@@ -79,6 +82,7 @@ final class FakeUsers {
             if (method.equals("GET")) {
                 Map<String, String> q = new java.util.HashMap<>();
                 String raw = exchange.getRequestURI().getRawQuery();
+                LISTS.add(String.valueOf(raw));
                 for (String kv : (raw == null ? "" : raw).split("&")) {
                     int eq = kv.indexOf('=');
                     if (eq > 0) {
@@ -91,9 +95,19 @@ final class FakeUsers {
                 USERS.values().stream().filter(u -> find.isEmpty() || u.getString("name").contains(find)
                         || u.getString("fullName", "").contains(find))
                         .filter(u -> kind.isEmpty() || kind.equals("devices") == (DeviceLog.hex(u.getString("name")) != null))
-                        .forEach(list::add);
-                FakeServerApi.respond(exchange, 200, new io.vertx.core.json.JsonObject().put("total", list.size()).put("users", list)
-                        .encode());
+                        .sorted(java.util.Comparator.comparing(u -> u.getString("name"))).forEach(list::add);
+                String after = q.getOrDefault("after", "");
+                java.util.List<Object> left = list.stream().filter(u -> ((io.vertx.core.json.JsonObject) u).getString("name")
+                        .compareTo(after) > 0).toList();
+                java.util.List<Object> page = left.subList(0, Math.min(Integer.parseInt(q.getOrDefault("limit", "100")), left.size()));
+                io.vertx.core.json.JsonObject answer = new io.vertx.core.json.JsonObject();
+                if (!"false".equals(q.get("total"))) {
+                    answer.put("total", list.size());
+                }
+                if (page.size() < left.size()) {
+                    answer.put("next", ((io.vertx.core.json.JsonObject) page.getLast()).getString("name"));
+                }
+                FakeServerApi.respond(exchange, 200, answer.put("users", new io.vertx.core.json.JsonArray(page)).encode());
                 return;
             }
             io.vertx.core.json.JsonObject u = new io.vertx.core.json.JsonObject(body);

@@ -69,7 +69,8 @@ public interface UsersApi {
     @GET
     @Path("{store}")
     Response list(@PathParam("store") String store, @QueryParam("q") String q, @QueryParam("group") String group,
-            @QueryParam("kind") String kind, @QueryParam("limit") int limit, @QueryParam("after") String after);
+            @QueryParam("kind") String kind, @QueryParam("limit") int limit, @QueryParam("after") String after,
+            @QueryParam("total") String total);
 
     @GET
     @Path("{store}/{name}")

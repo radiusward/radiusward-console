@@ -129,11 +129,12 @@ public class UsersResource {
         }
         String find = nz(q).strip();
         String from = after == null || after.isBlank() ? null : after;
-        Users.Listing listing = store == null ? new Users.Listing(List.of(), 0, null, null)
-                : users.list(store.id(), find, nz(group), PAGE, from);
-        Users.Everyone everyone = store == null || listing.problem() != null ? new Users.Everyone(List.of(), false)
-                : listing.next() == null && from == null ? new Users.Everyone(listing.users(), false)
-                : users.everyone(store.id(), find, nz(group));
+        Users.Everyone everyone = store == null ? Users.Everyone.NONE : users.everyone(store.id(), find, nz(group));
+        Users.Listing listing = everyone.first(PAGE);
+        if (from != null && listing.problem() == null) {
+            Users.Listing later = users.uncounted(store.id(), find, nz(group), PAGE, from);
+            listing = new Users.Listing(later.users(), everyone.total(), later.next(), later.problem());
+        }
         java.util.Set<String> names = new java.util.LinkedHashSet<>();
         everyone.users().forEach(u -> names.add(u.name()));
         listing.users().forEach(u -> names.add(u.name()));
@@ -163,7 +164,8 @@ public class UsersResource {
                 .data("needsCode", chosen != null && acting.needsCode())
                 .data("store", store)
                 .data("warnings", gets == null ? List.of() : warnings(store, gets))
-                .data("tabs", storeTabs.of(all, store, "people"))
+                .data("tabs", storeTabs.of(all, store, "people", store != null && everyone.problem() == null && find.isEmpty()
+                        && nz(group).isEmpty() ? everyone.total() : -1))
                 .data("listing", listing)
                 .data("rows", rows)
                 .data("quick", quick)

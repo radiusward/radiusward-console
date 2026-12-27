@@ -364,6 +364,23 @@ class UsersPageTest {
     }
 
     @Test
+    void aLargeStoreIsReadInPagesAndCountedOnce() {
+        for (int i = 0; i < 1203; i++) {
+            user("u-%04d".formatted(i), "staff", false);
+        }
+        String vera = session("vera");
+        FakeUsers.LISTS.clear();
+        String first = get(vera, "/users");
+        assertTrue(first.contains(">u-0049</a>") && !first.contains(">u-0050</a>") && first.contains("&amp;after=u-0049\"")
+                && first.contains("1,203 users</a>") && first.contains(">Disabled 0</a>"), first);
+        assertEquals(1, FakeUsers.LISTS.stream().filter(q -> !q.contains("total=false")).count(), FakeUsers.LISTS.toString());
+        assertEquals(3, FakeUsers.LISTS.size(), "500 at a time: " + FakeUsers.LISTS);
+        String last = get(vera, "/users?after=u-1199");
+        assertTrue(last.contains(">u-1200</a>") && last.contains(">u-1202</a>") && !last.contains(">u-1199</a>")
+                && last.contains("1,203 users</a>") && last.matches("(?s).*\\b3 of 1,?203\\b.*") && !last.contains("after=u-1202"), last);
+    }
+
+    @Test
     void theListIsSortedByExpiryOverItsPages() {
         for (int i = 0; i < 55; i++) {
             user("u-%02d".formatted(i), "staff", false);
