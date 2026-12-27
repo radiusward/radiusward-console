@@ -70,7 +70,13 @@ class UsersPageTest {
                 .formParam("passwordFrom", "generate").formParam("expiration", "2027-03-31").when().post("/users/preview")
                 .then().statusCode(200).extract().asString();
         assertTrue(preview.contains("l.holm") && preview.contains("VLAN 120") && preview.contains("31 Mar 2027")
-                && preview.contains("generated and shown once") && preview.contains("no settings in this store"), preview);
+                && preview.contains("generated and shown once") && preview.contains("Group nope does not exist in this store: the user gets nothing"), preview);
+        assertFalse(preview.contains("exists already"));
+        user("j.meyer", "staff", false);
+        String taken = post(ada).formParam("store", "staff").formParam("name", "j.meyer").when().post("/users/preview")
+                .then().statusCode(200).extract().asString();
+        assertTrue(taken.contains("<b>j.meyer</b> exists already (Jonas Meyer)")
+                && taken.contains("data-strip=\"j.meyer exists already\""), taken);
         assertTrue(FakeUsers.USER_WRITES.isEmpty());
         post(session("vera")).formParam("store", "staff").when().post("/users/preview").then().statusCode(403);
     }
@@ -101,11 +107,11 @@ class UsersPageTest {
                 && drawer.contains("<li>Weekdays 08:00 to 18:00 <span class=\"muted\">their own</span></li>")
                 && drawer.contains("works with PEAP, PAP and TACACS+ (NT hash)")
                 && drawer.contains("href=\"/audit?object=j.meyer\""), "the panel: " + drawer);
-        assertFalse(drawer.contains("login-test") || drawer.contains("name=\"fullName\"")
+        assertFalse(drawer.contains("test-login") || drawer.contains("name=\"fullName\"")
                 || get(vera, "/users?store=staff&selected=j.meyer&edit=true").contains("name=\"fullName\""),
                 "a viewer neither tests nor edits");
         String ada = session("ada");
-        assertTrue(get(ada, "/users?store=staff&selected=j.meyer").contains("/vservers/harbour/login-test?user=j.meyer"),
+        assertTrue(get(ada, "/users?store=staff&selected=j.meyer").contains("hx-post=\"/users/j.meyer/test-login\""),
                 "a test on any virtual server that asks the store");
         assertTrue(get(ada, "/users?store=staff&selected=j.meyer&edit=true").contains("name=\"fullName\" value=\"Jonas Meyer\""));
         post(vera).formParam("store", "staff").formParam("version", "1").formParam("fullName", "X")
@@ -136,10 +142,84 @@ class UsersPageTest {
         AuditEntry added = audit.recent(20).stream().filter(e -> "l.holm".equals(e.objectId())).findFirst().orElseThrow();
         assertEquals("Users", added.area());
         assertEquals("Added user l.holm to store staff", added.sentence());
-        assertEquals("generated, works with PEAP and PAP (NT hash)", added.details().get("password"));
+        assertEquals("generated, works with PEAP, PAP and TACACS+ (NT hash)", added.details().get("password"));
         assertFalse(added.details().toString().contains(FakeUsers.GENERATED), "never the password");
         assertFalse(get(ada, "/users?store=staff&selected=l.holm").contains(FakeUsers.GENERATED),
                 "not shown again");
+    }
+
+    @Test
+    void whatWouldLockTheUserOutIsSaidBeforeAndAfterSaving() {
+        user("j.meyer", "staff", false);
+        String ada = session("ada");
+        String missing = "Address pool no-such-pool does not exist: every login that names it is refused.";
+        String passed = "The expiry date has passed: the user is refused from the moment you save.";
+        for (String at : new String[] {"/users/preview", "/users/j.meyer/changes"}) {
+            String said = post(ada).formParam("store", "staff").formParam("name", "l.holm")
+                    .formParam("poolName", "no-such-pool").formParam("expiration", "2020-01-31").when().post(at).then()
+                    .statusCode(200).extract().asString();
+            assertTrue(said.contains(missing) && said.contains(passed), at + ": " + said);
+            String fine = post(ada).formParam("store", "staff").formParam("name", "l.holm")
+                    .formParam("expiration", "2099-01-31").when().post(at).then().extract().asString();
+            assertFalse(fine.contains("notice warn"), at + ": " + fine);
+        }
+        FakeUsers.USERS.get("j.meyer").put("poolName", "no-such-pool").put("expiration", "2020-01-31");
+        String panel = get(ada, "/users?selected=j.meyer&show=expired");
+        assertTrue(panel.contains(missing) && panel.contains(">Expired 1</a>") && panel.contains(">Expires soon 0</a>")
+                && panel.contains("1 of 1"), panel);
+        FakeUsers.GROUPS.put("lab", new JsonObject().put("name", "lab").put("poolName", "no-such-pool").put("version", 1L));
+        assertTrue(get(ada, "/users/groups?selected=lab").contains(missing));
+    }
+
+    @Test
+    void aNameThatExistsIsSaidWithTheOtherProblems() {
+        user("j.meyer", "staff", false);
+        String page = post(session("ada")).formParam("store", "staff").formParam("name", "j.meyer")
+                .formParam("passwordFrom", "generate").formParam("simultaneousUse", "many").when().post("/users/new").then().statusCode(200).extract()
+                .asString();
+        assertTrue(page.contains("a user j.meyer exists already</span>") && page.contains("a whole number</span>"), page);
+    }
+
+    @Test
+    void aShortPasswordIsRefusedAndAResetSaysSo() {
+        user("j.meyer", "staff", false);
+        String ada = session("ada");
+        String add = post(ada).formParam("store", "staff").formParam("name", "j.meyer").formParam("passwordFrom", "typed")
+                .formParam("password", "seven77").when().post("/users/new").then().statusCode(200).extract().asString();
+        assertTrue(add.contains("at least 8 characters</span>") && add.contains("a user j.meyer exists already")
+                && !add.contains("seven77"), add);
+        String reset = post(ada).formParam("store", "staff").formParam("confirmPassword", "ada")
+                .formParam("password", "abc").when().post("/users/j.meyer/password").then().statusCode(200).extract()
+                .asString();
+        assertTrue(reset.contains("The new password: at least 8 characters."), reset);
+        assertTrue(FakeUsers.USER_WRITES.isEmpty());
+        post(ada).formParam("store", "staff").formParam("confirmPassword", "ada").formParam("password", "eight888")
+                .when().post("/users/j.meyer/password").then().statusCode(303).header("Location", containsString("done=reset"));
+        assertTrue(get(ada, "/users?done=reset&name=j.meyer").contains("The password of j.meyer is reset"));
+    }
+
+    @Test
+    void enablingIsASecurityEntryAsDisablingIs() {
+        user("back.again", "staff", true);
+        post(session("ada")).formParam("store", "staff").formParam("confirmPassword", "ada").when()
+                .post("/users/back.again/enable").then().statusCode(303);
+        assertEquals(AuditEntry.Kind.SECURITY, audit.recent(20).stream().filter(e -> "back.again".equals(e.objectId()))
+                .findFirst().orElseThrow().kind());
+    }
+
+    @Test
+    void theDrawerSaysWhatSaveWouldChange() {
+        user("j.meyer", "staff", false);
+        String ada = session("ada");
+        String drawer = get(ada, "/users?selected=j.meyer&edit=true");
+        assertTrue(drawer.contains("class=\"save-bar\"") && drawer.contains("Nothing changes yet."), drawer);
+        String changes = post(ada).formParam("store", "staff").formParam("fullName", "Jonas Meyer")
+                .formParam("groups", "staff, lab").when().post("/users/j.meyer/changes").then().statusCode(200)
+                .extract().asString();
+        assertTrue(changes.contains("groups:</span> staff → staff, lab")
+                && changes.contains("allowed hours:</span> Wk0800-1800 → none") && !changes.contains("full name"), changes);
+        assertTrue(FakeUsers.USER_WRITES.isEmpty());
+        post(session("vera")).formParam("store", "staff").when().post("/users/j.meyer/changes").then().statusCode(403);
     }
 
     @Test
@@ -211,5 +291,45 @@ class UsersPageTest {
         assertTrue(FakeUsers.USER_WRITES.getLast().startsWith("DELETE /users/staff/j.meyer 3"));
         assertTrue(audit.recent(20).stream().anyMatch(e -> e.sentence().equals("Deleted user j.meyer of store staff")
                 && e.kind() == AuditEntry.Kind.DELETE));
+    }
+
+    @Test
+    void aTestLoginIsAnsweredInThePanel() {
+        user("j.meyer", "staff", false);
+        String ada = session("ada");
+        String rejected = post(ada).formParam("store", "staff").formParam("virtualServer", "harbour")
+                .formParam("testPassword", "wrong-pass").when().post("/users/j.meyer/test-login").then().statusCode(200)
+                .extract().asString();
+        assertTrue(rejected.startsWith("<div id=\"user-tested\"") && rejected.contains("Would be rejected: wrong password")
+                && !rejected.contains("wrong-pass"), rejected);
+        assertTrue(rejected.contains("back=%2Fusers%3Fstore%3Dstaff%26selected%3Dj.meyer"), "every step, and back: " + rejected);
+        assertTrue(io.restassured.RestAssured.given().cookie(io.radiusward.console.session.SessionTokens.COOKIE, ada).queryParam("back", "/users?store=staff&selected=j.meyer").when()
+                .get("/vservers/harbour/login-test").then().statusCode(200).extract().asString()
+                .contains("href=\"/users?store=staff&amp;selected=j.meyer\">← User</a>"));
+        String elsewhere = post(ada).formParam("store", "staff").formParam("virtualServer", "not-its").when()
+                .post("/users/j.meyer/test-login").then().statusCode(200).extract().asString();
+        assertTrue(elsewhere.contains("Choose a virtual server that asks this store."), elsewhere);
+        post(session("vera")).formParam("store", "staff").formParam("virtualServer", "harbour").when()
+                .post("/users/j.meyer/test-login").then().statusCode(403);
+    }
+
+    @Test
+    void theListIsSortedByExpiryOverItsPages() {
+        for (int i = 0; i < 55; i++) {
+            user("u-%02d".formatted(i), "staff", false);
+            FakeUsers.USERS.get("u-%02d".formatted(i)).put("expiration", java.time.LocalDate.of(2028, 3, 1).minusDays(i)
+                    .toString());
+        }
+        user("a-never", "staff", false);
+        String vera = session("vera");
+        String soonest = get(vera, "/users?sort=expires");
+        assertTrue(soonest.indexOf(">u-54</a>") > 0 && soonest.indexOf(">u-54</a>") < soonest.indexOf(">u-53</a>")
+                && !soonest.contains(">a-never</a>") && soonest.contains("aria-sort=\"ascending\"")
+                && soonest.contains("&amp;sort=expires&amp;after=u-05\"") && soonest.contains("&amp;sort=expires-desc\""), soonest);
+        String rest = get(vera, "/users?sort=expires&after=u-05");
+        assertTrue(rest.indexOf(">u-04</a>") > 0 && rest.indexOf(">u-00</a>") < rest.indexOf(">a-never</a>"), rest);
+        String latest = get(vera, "/users?sort=expires-desc&after=u-49");
+        assertTrue(latest.indexOf(">u-54</a>") < latest.indexOf(">a-never</a>"), "never is last either way: " + latest);
+        assertFalse(get(vera, "/users?sort=login").contains("sort=login"), "no log: no order by login");
     }
 }

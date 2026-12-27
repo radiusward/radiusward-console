@@ -95,6 +95,7 @@ public class DevicesResource {
         Users.User chosen = store == null || selected == null ? null : users.one(store.id(), selected).orElse(null);
         return page.data("tabs", storeTabs.of(all, store, "devices")).data("all", all).data("store", store).data("listing", listing).data("refused", refused)
                 .data("seen", seen).data("chosen", chosen)
+                .data("gets", chosen == null ? null : UserGets.of(chosen, users.groupList(store.id()).groups()))
                 .data("online", chosen == null ? List.of() : people.online(chosen.name()))
                 .data("groups", store == null ? List.of() : users.groups(store.id()))
                 .data("q", q == null ? "" : q)

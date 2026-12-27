@@ -1,0 +1,6 @@
+{#for r in elsewhere.rows}
+        <tr>{#if picks}<td></td>{/if}<td><a href="{r.href}">{r.name}</a>{#if r.fullName}<div class="muted cert-sub">{r.fullName}</div>{/if}</td><td><span class="chip muted">{r.store}</span></td>
+          <td class="cert-wrap">{#if r.groups}{r.groups}{#else}<span class="muted">none</span>{/if}</td>
+          <td class="cert-wrap">{#if !r.known}<span class="muted">—</span>{#else if r.last && r.last.accepted}{r.last.acceptedText}{#else}<span class="muted">never</span>{/if}{#if r.last && r.last.refusedSince}<div class="cert-sub field-problem">refused {r.last.refusedText}</div>{/if}</td>
+          <td class="cert-wrap">{#if r.state}<span class="badge {r.tone}">{r.state}</span>{#else if r.until}{r.until}{#else}<span class="muted">—</span>{/if}</td></tr>
+{/for}

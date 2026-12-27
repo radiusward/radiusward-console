@@ -84,7 +84,7 @@ public record UserForm(String name, String fullName, String groups, String logsI
     static Map<String, String> changes(UserForm before, UserForm after) {
         Map<String, String> out = new LinkedHashMap<>();
         String[][] rows = {
-            {"full name", before == null ? null : before.fullName(), after.fullName()},
+            {after.logsInWith().equals("mac") ? "name" : "full name", before == null ? null : before.fullName(), after.fullName()},
             {"groups", before == null ? null : before.groups(), after.groups()},
             {"logs in with", before == null ? null : before.logsInWith(), after.logsInWith()},
             {"status", before == null ? null : before.disabled() ? "disabled" : "active",

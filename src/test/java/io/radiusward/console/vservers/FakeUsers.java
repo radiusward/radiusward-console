@@ -110,6 +110,10 @@ final class FakeUsers {
                 FakeServerApi.respond(exchange, 422, "[{\"field\":\"name\",\"message\":\"letters, digits and . _ @ : + -, at most 253\"}]");
                 return;
             }
+            if (!u.getString("simultaneousUse", "").matches("\\d*")) { // the fields first, as the servers do
+                FakeServerApi.respond(exchange, 422, "[{\"field\":\"simultaneousUse\",\"message\":\"a whole number\"}]");
+                return;
+            }
             if (USERS.containsKey(name)) {
                 FakeServerApi.respond(exchange, 409, "{\"error\":\"a user " + name + " exists already\"}");
                 return;
@@ -200,6 +204,11 @@ final class FakeUsers {
             GROUPS.remove(name);
             exchange.sendResponseHeaders(204, -1);
             exchange.close();
+            return;
+        }
+        if (new io.vertx.core.json.JsonObject(body).getString("onlyWhen", "").equals("NAS-Port")) {
+            FakeServerApi.respond(exchange, 422, "[{\"field\":\"onlyWhen\",\"message\":\"onlyWhen: expected an operator"
+                    + " (:=, =, ==, +=, …) at column 9\"}]");
             return;
         }
         long v = was.getLong("version") + 1;

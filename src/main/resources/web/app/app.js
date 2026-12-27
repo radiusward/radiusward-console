@@ -557,6 +557,22 @@ document.addEventListener('toggle', (event) => {
   }
 }, true);
 
+// A menu that opens over the page ("Test login…"): Escape, or a click anywhere else, closes it.
+document.addEventListener('click', (event) => {
+  document.querySelectorAll('details.test-on[open]').forEach((menu) => {
+    if (!menu.contains(event.target)) {
+      menu.open = false;
+    }
+  });
+});
+document.addEventListener('keydown', (event) => {
+  const menu = event.key === 'Escape' && document.querySelector('details.test-on[open]');
+  if (menu) {
+    menu.open = false;
+    menu.querySelector('summary').focus();
+  }
+});
+
 // Ordered chips (data-chips="<datalist id>" on a text field of comma-separated names, such as a user's groups): each
 // name a chip with its place, moved up or down or taken out; a name added from the list goes last. The field keeps
 // the list in order and is what the form sends; without JavaScript it is typed as it is.
@@ -571,7 +587,7 @@ function chips(field) {
   box.setAttribute('aria-label', field.getAttribute('aria-label') || 'In order');
   const add = document.createElement('input');
   add.setAttribute('list', field.dataset.chips);
-  add.placeholder = '+ add';
+  add.placeholder = '+ add, then a comma or Enter';
   add.setAttribute('aria-label', 'Add one');
   add.className = 'chip-add';
   field.type = 'hidden';
@@ -617,13 +633,21 @@ function chips(field) {
     });
   }
   const take = () => {
-    const name = add.value.trim();
-    if (name && !names().includes(name)) {
-      save([...names(), name]);
-    }
+    const list = names();
+    const more = add.value.split(',').map((n) => n.trim()).filter((n, i, all) => n && !list.includes(n) && all.indexOf(n) === i);
     add.value = '';
+    if (more.length > 0) {
+      save([...list, ...more]);
+    }
   };
   add.addEventListener('change', take);
+  // a comma ends a name, and one picked from the list is whole: the form (and its preview) has it at once
+  add.addEventListener('input', (event) => {
+    const picked = !event.inputType || event.inputType === 'insertReplacementText';
+    if (add.value.includes(',') || (picked && add.value)) {
+      take();
+    }
+  });
   add.addEventListener('keydown', (event) => {
     if (event.key === 'Enter') {
       event.preventDefault();
@@ -648,4 +672,38 @@ document.addEventListener('change', (event) => {
     into.value = String(reader.result);
   };
   reader.readAsText(input.files[0]);
+});
+
+// Users selected in the list (data-picks): the bar that acts on them shows while any is, with how many.
+function countPicked() {
+  document.querySelectorAll('form[data-picks]').forEach((form) => {
+    const boxes = [...form.querySelectorAll('tbody .pick input[type=checkbox]')];
+    const picked = boxes.filter((b) => b.checked).length;
+    form.querySelector('[data-picked]').hidden = picked === 0;
+    form.querySelector('[data-picked-count]').textContent = picked + ' selected';
+    const all = form.querySelector('[data-pick-all]');
+    all.checked = picked > 0 && picked === boxes.length;
+    all.indeterminate = picked > 0 && picked < boxes.length;
+  });
+}
+document.addEventListener('change', (event) => {
+  if (event.target.matches('[data-pick-all]')) {
+    event.target.closest('form').querySelectorAll('tbody .pick input[type=checkbox]').forEach((b) => {
+      b.checked = event.target.checked;
+    });
+  }
+  countPicked();
+});
+document.addEventListener('DOMContentLoaded', countPicked);
+document.addEventListener('htmx:after:settle', countPicked);
+window.addEventListener('pageshow', countPicked);
+
+// A day picked next to a date field (data-date) is put into the form's date field, as if typed.
+document.addEventListener('click', (event) => {
+  const pick = event.target.closest('button[data-date]');
+  if (pick) {
+    const field = pick.closest('form').querySelector('input[type=date]');
+    field.value = pick.dataset.date;
+    field.dispatchEvent(new Event('change', { bubbles: true }));
+  }
 });

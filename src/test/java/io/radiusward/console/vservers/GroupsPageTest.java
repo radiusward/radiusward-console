@@ -47,7 +47,12 @@ class GroupsPageTest {
                 && page.contains("Wk0800-1800 · 2 devices") && page.contains("8 h sessions"), page);
         assertFalse(page.contains("+ New group"), "a viewer adds none");
         String drawer = get(vera, "/users/groups?store=staff&selected=staff");
-        assertTrue(drawer.contains("name=\"sessionTime\" value=\"8h\"") && drawer.contains("12 members")
+        assertTrue(drawer.contains("What members get") && drawer.contains("<li>VLAN 120</li>")
+                && drawer.contains("<li>Logs in again after 8 h</li>") && drawer.contains("12 members")
+                && !drawer.contains("name=\"sessionTime\"")
+                && !get(vera, "/users/groups?store=staff&selected=staff&edit=true").contains("name=\"sessionTime\"")
+                && get(session("ada"), "/users/groups?store=staff&selected=staff&edit=true")
+                        .contains("name=\"sessionTime\" value=\"8h\"")
                 && drawer.contains("href=\"/users?store=staff&amp;group=staff\""), drawer);
 
         String ada = session("ada");
@@ -68,6 +73,51 @@ class GroupsPageTest {
         assertEquals("120 → 130", changed.details().get("VLAN"));
         assertEquals("8 h → 90 min", changed.details().get("session time"));
         assertEquals("none → NAS-Port-Type == Ethernet", changed.details().get("only when"));
+    }
+
+    @Test
+    void aGroupsMissingPoolIsSaidBeforeSavingAndErrorsInThePagesWords() {
+        String ada = session("ada");
+        String missing = "Address pool nope does not exist: every login that names it is refused.";
+        assertTrue(get(ada, "/users/groups/new").contains("id=\"user-changes\""));
+        String fresh = post(ada).formParam("store", "staff").formParam("name", "lab").formParam("poolName", "nope").when()
+                .post("/users/groups/changes").then().statusCode(200).extract().asString();
+        assertTrue(fresh.contains(missing) && fresh.contains("address pool:</span> nope"), fresh);
+        String edit = post(ada).formParam("store", "staff").formParam("editing", "staff").formParam("vlan", "130").when()
+                .post("/users/groups/changes").then().statusCode(200).extract().asString();
+        assertTrue(edit.contains("VLAN:</span> 120 → 130") && !edit.contains("notice warn"), edit);
+        assertTrue(FakeUsers.USER_WRITES.isEmpty());
+        assertEquals("Session time: a time such as 8h, 90m or 28800 (seconds). Only when: each line compares an attribute with a value,"
+                + " such as NAS-Port-Type == Virtual.",
+                Users.said(new Users.Outcome(-1, null, java.util.List.of(
+                        new VirtualServerForm.Problem("sessionTimeout", "seconds, such as 28800 for 8 hours"),
+                        new VirtualServerForm.Problem("onlyWhen", "onlyWhen: expected an operator (:=) at column 6")), false, null)));
+        post(session("vera")).formParam("store", "staff").when().post("/users/groups/changes").then().statusCode(403);
+    }
+
+    @Test
+    void aRefusedSaveKeepsWhatWasTyped() {
+        String refused = post(session("ada")).formParam("store", "staff").formParam("version", "1").formParam("vlan", "177")
+                .formParam("onlyWhen", "NAS-Port").when().post("/users/groups/staff/edit").then().statusCode(200).extract()
+                .asString();
+        assertTrue(refused.contains("name=\"vlan\" value=\"177\"") && refused.contains(">NAS-Port</textarea>")
+                && refused.contains("Not saved. Only when: each line compares") && !refused.contains("onlyWhen:")
+                && refused.contains("name=\"version\" value=\"1\"") && refused.contains("VLAN:</span> 120 → 177"), refused);
+    }
+
+    @Test
+    void aGroupOnlyNamedOnUsersIsMarked() {
+        FakeUsers.GROUPS.put("ghost", new io.vertx.core.json.JsonObject().put("name", "ghost").put("members", 1L)
+                .put("version", 0L));
+        String ada = session("ada");
+        String list = get(ada, "/users/groups?store=staff&selected=ghost");
+        assertTrue(list.contains("ghost</a> <span class=\"badge warn\">not defined</span>")
+                && list.contains("no group ghost is defined"), list);
+        assertFalse(get(ada, "/users/groups?store=staff&selected=staff").contains("no group staff is defined"));
+        Users.Group ghost = Users.group(FakeUsers.GROUPS.get("ghost"));
+        UserForm f = new UserForm("a", "", "ghost", "password", "peap", "", true, false, "", "", "", "", "");
+        assertEquals(java.util.List.of("ghost"), UserGets.of(f, java.util.List.of(ghost)).unknownGroups(),
+                "still warned of when another user names it already");
     }
 
     @Test
@@ -95,5 +145,17 @@ class GroupsPageTest {
         assertFalse(FakeUsers.GROUPS.containsKey("staff"));
         assertTrue(audit.recent(20).stream().anyMatch(e -> e.sentence().equals("Deleted group staff of store staff")
                 && e.kind() == AuditEntry.Kind.DELETE && "12 taken out of it".equals(e.details().get("members"))));
+    }
+
+    @Test
+    void aGroupsPanelNamesItsMembers() {
+        FakeUsers.USERS.put("m.one", new JsonObject().put("name", "m.one").put("fullName", "Member One")
+                .put("groups", "staff").put("version", 1L));
+        try {
+            String panel = get(session("vera"), "/users/groups?store=staff&selected=staff");
+            assertTrue(panel.contains("selected=m.one\">m.one</a> <span class=\"muted\">Member One</span>"), panel);
+        } finally {
+            FakeUsers.USERS.remove("m.one");
+        }
     }
 }

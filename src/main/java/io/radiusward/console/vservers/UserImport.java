@@ -22,8 +22,15 @@ final class UserImport {
     /** The most rows one import takes. */
     static final int MAX_ROWS = 1000;
 
-    /** A row as it will be added, or why not. */
-    record Row(int line, UserForm form, String problem) {
+    /**
+     * A row as it will be added, or why not (everything wrong with it); {@code exists}: the store has the name, so the
+     * import leaves it as it is; {@code warning}: it can be added, but not to the effect meant.
+     */
+    record Row(int line, UserForm form, String problem, boolean exists, String warning) {
+
+        Row(int line, UserForm form, String problem) {
+            this(line, form, problem, false, null);
+        }
 
         public boolean ok() {
             return problem == null;
@@ -38,12 +45,36 @@ final class UserImport {
     record Checked(List<Row> rows, String problem) {
 
         public long good() {
-            return rows.stream().filter(Row::ok).count();
+            return rows.stream().filter(r -> r.ok() && !r.exists()).count();
+        }
+
+        /** Those the store has already. */
+        public long there() {
+            return rows.stream().filter(Row::exists).count();
         }
 
         public long bad() {
-            return rows.size() - good();
+            return rows.stream().filter(r -> !r.ok()).count();
         }
+    }
+
+    /** The rows against the store: the names it has, and the groups it knows. */
+    static Checked against(Checked checked, Set<String> names, java.util.Collection<String> groups) {
+        return new Checked(checked.rows().stream().map(r -> {
+            String hex = DeviceLog.hex(r.name());
+            List<String> warnings = new ArrayList<>();
+            r.form().groupList().stream().filter(g -> !groups.contains(g)).forEach(g -> warnings.add("group " + g
+                    + " does not exist: nothing comes from it"));
+            if (Users.passed(r.form().expiration())) {
+                warnings.add("already expired: refused at every login");
+            }
+            return new Row(r.line(), r.form(), r.problem(), r.ok() && names.contains(hex != null ? hex : r.name()),
+                    warnings.isEmpty() ? null : String.join("; ", warnings));
+        }).toList(), checked.problem());
+    }
+
+    private static String joined(List<String> problems) {
+        return problems.isEmpty() ? null : String.join("; ", problems);
     }
 
     private UserImport() {}
@@ -81,21 +112,34 @@ final class UserImport {
         String works = f.getOrDefault("password_works_with", "").isEmpty() ? "peap" : f.get("password_works_with");
         UserForm form = new UserForm(name, f.getOrDefault("full_name", ""), f.getOrDefault("groups", "")
                 .replace(";", ","), logs, works, "", true, false, f.getOrDefault("expires", ""), "", "", "", "");
-        String problem = null;
+        List<String> problems = new ArrayList<>();
         if (!name.matches("[A-Za-z0-9][A-Za-z0-9._@:+-]{0,252}")) {
-            problem = "name: letters, digits and . _ @ : + -";
+            problems.add("name: letters, digits and . _ @ : + -");
         } else if (DeviceLog.hex(name) != null) {
-            problem = "name: a MAC address — devices are imported on the Devices tab";
+            problems.add("name: a MAC address — devices are imported on the Devices tab");
         } else if (!seen.add(name.toLowerCase(java.util.Locale.ROOT))) {
-            problem = "name: twice in the file";
-        } else if (!Set.of("password", "certificate").contains(logs)) {
-            problem = "logs_in_with: password or certificate";
-        } else if (!Set.of("peap", "pap").contains(works)) {
-            problem = "password_works_with: peap (NT hash) or pap (bcrypt)";
-        } else if (!form.expiration().isEmpty() && !form.expiration().matches("\\d{4}-\\d{2}-\\d{2}")) {
-            problem = "expires: a day as 2027-03-31";
+            problems.add("name: twice in the file");
         }
-        return new Row(r.line(), form, problem);
+        form.groupList().stream().filter(g -> !g.matches("[A-Za-z0-9][A-Za-z0-9._-]{0,63}"))
+                .forEach(g -> problems.add("groups: " + g + ": letters, digits and . _ -"));
+        if (!form.expiration().isEmpty() && !day(form.expiration())) {
+            problems.add("expires: a day as 2027-03-31");
+        }
+        if (!Set.of("password", "certificate").contains(logs)) {
+            problems.add("logs_in_with: password or certificate");
+        }
+        if (!Set.of("peap", "pap").contains(works)) {
+            problems.add("password_works_with: peap (NT hash) or pap (bcrypt)");
+        }
+        return new Row(r.line(), form, joined(problems));
+    }
+
+    static boolean day(String text) {
+        try {
+            return text.matches("\\d{4}-\\d{2}-\\d{2}") && java.time.LocalDate.parse(text) != null;
+        } catch (java.time.format.DateTimeParseException e) {
+            return false; // such as 2027-02-31
+        }
     }
 
     private static Row device(Csv.Row r, Set<String> seen) {
@@ -104,9 +148,15 @@ final class UserImport {
         UserForm form = new UserForm(mac, f.getOrDefault("name", ""), f.getOrDefault("group", ""), "mac", "peap", "",
                 false, false, "", "", "", "", "");
         String hex = DeviceLog.hex(mac);
-        String problem = hex == null ? "mac: a MAC address, in any notation"
-                : !seen.add(hex) ? "mac: twice in the file"
-                : f.getOrDefault("group", "").contains(",") ? "group: one group for a device" : null;
-        return new Row(r.line(), form, problem);
+        List<String> problems = new ArrayList<>();
+        if (hex == null) {
+            problems.add("mac: a MAC address, in any notation");
+        } else if (!seen.add(hex)) {
+            problems.add("mac: twice in the file");
+        }
+        if (f.getOrDefault("group", "").contains(",")) {
+            problems.add("group: one group for a device");
+        }
+        return new Row(r.line(), form, joined(problems));
     }
 }

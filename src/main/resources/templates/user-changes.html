@@ -1,0 +1,2 @@
+<div id="user-changes" class="auth-changes" aria-live="polite">{#if changes.isEmpty}<span class="muted">Nothing changes yet.</span>{#else}<b>What changes when you save</b>
+  <ul>{#for c in changes.entrySet}<li><span class="muted">{c.key}:</span> {c.value}</li>{/for}</ul>{#include user-warnings /}{/if}</div>

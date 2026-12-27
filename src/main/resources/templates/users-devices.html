@@ -20,38 +20,48 @@
       <button type="submit" class="btn small">Filter</button>{#if q} <a class="btn small" href="/users/devices?store={store.id}">Clear</a>{/if}
     </form>
     {#if listing.problem}<p class="notice warn">{listing.problem}</p>{/if}
+    <h3 class="list-section">Registered <span class="muted">{listing.total}</span></h3>
     <div class="nas-scroll"><table class="list-wraps">
       <thead><tr><th>MAC</th><th>Name</th><th>Group</th><th>Status</th><th class="fold-col">Last seen</th></tr></thead>
       <tbody>
-      {#for r in refused}
-        <tr><td class="mono">{r.macText}</td><td class="muted">—</td><td class="muted">—</td>
-          <td><span class="badge warn">not registered</span>{#if r.person}<div class="muted cert-sub">logs in as <b>{r.person}</b> (802.1X): a phone or laptop, not a device to register</div>{#else if admin} <a class="btn small" href="/users/devices/new?store={store.id}&amp;mac={r.macText}">Register</a>{/if}</td>
-          <td class="cert-wrap fold-col">refused {r.times}× · {r.lastText}<div class="muted cert-sub">{r.nas}{#if r.port} · {r.port}{/if} · {r.virtualServer}</div></td></tr>
-      {/for}
       {#for u in listing.users}
-        <tr{#if chosen && chosen.name == u.name} class="selected"{/if}><td class="u-nowrap"><a class="mono" href="/users/devices?store={store.id}&amp;selected={u.name}">{u.name}</a></td>
+        <tr{#if chosen && chosen.name == u.name} class="selected"{/if}><td class="u-nowrap"><a class="mono" href="/users/devices?store={store.id}&amp;selected={u.name}">{u.macText}</a></td>
           <td>{#if u.fullName}{u.fullName}{#else}<span class="muted">—</span>{/if}</td>
           <td class="cert-wrap">{#if u.groups.isEmpty}<span class="muted">none</span>{#else}{u.groupsText}{/if}</td>
           <td>{#if u.disabled}<span class="badge bad">blocked</span>{#else}<span class="badge ok">allowed</span>{/if}</td>
           <td class="cert-wrap fold-col">{#if seen.get(u.name)}{seen.get(u.name).atText}<div class="muted cert-sub">{seen.get(u.name).nas}{#if seen.get(u.name).port} · {seen.get(u.name).port}{/if}</div>{#else}<span class="muted">not seen</span>{/if}</td></tr>
       {/for}
-      {#if listing.users.isEmpty && refused.isEmpty && !listing.problem}<tr><td colspan="5" class="muted">{#if q}No device matches. <a href="/users/devices?store={store.id}">Show them all</a>{#else}No devices yet: <b>+ Add device</b> registers the first, or one refused shows up here by itself.{/if}</td></tr>{/if}
+      {#if listing.users.isEmpty && !listing.problem}<tr><td colspan="5" class="muted">{#if q}No device matches. <a href="/users/devices?store={store.id}">Show them all</a>{#else}No devices yet: <b>+ Add device</b> registers the first, or one refused shows up here by itself.{/if}</td></tr>{/if}
       </tbody>
     </table></div>
-    <div class="table-foot">{listing.total} device{#if listing.total != 1}s{/if}{#if !refused.isEmpty} · {refused.size} refused as unknown in the last 7 days{/if}<span class="spacer"></span>Refused MACs come from the virtual servers that ask this store.</div>
+    {#if !refused.isEmpty}<h3 class="list-section u-bt">Refused, not registered <span class="muted">{refused.size} in the last 7 days</span></h3>
+    <div class="nas-scroll"><table class="list-wraps">
+      <thead><tr><th>MAC</th><th>Status</th><th>Last refused</th></tr></thead>
+      <tbody>
+      {#for r in refused}
+        <tr><td class="mono">{r.macText}</td>
+          <td><span class="badge warn">not registered</span>{#if r.person}<div class="muted cert-sub">logs in as <b>{r.person}</b> (802.1X): a phone or laptop, not a device to register</div>{#else if admin} <a class="btn small" href="/users/devices/new?store={store.id}&amp;mac={r.macText}">Register</a>{/if}</td>
+          <td class="cert-wrap">refused {r.times}× · {r.lastText}<div class="muted cert-sub">{r.nas}{#if r.port} · {r.port}{/if} · {r.virtualServer}</div></td></tr>
+      {/for}
+      </tbody>
+    </table></div>{/if}
+    <div class="table-foot">{listing.total} device{#if listing.total != 1}s{/if}<span class="spacer"></span>Refused MACs come from the virtual servers that ask this store.</div>
   </section>
 
   {#if chosen}
   <aside class="card">
-    <header><h2 class="mono">{chosen.name}</h2>{#if chosen.disabled}<span class="badge bad">blocked</span>{#else}<span class="badge ok">allowed</span>{/if}<a href="/users/devices?store={store.id}" class="close-x" aria-label="Close">✕</a></header>
+    <header><h2 class="mono">{chosen.macText}</h2>{#if chosen.disabled}<span class="badge bad">blocked</span>{#else}<span class="badge ok">allowed</span>{/if}<a href="/users/devices?store={store.id}" class="close-x" aria-label="Close">✕</a></header>
     <form method="post" action="/users/devices/{chosen.name}/edit" class="u-contents">
     {#csrf /}
     <input type="hidden" name="store" value="{store.id}">
     <div class="body vs-form">
       <dl class="facts">
+        {#if chosen.macText != chosen.name}<dt>Kept as</dt><dd class="mono">{chosen.name}</dd>{/if}
         <dt>Last seen</dt><dd>{#if seen.get(chosen.name)}{seen.get(chosen.name).atText} on {seen.get(chosen.name).nas}{#if seen.get(chosen.name).port}, port {seen.get(chosen.name).port}{/if}{#else}not seen yet{/if}</dd>
         <dt>Active sessions</dt><dd>{#if online.isEmpty}none{#else}{online.size} — {#for s in online}{s.nas} since {s.startedShort}{#if s_hasNext}, {/if}{/for}{/if} · <a href="/sessions?q={chosen.name}">Active sessions →</a></dd>
       </dl>
+      <div><h3>What this device gets</h3>{#include user-gets /}
+      {#for g in gets.unknownGroups}<p class="notice warn">Group {g} is not defined in this store: the device gets nothing from it.</p>{/for}</div>
       <label>Name<input name="name" value="{chosen.fullName}" maxlength="200" placeholder="e.g. printer-2f"{#if !admin} disabled{/if}></label>
       <label>Group<select name="group"{#if !admin} disabled{/if}><option value="">none</option>{#for g in groups}<option value="{g}"{#if chosen.groups.contains(g)} selected{/if}>{g}</option>{/for}</select>
         <span class="note">its VLAN and what it is sent; a new one applies from its next login</span></label>

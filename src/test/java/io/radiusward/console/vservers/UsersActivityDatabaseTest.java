@@ -88,10 +88,21 @@ class UsersActivityDatabaseTest {
         assertTrue(page.contains("<td class=\"cert-wrap\">2 Dec 2026 "), page);
         assertTrue(page.contains("refused 3 Dec 2026"), page);
         String panel = get(vera, "/users?selected=j.meyer");
-        assertTrue(panel.contains("Last login 2 Dec 2026") && panel.contains(" on ap-new")
+        assertTrue(panel.contains("Last login <span class=\"badge ok\">accepted</span> 2 Dec 2026") && panel.contains(" on ap-new")
+                && panel.contains("Since then <span class=\"badge bad\">refused</span> 3 Dec 2026")
                 && panel.contains(" on ap-bad: wrong password"), panel);
-        assertTrue(get(vera, "/users?selected=m.novak").contains("No login yet"),
+        assertTrue(get(vera, "/users?selected=m.novak").contains("No login accepted yet"),
                 "a command and a login on a server that does not ask this store are none of theirs");
+    }
+
+    @Test
+    void whoHasNotLoggedInForLongestComesFirst() {
+        String vera = session("vera");
+        String longest = get(vera, "/users?sort=login");
+        assertTrue(longest.indexOf(">m.novak</a>") < longest.indexOf(">j.meyer</a>")
+                && longest.contains("sort=login-desc"), longest);
+        String newest = get(vera, "/users?sort=login-desc");
+        assertTrue(newest.indexOf(">j.meyer</a>") < newest.indexOf(">m.novak</a>"), newest);
     }
 
     @Test
@@ -106,6 +117,6 @@ class UsersActivityDatabaseTest {
     void aDirectoryUsersLoginUnderTheirPrincipalCounts() {
         FakeUsers.WITH_DIRECTORY.set(true);
         String panel = get(session("vera"), "/users?store=ad&selected=c.dupont");
-        assertTrue(panel.contains("Last login 5 Dec 2026") && panel.contains(" on vpn"), panel);
+        assertTrue(panel.contains("accepted</span> 5 Dec 2026") && panel.contains(" on vpn"), panel);
     }
 }

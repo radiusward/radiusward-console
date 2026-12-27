@@ -162,6 +162,17 @@ public class Users {
             };
         }
 
+        /** A device's name as people write a MAC address: {@code 00:1b:a9:44:20:7f}, whatever the store keeps. */
+        public String macText() {
+            String hex = DeviceLog.hex(name);
+            return hex == null ? name : DeviceLog.colons(hex);
+        }
+
+        /** Its last day has passed, whether it is disabled too or not. */
+        public boolean expired() {
+            return passed(expiration);
+        }
+
         /** active, disabled, expired or expiring (within 14 days), as its badge says. */
         public String status() {
             if (disabled) {
@@ -204,9 +215,92 @@ public class Users {
         }
     }
 
+    /**
+     * Which of {@code names} the store has: asked one by one, or the store read whole, whichever is fewer requests.
+     * Devices are compared by their MAC address, as 12 hex digits, whatever notation the store keeps.
+     */
+    public java.util.Set<String> existing(String store, List<String> names, boolean devices) {
+        java.util.Set<String> out = new java.util.HashSet<>();
+        Listing l = list(store, "", "", devices ? "devices" : "people", 500, null);
+        if (!devices && l.total() / 500 > names.size()) {
+            names.stream().filter(n -> one(store, n).isPresent()).forEach(out::add);
+            return out;
+        }
+        while (true) {
+            l.users().forEach(u -> out.add(devices && DeviceLog.hex(u.name()) != null ? DeviceLog.hex(u.name()) : u.name()));
+            if (l.problem() != null || l.next() == null || l.users().isEmpty()) {
+                return out;
+            }
+            l = list(store, "", "", devices ? "devices" : "people", 500, l.next());
+        }
+    }
+
+    /** The shortest password an admin may type for someone; the servers generate 16 characters. */
+    static final int SHORTEST = 8;
+
+    /** Why a typed password is not taken, or {@code null}. */
+    static String passwordProblem(String typed) {
+        return typed.length() < SHORTEST ? "at least " + SHORTEST + " characters" : null;
+    }
+
+    /** What the servers say of a form's fields, with the fields as the pages call them. */
+    static String said(Outcome o) {
+        return String.join(" ", o.problems().stream().map(p -> (p.field().isEmpty() ? "" : label(p.field()) + ": ")
+                + said(p) + ".").toList());
+    }
+
+    /** The servers take a session time in seconds; the page also as 8h or 90m. */
+    static String said(VirtualServerForm.Problem p) {
+        if (p.field().equals("sessionTimeout")) {
+            return "a time such as 8h, 90m or 28800 (seconds)";
+        }
+        // the servers' item parser starts its message with the field's name in the API
+        String said = p.message().startsWith(p.field() + ": ") ? p.message().substring(p.field().length() + 2) : p.message();
+        if (p.field().equals("onlyWhen") && said.startsWith("expected ")) {
+            return "each line compares an attribute with a value, such as NAS-Port-Type == Virtual";
+        }
+        return said;
+    }
+
+    private static String label(String field) {
+        return switch (field) {
+            case "fullName" -> "Full name";
+            case "groups" -> "Groups";
+            case "vlan" -> "VLAN";
+            case "loginTime" -> "Allowed hours";
+            case "simultaneousUse" -> "Devices at once";
+            case "sessionTimeout" -> "Session time";
+            case "poolName" -> "Address pool";
+            case "onlyWhen" -> "Only when";
+            case "expiration" -> "Expires";
+            case "replies" -> "Sent on accept";
+            case "password" -> "Password";
+            default -> field;
+        };
+    }
+
+    /** A date such as 2027-03-31 that is over in the viewer's zone. */
+    static boolean passed(String day) {
+        try {
+            return !day.isEmpty() && java.time.LocalDate.parse(day).isBefore(java.time.LocalDate.now(Times.zone()));
+        } catch (java.time.format.DateTimeParseException e) {
+            return false;
+        }
+    }
+
     /** A group as the API shows it. */
     public record Group(String name, String vlan, String loginTime, String simultaneousUse, String sessionTimeout,
             String poolName, String onlyWhen, String replies, String otherChecks, long members, long version) {
+
+        /** Only named on users: nobody gave it a setting or saved it, so its members get nothing from it. */
+        public boolean undefined() {
+            return version == 0 && (vlan + loginTime + simultaneousUse + sessionTimeout + poolName + onlyWhen + replies
+                    + otherChecks).isEmpty();
+        }
+
+        public String onlyWhenText() {
+            return onlyWhen.replace("\n", ", ");
+        }
 
         /** Its session time in words: {@code 8 h}, {@code 90 min}. */
         public String sessionText() {
@@ -479,7 +573,7 @@ public class Users {
                 form.json(newPassword))), form.name());
         if (o.ok()) {
             Map<String, String> details = withPassword(UserForm.changes(before, form), form, newPassword);
-            record(actor, form.disabled() && !before.disabled() ? AuditEntry.Kind.SECURITY : AuditEntry.Kind.CHANGE,
+            record(actor, form.disabled() != before.disabled() ? AuditEntry.Kind.SECURITY : AuditEntry.Kind.CHANGE,
                     store, form.logsInWith().equals("mac") ? "device" : "user", form.name(), sentence, details);
         }
         return o;
@@ -502,7 +596,7 @@ public class Users {
         Map<String, String> out = new java.util.LinkedHashMap<>(details);
         if (newPassword && form.logsInWith().equals("password")) {
             out.put("password", (form.generate() || form.password().isEmpty() ? "generated" : "typed") + ", works with "
-                    + (form.passwordWorksWith().equals("pap") ? "PAP only (bcrypt)" : "PEAP and PAP (NT hash)"));
+                    + (form.passwordWorksWith().equals("pap") ? "PAP, TTLS-PAP and TACACS+ only (bcrypt)" : "PEAP, PAP and TACACS+ (NT hash)"));
         }
         return out;
     }

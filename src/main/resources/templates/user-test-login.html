@@ -1,0 +1,10 @@
+<h3>Test login</h3>
+      {#if store.virtualServers.isEmpty}<p class="muted">No virtual server asks this store.</p>{#else}
+      <form class="test-here" method="post" action="/users/{who}/test-login" hx-post="/users/{who}/test-login" hx-target="#user-tested" hx-swap="outerHTML">
+        {#csrf /}<input type="hidden" name="store" value="{store.id}">
+        <select name="virtualServer" aria-label="Virtual server">{#for v in store.virtualServers}<option value="{v}">{v}</option>{/for}</select>
+        <input name="testPassword" type="password" autocomplete="new-password" placeholder="Password" aria-label="The user's password">
+        <button type="submit" class="btn">Test</button>
+      </form>
+      <p class="note">As PAP, from a stand-in NAS client; nobody is logged in. The password is not stored or logged.</p>
+      <div id="user-tested" aria-live="polite"></div>{/if}

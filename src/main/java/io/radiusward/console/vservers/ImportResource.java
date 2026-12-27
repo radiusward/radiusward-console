@@ -39,6 +39,9 @@ import java.util.Map;
 @Produces(MediaType.TEXT_HTML)
 public class ImportResource {
 
+    private static final String EXAMPLE_PERSON = "l.holm,Lars Holm,contractors,2027-03-31,password,peap";
+    private static final String EXAMPLE_DEVICE = "00:1b:a9:44:20:7f,printer-2f,printers";
+
     static final String PASSWORDS = "import-passwords";
 
     /** The largest file taken, in characters. */
@@ -77,13 +80,24 @@ public class ImportResource {
                 .data("needsCode", false).data("added", 0).data("skipped", 0).data("refused", 0)
                 .data("passwords", 0)
                 .data("columns", String.join(",", devices ? UserImport.DEVICES : UserImport.PEOPLE))
-                .data("example", devices ? "00:1b:a9:44:20:7f,printer-2f,printers"
-                        : "l.holm,Lars Holm,contractors,2027-03-31,password,peap");
+                .data("example", devices ? EXAMPLE_DEVICE : EXAMPLE_PERSON);
     }
 
     @GET
     public TemplateInstance form(@QueryParam("store") String storeId, @QueryParam("kind") String kind) {
         return base(chosen(users.stores(), storeId), "devices".equals(kind), "form");
+    }
+
+    /** The header and an example row, to fill in. */
+    @GET
+    @Path("template.csv")
+    @Produces("text/csv")
+    public Response template(@QueryParam("kind") String kind) {
+        boolean devices = "devices".equals(kind);
+        return Response.ok(String.join(",", devices ? UserImport.DEVICES : UserImport.PEOPLE) + "\r\n"
+                + (devices ? EXAMPLE_DEVICE : EXAMPLE_PERSON) + "\r\n")
+                .header("Content-Disposition", "attachment; filename=\"" + (devices ? "devices" : "users") + ".csv\"")
+                .build();
     }
 
     @POST
@@ -100,10 +114,17 @@ public class ImportResource {
         if (checked.problem() != null) {
             return base(store, devices, "form").data("csv", csv).data("problem", "Not read: " + checked.problem() + ".");
         }
+        checked = against(store, checked, devices);
         Operators.Actor actor = acting.actor();
         return base(store, devices, "check").data("csv", csv).data("checked", checked)
                 .data("stepUp", !actor.stepUpFresh(Instant.now()))
                 .data("needsCode", acting.needsCode());
+    }
+
+    private UserImport.Checked against(Users.Store store, UserImport.Checked checked, boolean devices) {
+        return store == null ? checked : UserImport.against(checked, users.existing(store.id(), checked.rows().stream()
+                .filter(UserImport.Row::ok).map(UserImport.Row::name).toList(), devices), users.groupList(store.id()).groups().stream()
+                .filter(g -> !g.undefined()).map(Users.Group::name).toList());
     }
 
     @POST
@@ -118,6 +139,7 @@ public class ImportResource {
             return base(store, devices, "form").data("csv", csv).data("problem", store == null
                     ? "No store the console may change." : "Not read: " + checked.problem() + ".");
         }
+        checked = against(store, checked, devices);
         Acting.Confirmation you = acting.confirmUnlessRecent(f.getFirst("confirmPassword"), f.getFirst("code"), "import "
                 + checked.good() + (devices ? " devices" : " users") + " into store " + store.name());
         if (!you.ok()) {
@@ -147,7 +169,7 @@ public class ImportResource {
                 done.add(new Done(r.line(), kept, "added", null));
             } else if (o.message() != null && o.message().contains("exists already")) {
                 skipped++;
-                done.add(new Done(r.line(), r.name(), "skipped", "already there: not changed"));
+                done.add(new Done(r.line(), r.name(), "skipped", "not changed"));
             } else {
                 refused++;
                 done.add(new Done(r.line(), r.name(), "refused", o.message() != null ? o.message()

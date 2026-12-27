@@ -50,7 +50,10 @@ class ImportPageTest {
         String ada = session("ada");
         String checked = post(ada).formParam("store", "staff").formParam("kind", "people").formParam("csv", CSV)
                 .when().post("/users/import/check").then().statusCode(200).extract().asString();
-        assertTrue(checked.contains("<b>3</b>&nbsp;rows to import") && checked.contains("1 refused")
+        assertTrue(checked.contains("<b>2</b>&nbsp;rows to import") && checked.contains("1 already there")
+                && checked.contains("<span class=\"badge\">already there</span> <span class=\"muted\">left as it is</span>")
+                && checked.contains("group contractors does not exist: nothing comes from it")
+                && checked.contains(">Import 2 users</button>") && checked.contains("1 refused")
                 && checked.contains("name: letters, digits") && checked.contains("Holm, Lars")
                 && checked.contains("name=\"confirmPassword\""), checked);
         assertTrue(FakeUsers.USER_WRITES.isEmpty(), "checking writes nothing");
@@ -66,6 +69,9 @@ class ImportPageTest {
         assertTrue(done.contains("<b>2</b> added · 1 already there, not changed · <b>1 refused</b>")
                 && done.contains("<b>1 first password</b>") && done.contains("href=\"/users/import/passwords.csv\""),
                 done);
+        assertTrue(done.contains("already there</span> not changed"), done);
+        assertTrue(audit.recent(20).stream().anyMatch(e -> e.toString().contains("import 2 users into store staff"))
+                && !audit.recent(20).toString().contains("import 3 users"), audit.recent(20).toString());
         assertFalse(done.contains(FakeUsers.GENERATED), "the password is not in the page");
         assertEquals("Jonas Meyer", FakeUsers.USERS.get("j.meyer").getString("fullName"), "j.meyer not changed");
         assertTrue(FakeUsers.USER_WRITES.stream().anyMatch(w -> w.contains("\"name\":\"r.sand\"")
@@ -81,6 +87,28 @@ class ImportPageTest {
                 "Imported 2 users into store staff (1 already there, 1 refused)")
                 && "1".equals(e.details().get("first passwords generated"))));
         assertFalse(audit.recent(20).toString().contains(FakeUsers.GENERATED), "never in the audit log");
+    }
+
+    @Test
+    void aDeviceRegisteredInAnotherNotationIsAlreadyThere() {
+        FakeUsers.USERS.put("001ba944207f", new io.vertx.core.json.JsonObject().put("name", "001ba944207f")
+                .put("device", true).put("version", 1L));
+        String checked = post(session("ada")).formParam("store", "staff").formParam("kind", "devices").formParam("csv",
+                "mac,name,group\n00-1B-A9-44-20-7F,printer,\n00-1B-A9-44-20-80,other,\n").when()
+                .post("/users/import/check").then().statusCode(200).extract().asString();
+        assertTrue(checked.contains("1 already there") && checked.contains(">Import 1 device</button>"), checked);
+    }
+
+    @Test
+    void theTemplateIsAFileTheCheckAccepts() {
+        String ada = session("ada");
+        for (String kind : new String[] {"people", "devices"}) {
+            String csv = given().cookie(SessionTokens.COOKIE, ada).when().get("/users/import/template.csv?kind=" + kind).then()
+                    .statusCode(200).header("Content-Disposition", org.hamcrest.Matchers.containsString(".csv")).extract()
+                    .asString();
+            assertTrue(post(ada).formParam("store", "staff").formParam("kind", kind).formParam("csv", csv).when()
+                    .post("/users/import/check").then().statusCode(200).extract().asString().contains(">Import 1 "), csv);
+        }
     }
 
     @Test

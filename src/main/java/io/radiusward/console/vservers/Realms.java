@@ -505,6 +505,20 @@ public class Realms {
     @org.eclipse.microprofile.config.inject.ConfigProperty(name = "radiusward.api.token")
     java.util.Optional<String> coaToken;
 
+    /** Disconnects the user on each of {@code virtualServers}; what came of it, in a sentence. */
+    public String disconnectOn(io.radiusward.console.operator.Operators.Actor actor, String user, List<String> virtualServers, String area) {
+        List<String> said = new java.util.ArrayList<>();
+        for (String vs : virtualServers) {
+            Done d = disconnect(actor, user, vs, area);
+            if (d.ok()) {
+                said.add(d.message());
+            } else if (!d.message().contains("no session")) {
+                said.add(vs + ": " + d.message());
+            }
+        }
+        return said.isEmpty() ? "Its sessions: none was open." : "Disconnect sent: " + String.join("; ", said) + ".";
+    }
+
     /** Whether the console may end sessions: it has the servers' {@code coa.api.token}. */
     public boolean canDisconnect() {
         return coaToken.isPresent() && !coaToken.get().isBlank();
@@ -651,6 +665,21 @@ public class Realms {
     }
 
     /** Every server's proxies and the pools, as rows. */
+    /** The pools by name with the virtual servers that have them; {@code null} when they cannot be read. */
+    public Map<String, List<String>> poolServers() {
+        Answer p = send(() -> api.pools());
+        if (p.problem() != null || p.status() != 200) {
+            return null;
+        }
+        Map<String, List<String>> out = new java.util.HashMap<>();
+        for (Object x : new JsonObject(p.body()).getJsonArray("pools", new JsonArray())) {
+            JsonObject o = (JsonObject) x;
+            out.computeIfAbsent(o.getString("name", ""), k -> new ArrayList<>())
+                    .addAll(strings(o.getJsonArray("virtualServers")));
+        }
+        return out;
+    }
+
     public Page page() {
         Answer proxy = send(() -> api.proxy());
         if (proxy.problem() != null) {

@@ -12,23 +12,25 @@
     {#include users-stores /}
     <form class="filters cert-filters" method="get" action="/users" role="search">
       <input type="hidden" name="store" value="{store.id}">
-      <input type="search" name="q" value="{q}" placeholder="Login name" aria-label="Find a user">
+      <input type="search" name="q" value="{q}" placeholder="Login name{#if all.stores.size > 1}, in every store{/if}" aria-label="Find a user">
       <button type="submit" class="btn small">Filter</button>{#if q} <a class="btn small" href="/users?store={store.id}">Clear</a>{/if}
     </form>
+    {#for n in elsewhere.notes}<p class="notice warn">{n}</p>{/for}
     {#if found.problem}<p class="notice warn">{found.problem}</p>{/if}
     <div class="nas-scroll"><table class="list-wraps">
-      <thead><tr><th>Name</th><th>Groups</th><th>Last login</th><th>Account</th></tr></thead>
+      <thead><tr><th>Name</th>{#if searched}<th>Store</th>{/if}<th>Groups</th><th>Last login</th><th>Account</th></tr></thead>
       <tbody>
       {#for u in found.users}
-        <tr{#if chosen && chosen.name == u.name} class="selected"{/if}><td><a href="/users?store={store.id}&amp;selected={u.name}{#if q}&amp;q={q}{/if}">{u.name}</a>{#if u.fullName}<div class="muted cert-sub">{u.fullName}</div>{/if}</td>
+        <tr{#if chosen && chosen.name == u.name} class="selected"{/if}><td><a href="/users?store={store.id}&amp;selected={u.name}{#if q}&amp;q={q}{/if}">{u.name}</a>{#if u.fullName}<div class="muted cert-sub">{u.fullName}</div>{/if}</td>{#if searched}<td><span class="chip">{store.name}</span></td>{/if}
           <td class="cert-wrap">{#if u.groups.isEmpty}<span class="muted">none</span>{#else}{u.groupsText}{/if}</td>
-          <td class="cert-wrap">{#if !last.known}<span class="muted">—</span>{#else if lasts.get(u.name) && lasts.get(u.name).accepted}{lasts.get(u.name).acceptedText}{#else}<span class="muted">never</span>{/if}{#if lasts.get(u.name) && lasts.get(u.name).refusedSince}<div class="muted cert-sub">refused {lasts.get(u.name).refusedText}</div>{/if}</td>
+          <td class="cert-wrap">{#if !last.known}<span class="muted">—</span>{#else if lasts.get(u.name) && lasts.get(u.name).accepted}{lasts.get(u.name).acceptedText}{#else}<span class="muted">never</span>{/if}{#if lasts.get(u.name) && lasts.get(u.name).refusedSince}<div class="cert-sub field-problem">refused {lasts.get(u.name).refusedText}</div>{#else if lasts.get(u.name)}<div class="muted cert-sub">accepted</div>{/if}</td>
           <td class="cert-wrap">{#if blocked.contains(u.name)}<span class="badge bad">blocked here</span>{#else if u.enabled}<span class="badge ok">enabled</span>{#else}<span class="badge bad">disabled in the directory</span>{/if}</td></tr>
       {/for}
-      {#if found.users.isEmpty && !found.problem}<tr><td colspan="4" class="muted">{#if q}No one's login name holds {q}. <a href="/users?store={store.id}">Show them all</a>{#else}No people found.{/if}</td></tr>{/if}
+      {#include users-elsewhere picks=false /}
+      {#if found.users.isEmpty && elsewhere.rows.isEmpty && !found.problem}<tr><td colspan="5" class="muted">{#if q}No one's login name holds {q}. <a href="/users?store={store.id}">Show them all</a>{#else}No people found.{/if}</td></tr>{/if}
       </tbody>
     </table></div>
-    <div class="table-foot">{found.users.size} shown{#if hidden > 0} · {hidden} built-in account{#if hidden != 1}s{/if} left out · <a href="/users?store={store.id}{#if q}&amp;q={q}{/if}&amp;builtin=true">Show</a>{/if}{#if found.more} · the directory has more: type part of a name{/if}</div>
+    <div class="table-foot">{found.users.size} shown{#if !elsewhere.rows.isEmpty} · {elsewhere.rows.size} in other stores{/if}{#if hidden > 0} · {hidden} built-in account{#if hidden != 1}s{/if} left out · <a href="/users?store={store.id}{#if q}&amp;q={q}{/if}&amp;builtin=true">Show</a>{/if}{#if found.more} · the directory has more: type part of a name{/if}</div>
   </section>
 
   {#if chosen}
@@ -46,6 +48,7 @@
       <h3>What this user gets</h3>
       <p>Decided by the RADIUS servers from these groups at each login{#if admin}: Test login shows it{/if}.</p>
       {#include user-activity /}
+      {#if admin}{#include user-test-login who=chosen.name /}{/if}
     </div>
     <div class="body u-bt">
       <h3>In radiusward</h3>
@@ -56,7 +59,6 @@
       {/if}
     </div>
     <div class="body u-bt vs-buttons">
-      {#if admin}{#include users-test who=chosen.name /}{/if}
       {#if admin && in}{#if blocked.contains(chosen.name)}<a class="btn" href="/users/{chosen.name}/unblock?store={store.id}">Unblock…</a>{#else}<a class="btn danger" href="/users/{chosen.name}/block?store={store.id}">Block here…</a>{/if}{/if}
       <a href="/audit?object={chosen.name}">History of changes →</a>
     </div>

@@ -1,2 +1,1 @@
-<ul class="gets">{#for l in gets.lines}<li>{l.text}{#if l.source} <span class="muted">{l.source}</span>{/if}</li>{/for}</ul>
-{#if !gets.unknownGroups.isEmpty}<p class="note">{#for g in gets.unknownGroups}<span class="mono">{g}</span>{#if g_hasNext}, {/if}{/for}: no settings in this store, so nothing comes from {#if gets.unknownGroups.size == 1}it{#else}them{/if}.</p>{/if}
+<ul class="gets">{#for l in gets.lines}<li>{l.text}{#if l.source} <span class="muted">{l.source}</span>{/if}{#if l.why} <details class="why"><summary>why</summary><p>{l.why}</p></details>{/if}</li>{/for}</ul>

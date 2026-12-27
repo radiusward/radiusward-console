@@ -5,9 +5,11 @@
 package io.radiusward.console.vservers;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -18,14 +20,40 @@ import java.util.regex.Pattern;
  * first limit of devices. Every address pool named is tried, a later one only for another kind of address, and the hours of the user and of every group must all hold. A
  * group with conditions ("only when") may not apply, so it never hides what a later group gives.
  */
-public record UserGets(List<Line> lines, List<String> unknownGroups) {
+public record UserGets(List<Line> lines, List<String> unknownGroups, List<String> pools) {
 
     private static final Pattern ITEM = Pattern.compile("^\\s*([\\w.-]+)\\s*(:=|\\+=|=)\\s*(.*?)\\s*$");
     private static final String VLAN = "tunnel-private-group-id";
     private static final String OWN = "their own";
 
     /** One thing it gets, and whose it is: "their own", "from group staff" or empty. */
-    public record Line(String text, String source, boolean vlan, boolean sometimes) {}
+    public record Line(String text, String source, boolean vlan, boolean sometimes, String why) {
+
+        /** {@code why}: while the lines are gathered, the attribute it is of; then why this value won, or empty. */
+        public Line {
+            why = why == null ? "" : why;
+        }
+
+        Line(String text, String source, boolean vlan, boolean sometimes) {
+            this(text, source, vlan, sometimes, "");
+        }
+
+        private String group() {
+            return source.startsWith(FROM) && !sometimes ? source.substring(FROM.length()) : null;
+        }
+    }
+
+    private static final String FROM = "from group ";
+    private static final String DEVICES = "simultaneous-use";
+
+    /** What each member of {@code g} gets from it, on the logins it applies to. */
+    static UserGets ofGroup(Users.Group g) {
+        Users.Group always = new Users.Group(g.name(), g.vlan(), g.loginTime(), g.simultaneousUse(), g.sessionTimeout(),
+                g.poolName(), "", g.replies(), g.otherChecks(), g.members(), g.version());
+        UserGets gets = of(List.of(g.name()), "", "", "", "", List.of(always));
+        return new UserGets(gets.lines().stream().map(l -> new Line(l.text(), "", l.vlan(), false)).toList(),
+                gets.unknownGroups(), gets.pools());
+    }
 
     static UserGets of(UserForm f, List<Users.Group> all) {
         return of(f.groupList(), f.loginTime(), f.simultaneousUse(), f.poolName(), f.replies(), all);
@@ -42,22 +70,26 @@ public record UserGets(List<Line> lines, List<String> unknownGroups) {
         List<Line> limits = new ArrayList<>();
         List<Line> pools = new ArrayList<>();
         List<Line> sent = new ArrayList<>();
+        List<String> named = new ArrayList<>();
         List<String> unknown = new ArrayList<>();
         Set<String> taken = new HashSet<>();
-        add(replies, OWN, false, taken, vlans, sent);
+        Map<String, List<String>> lost = new HashMap<>();
+        List<String> noVlan = new ArrayList<>();
+        add(replies, OWN, false, taken, lost, vlans, sent);
         if (!loginTime.isEmpty()) {
             hours.add(new Line(hoursText(loginTime), OWN, false, false));
         }
         boolean limited = !devices.isEmpty();
         if (limited) {
-            limits.add(new Line(devicesText(devices), OWN, false, false));
+            limits.add(new Line(devicesText(devices), OWN, false, false, DEVICES));
         }
         if (!pool.isEmpty()) {
+            named.add(pool);
             pools.add(new Line("Address from pool " + pool, OWN, false, false));
         }
         for (String name : names) {
             Users.Group g = all.stream().filter(x -> x.name().equals(name)).findFirst().orElse(null);
-            if (g == null) {
+            if (g == null || g.undefined()) {
                 unknown.add(name);
                 continue;
             }
@@ -70,15 +102,23 @@ public record UserGets(List<Line> lines, List<String> unknownGroups) {
             if (!g.sessionTimeout().isEmpty()) {
                 items.append("Session-Timeout = ").append(g.sessionTimeout()).append('\n');
             }
-            add(items + g.replies(), from, sometimes, taken, vlans, sent);
+            int before = vlans.size();
+            boolean hadVlan = taken.contains(VLAN);
+            add(items + g.replies(), from, sometimes, taken, lost, vlans, sent);
+            if (!hadVlan && vlans.size() == before) {
+                noVlan.add(name);
+            }
             if (!g.loginTime().isEmpty()) {
                 hours.add(new Line(hoursText(g.loginTime()), from, false, sometimes));
             }
             if (!limited && !g.simultaneousUse().isEmpty()) {
-                limits.add(new Line(devicesText(g.simultaneousUse()), from, false, sometimes));
+                limits.add(new Line(devicesText(g.simultaneousUse()), from, false, sometimes, DEVICES));
                 limited = !sometimes;
+            } else if (!g.simultaneousUse().isEmpty()) {
+                lost.computeIfAbsent(DEVICES, k -> new ArrayList<>()).add(name + " sets " + devicesText(g.simultaneousUse()));
             }
             if (!g.poolName().isEmpty()) {
+                named.add(g.poolName());
                 // every pool named is tried; one whose kind of address was given already gives nothing more
                 boolean first = pools.stream().allMatch(Line::sometimes);
                 pools.add(new Line("Address from pool " + g.poolName() + (first ? ""
@@ -96,12 +136,30 @@ public record UserGets(List<Line> lines, List<String> unknownGroups) {
         out.addAll(limits);
         out.addAll(pools);
         out.addAll(sent);
-        return new UserGets(List.copyOf(out), List.copyOf(unknown));
+        return new UserGets(out.stream().map(l -> new Line(l.text(), l.source(), l.vlan(), l.sometimes(),
+                why(l, lost.getOrDefault(l.why(), List.of()), noVlan))).toList(), List.copyOf(unknown), List.copyOf(named));
+    }
+
+    /** Why {@code l} is the value sent: what it hides, and which groups before it send no VLAN. */
+    private static String why(Line l, List<String> hidden, List<String> noVlan) {
+        if (l.sometimes() || l.source().isEmpty()) {
+            return "";
+        }
+        List<String> out = new ArrayList<>();
+        if (l.vlan() && l.group() != null && !noVlan.isEmpty()) {
+            out.add(String.join(", ", noVlan) + (noVlan.size() == 1 ? " comes before it but sets no VLAN"
+                    : " come before it but set no VLAN"));
+        }
+        if (!hidden.isEmpty()) {
+            out.add((l.group() == null ? "the user's own value comes before any group's" : l.group() + " comes first")
+                    + "; not used: " + String.join(", ", hidden));
+        }
+        return String.join("; ", out);
     }
 
     /** Reply items of one owner, those a value before them does not hide. */
-    private static void add(String replies, String from, boolean sometimes, Set<String> taken, List<Line> vlans,
-            List<Line> sent) {
+    private static void add(String replies, String from, boolean sometimes, Set<String> taken,
+            Map<String, List<String>> lost, List<Line> vlans, List<Line> sent) {
         Set<String> mine = new HashSet<>();
         for (String line : replies.split("\n")) {
             Matcher m = ITEM.matcher(line);
@@ -112,16 +170,22 @@ public record UserGets(List<Line> lines, List<String> unknownGroups) {
             boolean hidden = !from.equals(OWN) && !m.group(2).equals("+=")
                     && (taken.contains(attribute) || mine.contains(attribute));
             if (hidden) {
+                if (!mine.contains(attribute) && !attribute.equals("tunnel-type") && !attribute.equals("tunnel-medium-type")) {
+                    String value = m.group(3).replaceAll("^\"(.*)\"$", "$1");
+                    lost.computeIfAbsent(attribute, k -> new ArrayList<>()).add(from.substring(FROM.length()).replaceFirst(
+                            ",.*", "") + " sets " + (attribute.equals(VLAN) ? "VLAN " + value
+                                    : attribute.equals("session-timeout") ? GroupForm.duration(value) : value));
+                }
                 continue;
             }
             mine.add(attribute);
             String value = m.group(3).replaceAll("^\"(.*)\"$", "$1");
             if (attribute.equals(VLAN)) {
-                vlans.add(new Line("VLAN " + value, from, true, sometimes));
+                vlans.add(new Line("VLAN " + value, from, true, sometimes, attribute));
             } else if (attribute.equals("session-timeout")) {
-                sent.add(new Line("Logs in again after " + GroupForm.duration(value), from, false, sometimes));
+                sent.add(new Line("Logs in again after " + GroupForm.duration(value), from, false, sometimes, attribute));
             } else if (!attribute.equals("tunnel-type") && !attribute.equals("tunnel-medium-type")) {
-                sent.add(new Line(m.group(1) + " = " + value, from, false, sometimes));
+                sent.add(new Line(m.group(1) + " = " + value, from, false, sometimes, m.group(2).equals("+=") ? "" : attribute));
             }
         }
         if (!sometimes) {

@@ -32,6 +32,7 @@ public class StoreTabs {
 
     private record Count(String text, Instant until) {}
 
+    /** {@code href}: {@code null} for a directory on Devices and Groups, where it has nothing to open. */
     public record Tab(String text, String href, boolean selected) {}
 
     static boolean builtIn(String name) {
@@ -39,10 +40,12 @@ public class StoreTabs {
         return BUILT_IN.contains(n) || n.matches("krbtgt_\\d+");
     }
 
-    /** {@code kind}: people, devices or groups; a directory has people only, and its tab leads there. */
+    /** {@code kind}: people, devices or groups; a directory has people only. */
     public List<Tab> of(Users.Stores all, Users.Store selected, String kind) {
         String path = kind.equals("people") ? "/users" : "/users/" + kind;
-        return all.stores().stream().map(s -> new Tab(text(s, kind), (s.writable() ? path : "/users") + "?store="
+        return all.stores().stream().map(s -> s.readOnly() && !kind.equals("people")
+                ? new Tab(s.name() + " · directory, people only", null, false)
+                : new Tab(text(s, kind), path + "?store="
                 + java.net.URLEncoder.encode(s.id(), java.nio.charset.StandardCharsets.UTF_8),
                 selected != null && s.id().equals(selected.id()))).toList();
     }
