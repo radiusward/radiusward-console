@@ -63,7 +63,7 @@ class GroupsPageTest {
         assertTrue(FakeUsers.USER_WRITES.isEmpty(), "nothing changed: nothing written");
         post(ada).formParam("store", "staff").formParam("version", "1").formParam("vlan", "130")
                 .formParam("loginTime", "Wk0800-1800").formParam("simultaneousUse", "2").formParam("sessionTime", "90m")
-                .formParam("onlyWhen", "NAS-Port-Type == Ethernet").when().post("/users/groups/staff/edit").then()
+                .formParam("onlyWhen", "NAS-Port-Type == Ethernet").formParam("confirmPassword", "ada").when().post("/users/groups/staff/edit").then()
                 .statusCode(303).header("Location", containsString("done=saved&name=staff"));
         String sent = FakeUsers.USER_WRITES.getLast();
         assertTrue(sent.startsWith("PUT /users/groups/staff/staff 1 ") && sent.contains("\"sessionTimeout\":\"5400\"")
@@ -96,9 +96,30 @@ class GroupsPageTest {
     }
 
     @Test
+    void changingAGroupAsksForThePasswordAndKeepsWhatWasTyped() {
+        String ada = session("ada");
+        String changes = post(ada).formParam("store", "staff").formParam("editing", "staff").formParam("vlan", "177").when()
+                .post("/users/groups/changes").then().statusCode(200).extract().asString();
+        assertTrue(changes.contains(" data-asks>"), changes);
+        for (String typed : new String[] {"", "nope"}) {
+            String asked = post(ada).formParam("store", "staff").formParam("version", "1").formParam("vlan", "177")
+                    .formParam("confirmPassword", typed).when().post("/users/groups/staff/edit").then().statusCode(200).extract()
+                    .asString();
+            assertTrue(asked.contains(typed.isEmpty() ? "Your password, to confirm it." : "That password or code is not right.")
+                    && asked.contains("name=\"vlan\" value=\"177\"") && asked.contains("data-asked><div"), asked);
+        }
+        assertTrue(FakeUsers.USER_WRITES.isEmpty());
+        post(ada).formParam("store", "staff").formParam("version", "1").formParam("vlan", "177")
+                .formParam("confirmPassword", "ada").when().post("/users/groups/staff/edit").then().statusCode(303);
+        post(ada).formParam("store", "staff").formParam("version", "2").formParam("vlan", "178").when()
+                .post("/users/groups/staff/edit").then().statusCode(303).header("Location", containsString("done=saved"));
+        assertEquals("178", FakeUsers.GROUPS.get("staff").getString("vlan"), "typed a moment ago");
+    }
+
+    @Test
     void aRefusedSaveKeepsWhatWasTyped() {
         String refused = post(session("ada")).formParam("store", "staff").formParam("version", "1").formParam("vlan", "177")
-                .formParam("onlyWhen", "NAS-Port").when().post("/users/groups/staff/edit").then().statusCode(200).extract()
+                .formParam("onlyWhen", "NAS-Port").formParam("confirmPassword", "ada").when().post("/users/groups/staff/edit").then().statusCode(200).extract()
                 .asString();
         assertTrue(refused.contains("name=\"vlan\" value=\"177\"") && refused.contains(">NAS-Port</textarea>")
                 && refused.contains("Not saved. Only when: each line compares") && !refused.contains("onlyWhen:")

@@ -9,6 +9,7 @@ import io.quarkus.qute.Template;
 import io.quarkus.qute.TemplateInstance;
 import io.radiusward.console.common.Roles;
 import io.radiusward.console.operator.Acting;
+import io.radiusward.console.operator.Operators;
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.Consumes;
@@ -24,6 +25,7 @@ import jakarta.ws.rs.core.Response;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -93,7 +95,11 @@ public class DevicesResource {
                 : log.refused(store.virtualServers(), registered, 7, 20);
         Map<String, DeviceLog.Seen> seen = log.lastSeen(listing.users().stream().map(Users.User::name).toList());
         Users.User chosen = store == null || selected == null ? null : users.one(store.id(), selected).orElse(null);
-        return page.data("tabs", storeTabs.of(all, store, "devices")).data("all", all).data("store", store).data("listing", listing).data("refused", refused)
+        return page.data("ask", false).data("fresh", acting.actor().stepUpFresh(Instant.now()))
+                .data("needsCode", chosen != null && acting.needsCode())
+                .data("typedName", chosen == null ? "" : chosen.fullName())
+                .data("typedGroup", chosen == null || chosen.groups().isEmpty() ? "" : chosen.groups().getFirst())
+                .data("tabs", storeTabs.of(all, store, "devices")).data("all", all).data("store", store).data("listing", listing).data("refused", refused)
                 .data("seen", seen).data("chosen", chosen)
                 .data("gets", chosen == null ? null : UserGets.of(chosen, users.groupList(store.id()).groups()))
                 .data("online", chosen == null ? List.of() : people.online(chosen.name()))
@@ -117,7 +123,8 @@ public class DevicesResource {
             String message) {
         DeviceLog.Refused refused = store == null ? null : log.refusedOne(mac, store.virtualServers());
         return formPage.data("store", store).data("mac", mac).data("name", name).data("group", group)
-                .data("groups", store == null ? List.of() : users.groups(store.id())).data("problems", problems)
+                .data("groups", store == null ? List.of() : users.groups(store.id())).data("ask", !acting.actor().stepUpFresh(Instant.now())).data("needsCode", acting.needsCode())
+                .data("problems", problems)
                 .data("message", message).data("refused", refused).data("person", log.personOf(mac));
     }
 
@@ -134,7 +141,11 @@ public class DevicesResource {
             return form(null, mac, name, group, Map.of(), "No store the console may change.");
         }
         UserForm form = new UserForm(mac, name, group, "mac", "peap", "", false, false, "", "", "", "", "");
-        Users.Outcome o = users.create(acting.actor(), store, form);
+        Acting.Confirmation you = acting.confirmUnlessRecent(f.getFirst("confirmPassword"), f.getFirst("code"), "add device " + mac);
+        if (!you.ok()) {
+            return form(store, mac, name, group, Map.of("confirmPassword", you.problemOr(Acting.TYPE_IT)), null);
+        }
+        Users.Outcome o = users.create(you.actor(), store, form);
         if (!o.ok()) {
             Map<String, String> problems = new java.util.LinkedHashMap<>();
             o.problems().forEach(p -> problems.merge(p.field().equals("name") ? "mac" : p.field(), p.message(),
@@ -148,7 +159,7 @@ public class DevicesResource {
     @Path("{mac}/edit")
     @RolesAllowed(Roles.ADMIN)
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
-    public Response save(@PathParam("mac") String mac, MultivaluedMap<String, String> f) {
+    public Object save(@PathParam("mac") String mac, MultivaluedMap<String, String> f) {
         Users.Store store = chosen(users.stores(), f.getFirst("store"));
         Users.User before = store == null ? null : users.one(store.id(), mac).orElse(null);
         if (before == null) {
@@ -158,10 +169,21 @@ public class DevicesResource {
         UserForm form = new UserForm(mac, f.getFirst("name"), f.getFirst("group"), was.logsInWith(), was.passwordWorksWith(),
                 "", false, was.disabled(), was.expiration(), was.loginTime(), was.simultaneousUse(), was.poolName(),
                 was.replies());
-        if (UserForm.changes(was, form).isEmpty()) {
+        Map<String, String> changes = UserForm.changes(was, form);
+        if (changes.isEmpty()) {
             return back(store, mac, "done=unchanged&name=" + enc(mac));
         }
-        Users.Outcome o = users.replace(acting.actor(), store, was, form, before.version(), false, "Changed device " + mac);
+        Operators.Actor actor = acting.actor();
+        if (UsersResource.givesAccess(changes)) {
+            Acting.Confirmation you = acting.confirmUnlessRecent(f.getFirst("confirmPassword"), f.getFirst("code"),
+                    "change what device " + mac + " gets");
+            if (!you.ok()) {
+                return list(store.id(), null, mac, null, null, you.problemOr(Acting.TYPE_IT), null).data("ask", true)
+                        .data("typedName", form.fullName()).data("typedGroup", form.groups());
+            }
+            actor = you.actor();
+        }
+        Users.Outcome o = users.replace(actor, store, was, form, before.version(), false, "Changed device " + mac);
         return o.ok() ? back(store, mac, "done=saved&name=" + enc(form.fullName().isEmpty() ? mac : form.fullName()))
                 : back(store, mac, "problem=" + enc(o.message() != null ? o.message() : "Not saved."));
     }

@@ -383,4 +383,25 @@ class BrowserScriptTest {
             FakeUsers.USERS.remove("ask.me");
         }
     }
+
+    @Test
+    void aDevicesOtherGroupAsksAndItsNameDoesNot() {
+        for (String[] d : new String[][] {{"001ba9442093", ""}, {"001ba9442094", "cameras"}}) {
+            FakeUsers.USERS.put(d[0], new io.vertx.core.json.JsonObject().put("name", d[0]).put("groups", d[1]).put("device", true)
+                    .put("password", "none").put("logsInWith", "mac").put("version", 1L));
+        }
+        try {
+            page.navigate(base + "users/devices?store=staff&selected=001ba9442093");
+            page.fill("aside input[name=name]", "camera");
+            page.dispatchEvent("aside input[name=name]", "change");
+            assertFalse(page.isVisible("input[name=confirmPassword]"));
+            page.selectOption("aside select[name=group]", "cameras");
+            assertTrue(page.isVisible("input[name=confirmPassword]"));
+            page.selectOption("aside select[name=group]", "");
+            assertFalse(page.isVisible("input[name=confirmPassword]"), "back as it was");
+        } finally {
+            FakeUsers.USERS.remove("001ba9442093");
+            FakeUsers.USERS.remove("001ba9442094");
+        }
+    }
 }

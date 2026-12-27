@@ -279,6 +279,12 @@ class UsersPageTest {
         assertTrue(changes.contains("allowed hours") && !changes.contains("data-asks"), "no other group: " + changes);
         assertTrue(post(ada).formParam("store", "staff").formParam("groups", "lab").when().post("/users/j.meyer/changes").then()
                 .statusCode(200).extract().asString().contains(" data-asks>"), "asked before Save");
+        assertTrue(post(ada).formParam("store", "staff").formParam("groups", "staff").formParam("replies",
+                "Tunnel-Private-Group-Id = 9").when().post("/users/j.meyer/changes").then().statusCode(200).extract().asString()
+                .contains(" data-asks>"), "their own VLAN is access too");
+        assertTrue(post(ada).formParam("store", "staff").formParam("version", "1").formParam("groups", "staff")
+                .formParam("replies", "Tunnel-Private-Group-Id = 9").when().post("/users/j.meyer/edit").then().statusCode(200)
+                .extract().asString().contains("Your password, to confirm it."));
         String asked = post(ada).formParam("store", "staff").formParam("version", "1").formParam("fullName", "Typed Name")
                 .formParam("groups", "staff, lab").when().post("/users/j.meyer/edit").then().statusCode(200).extract()
                 .asString();

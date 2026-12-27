@@ -301,7 +301,9 @@ tables the servers read.
 - **People**: added with a password the servers generate (shown once) or that you type (at least 8 characters), that works with PEAP and PAP (kept as
   an NT hash) or PAP only (bcrypt), or with a certificate (EAP-TLS, no password); groups in order, allowed hours,
   devices at once, expiry, an address pool and what is sent on accept. Reset password, Disable, Enable and Delete ask
-  for your password every time, adding a user or changing their groups when it was not typed in the last five minutes; disabling or deleting someone online offers to disconnect them (CoA).
+  for your password every time; disabling or deleting someone online offers to disconnect them (CoA). What changes
+  someone's access asks for it when it was not typed in the last five minutes: adding a user or a device, changing
+  their groups or what is sent on accept, and changing a group.
   The panel shows what a user gets, from which group and why that value won, and tests a login in place. A search looks
   in every store; the list is sorted by name, last login or expiry (sorting and the quick filters read a store's first
   2,000 people).

@@ -712,12 +712,15 @@ document.addEventListener('click', (event) => {
 // part a preview replaces: what was typed in it stays.
 function showAsked() {
   const changes = document.getElementById('user-changes');
-  document.querySelectorAll('[data-asked]').forEach((asked) => {
-    asked.hidden = !(changes && changes.hasAttribute('data-asks'));
+  document.querySelectorAll('[data-asked], [data-asked-by]').forEach((asked) => {
+    // without a preview (a device): once the field named holds another value than the one kept (data-was)
+    const by = asked.dataset.askedBy && asked.closest('form').elements[asked.dataset.askedBy];
+    asked.hidden = by ? by.value === by.dataset.was : !(changes && changes.hasAttribute('data-asks'));
     asked.querySelectorAll('input').forEach((input) => {
       input.required = !asked.hidden;
     });
   });
 }
 document.addEventListener('DOMContentLoaded', showAsked);
+document.addEventListener('change', showAsked);
 document.addEventListener('htmx:after:settle', showAsked);

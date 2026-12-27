@@ -17,6 +17,10 @@
   <label>Group<select name="group"><option value="">none</option>{#for g in groups}<option value="{g}"{#if group == g} selected{/if}>{g}</option>{/for}</select>
     <span class="note">its VLAN and what it is sent</span></label>
   {#if refused}<p class="notice ok">Refused {refused.times}× as unknown in the last 7 days, last {refused.lastText} on {refused.nas}{#if refused.port}, port {refused.port}{/if} ({refused.virtualServer}): registered, it is let in from its next try.</p>{/if}
+  {#if ask}<label>Your password<input name="confirmPassword" type="password" autocomplete="current-password" required{#if problems.get('confirmPassword')} aria-invalid="true"{/if}>
+    <span class="note">to let a device in; you won't be asked again for 5 minutes</span>
+    {#if problems.get('confirmPassword')}<span class="field-problem">{problems.get('confirmPassword')}</span>{/if}</label>
+  {#if needsCode}<label>Code from your app<input name="code" inputmode="numeric" autocomplete="one-time-code" required maxlength="11" spellcheck="false"></label>{/if}{/if}
   <div class="vs-buttons"><button type="submit" class="btn primary">Add device</button><a class="btn" href="/users/devices{#if store}?store={store.id}{/if}">Cancel</a></div>
 </form></section>
 {/include}
