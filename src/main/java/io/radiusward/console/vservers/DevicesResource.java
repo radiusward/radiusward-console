@@ -26,6 +26,7 @@ import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -81,32 +82,80 @@ public class DevicesResource {
                 .orElse(all.writable().isEmpty() ? null : all.writable().getFirst());
     }
 
+    /** The MACs refused and not registered, newest first; {@code more}: there may be others besides. */
+    record Unregistered(List<DeviceLog.Refused> list, boolean more) {}
+
+    /** How many of them a page shows, and how many the servers are asked for at most to find those. */
+    static final int REFUSED = 50;
+    static final int ASKED = 200;
+
+    /**
+     * The refused MACs that no device of {@code store} has. {@code shown}: its devices read so far; {@code whole}:
+     * those are all it has. Otherwise the servers are asked for each MAC, which they find in any notation.
+     */
+    private Unregistered unregistered(Users.Store store, List<Users.User> shown, boolean whole) {
+        Set<String> registered = shown.stream().map(u -> DeviceLog.hex(u.name())).filter(java.util.Objects::nonNull)
+                .collect(Collectors.toSet());
+        List<DeviceLog.Refused> refused = log.refused(store.virtualServers(), registered, 7, whole ? REFUSED + 1 : ASKED);
+        List<DeviceLog.Refused> out = new ArrayList<>();
+        for (DeviceLog.Refused r : refused) {
+            if (out.size() == REFUSED) {
+                return new Unregistered(List.copyOf(out), true);
+            }
+            if (whole || users.one(store.id(), r.mac()).isEmpty()) {
+                out.add(r);
+            }
+        }
+        return new Unregistered(List.copyOf(out), !whole && refused.size() == ASKED);
+    }
+
     @GET
     public TemplateInstance list(@QueryParam("store") String storeId, @QueryParam("q") String q,
+            @QueryParam("after") String after,
             @QueryParam("selected") String selected, @QueryParam("done") String done, @QueryParam("name") String name,
             @QueryParam("problem") String problem, @QueryParam("note") String note) {
         Users.Stores all = users.stores();
         Users.Store store = chosen(all, storeId);
+        String find = nz(q);
+        String from = nz(after).isEmpty() ? null : nz(after);
+        ListPlace place = new ListPlace(find, "", "", "", nz(after));
+        Users.Everyone known = store == null || from == null ? Users.Everyone.NONE
+                : users.everyone(store.id(), find, "", "devices"); // to say which rows a later page shows
         Users.Listing listing = store == null ? new Users.Listing(List.of(), 0, null, null)
-                : users.list(store.id(), q == null ? "" : q.strip(), "", "devices", 200, null);
-        Set<String> registered = listing.users().stream().map(u -> DeviceLog.hex(u.name()))
-                .filter(java.util.Objects::nonNull).collect(Collectors.toSet());
-        List<DeviceLog.Refused> refused = store == null || (q != null && !q.isBlank()) ? List.of()
-                : log.refused(store.virtualServers(), registered, 7, 50);
-        Map<String, DeviceLog.Seen> seen = log.lastSeen(listing.users().stream().map(Users.User::name).toList());
+                : from == null ? users.list(store.id(), find, "", "devices", UsersResource.PAGE, null)
+                : users.uncounted(store.id(), find, "", "devices", UsersResource.PAGE, from);
+        long total = from == null ? listing.total() : known.total();
+        // not when the store did not answer: then every one looks unregistered
+        Unregistered refused = store == null || !find.isEmpty() || listing.problem() != null || known.problem() != null
+                ? new Unregistered(List.of(), false)
+                : from == null ? unregistered(store, listing.users(), listing.next() == null)
+                : unregistered(store, known.users(), !known.more());
         Users.User chosen = store == null || selected == null ? null : users.one(store.id(), selected).orElse(null);
+        Set<String> names = new java.util.LinkedHashSet<>();
+        listing.users().forEach(u -> names.add(u.name()));
+        if (chosen != null) {
+            names.add(chosen.name()); // its panel is open though it is on another page
+        }
+        Map<String, DeviceLog.Seen> seen = log.lastSeen(List.copyOf(names));
         return page.data("ask", false).data("fresh", acting.actor().stepUpFresh(Instant.now()))
                 .data("needsCode", chosen != null && acting.needsCode())
                 .data("typedName", chosen == null ? "" : chosen.fullName())
                 .data("typedGroup", chosen == null || chosen.groups().isEmpty() ? "" : chosen.groups().getFirst())
-                .data("tabs", storeTabs.of(all, store, "devices")).data("all", all).data("store", store).data("listing", listing).data("refused", refused)
+                .data("tabs", storeTabs.of(all, store, "devices",
+                        store != null && listing.problem() == null && find.isEmpty() ? total : -1))
+                .data("all", all).data("store", store).data("listing", listing)
+                .data("refused", from == null ? refused.list() : List.of()).data("refusedCount", refused.list().size())
+                .data("moreRefused", refused.more())
                 .data("seen", seen).data("chosen", chosen)
-                .data("refusedBefore", store == null ? Map.of() : log.lastRefused(store.virtualServers(), listing.users().stream()
-                        .map(Users.User::name).filter(n -> !seen.containsKey(n)).toList()))
+                .data("refusedBefore", store == null ? Map.of() : log.lastRefused(store.virtualServers(), names.stream()
+                        .filter(n -> !seen.containsKey(n)).toList()))
                 .data("gets", chosen == null ? null : UserGets.of(chosen, users.groupList(store.id()).groups()))
                 .data("online", chosen == null ? List.of() : people.online(chosen.name()))
                 .data("groups", store == null ? List.of() : users.groups(store.id()))
-                .data("q", q == null ? "" : q).data("keep", q == null || q.isBlank() ? "" : "&q=" + enc(q.strip()))
+                .data("q", q == null ? "" : q).data("keep", find.isEmpty() ? "" : "&q=" + enc(find))
+                .data("after", nz(after)).data("back", place.query()).data("backParam", place.param())
+                .data("total", total).data("pages", ListPlace.Pages.of(known.users().stream().map(Users.User::name).toList(),
+                        from, listing.users().size(), total, UsersResource.PAGE))
                 .data("done", done == null || !DONE.containsKey(done) ? null
                         : DONE.get(done).replace("{n}", name == null ? "" : DeviceLog.shown(name)) + (note == null ? "" : " " + note))
                 .data("problem", problem == null || problem.isBlank() ? null : problem).data("admin", identity.hasRole(Roles.ADMIN))
@@ -154,7 +203,7 @@ public class DevicesResource {
                     (a, b) -> a + "; " + b));
             return form(store, mac, name, group, problems, o.message());
         }
-        return back(store, null, "done=added&name=" + enc(name.isEmpty() ? mac : name));
+        return back(store, null, "done=added&name=" + enc(name.isEmpty() ? mac : name), ListPlace.START);
     }
 
     @POST
@@ -163,9 +212,10 @@ public class DevicesResource {
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     public Object save(@PathParam("mac") String mac, MultivaluedMap<String, String> f) {
         Users.Store store = chosen(users.stores(), f.getFirst("store"));
+        ListPlace place = ListPlace.of(f.getFirst("back"));
         Users.User before = store == null ? null : users.one(store.id(), mac).orElse(null);
         if (before == null) {
-            return back(store, null, "problem=" + enc("No device " + mac + " any more."));
+            return back(store, null, "problem=" + enc("No device " + mac + " any more."), place);
         }
         UserForm was = UserForm.of(before);
         UserForm form = new UserForm(mac, f.getFirst("name"), f.getFirst("group"), was.logsInWith(), was.passwordWorksWith(),
@@ -173,24 +223,24 @@ public class DevicesResource {
                 was.replies());
         Map<String, String> changes = UserForm.changes(was, form);
         if (changes.isEmpty()) {
-            return back(store, mac, "done=unchanged&name=" + enc(mac));
+            return back(store, mac, "done=unchanged&name=" + enc(mac), place);
         }
         Operators.Actor actor = acting.actor();
         if (UsersResource.givesAccess(changes)) {
             Acting.Confirmation you = acting.confirmUnlessRecent(f.getFirst("confirmPassword"), f.getFirst("code"),
                     "change what device " + mac + " gets");
             if (!you.ok()) {
-                return list(store.id(), null, mac, null, null, you.problemOr(Acting.TYPE_IT), null).data("ask", true)
+                return list(store.id(), place.q(), place.after(), mac, null, null, you.problemOr(Acting.TYPE_IT), null).data("ask", true)
                         .data("typedName", form.fullName()).data("typedGroup", form.groups());
             }
             actor = you.actor();
         }
         Users.Outcome o = users.replace(actor, store, was, form, before.version(), false, "Changed device " + mac);
-        return o.ok() ? back(store, mac, "done=saved&name=" + enc(form.fullName().isEmpty() ? mac : form.fullName()))
-                : back(store, mac, "problem=" + enc(o.message() != null ? o.message() : "Not saved."));
+        return o.ok() ? back(store, mac, "done=saved&name=" + enc(form.fullName().isEmpty() ? mac : form.fullName()), place)
+                : back(store, mac, "problem=" + enc(o.message() != null ? o.message() : "Not saved."), place);
     }
 
-    static Response back(Users.Store store, String selected, String query) {
+    static Response back(Users.Store store, String selected, String query, ListPlace place) {
         StringBuilder to = new StringBuilder("/users/devices?");
         if (store != null) {
             to.append("store=").append(enc(store.id())).append('&');
@@ -198,7 +248,7 @@ public class DevicesResource {
         if (selected != null) {
             to.append("selected=").append(enc(selected)).append('&');
         }
-        return Response.seeOther(URI.create(to + query)).build();
+        return Response.seeOther(URI.create(to + query + place.query())).build();
     }
 
     private static String enc(String s) {

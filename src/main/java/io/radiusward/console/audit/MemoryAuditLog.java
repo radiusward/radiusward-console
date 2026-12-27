@@ -39,7 +39,8 @@ public final class MemoryAuditLog implements AuditLog {
     }
 
     private Stream<Stored> matching(Query q) {
-        String text = q.text() == null || q.text().isBlank() ? null : q.text().toLowerCase(Locale.ROOT);
+        List<String> texts = q.text() == null || q.text().isBlank() ? null
+                : q.texts().stream().map(t -> t.toLowerCase(Locale.ROOT)).toList();
         return entries.stream().filter(s -> {
             AuditEntry e = s.entry();
             if (q.kinds() != null && !q.kinds().isEmpty() && !q.kinds().contains(e.kind())) {
@@ -64,9 +65,9 @@ public final class MemoryAuditLog implements AuditLog {
             if (q.from() != null && e.at().isBefore(q.from()) || q.to() != null && !e.at().isBefore(q.to())) {
                 return false;
             }
-            return text == null || Stream.of(e.sentence(), e.actor(), e.objectId(), e.actorAddress())
+            return texts == null || Stream.of(e.sentence(), e.actor(), e.objectId(), e.actorAddress())
                     .filter(Objects::nonNull)
-                    .anyMatch(v -> v.toLowerCase(Locale.ROOT).contains(text));
+                    .anyMatch(v -> texts.stream().anyMatch(v.toLowerCase(Locale.ROOT)::contains));
         });
     }
 

@@ -55,7 +55,8 @@ class UsersPageTest {
                 && page.contains("50 of 60") && page.contains("&amp;show=disabled&amp;after=off-49\""), page);
         assertFalse(page.contains(">on</a>") || page.contains("Never logged in"), "no log here: nobody is said never to");
         String next = get(vera, "/users?show=disabled&after=off-49");
-        assertTrue(next.contains(">off-50</a>") && !next.contains(">off-49</a>") && next.contains("10 of 60"), next);
+        assertTrue(next.contains(">off-50</a>") && !next.contains(">off-49</a>") && next.contains("51–60 of 60") && next.contains("&amp;show=disabled\">← Previous</a>")
+                && !next.contains("← First"), next);
         assertTrue(get(vera, "/users?q=nobody").contains("No user matches. <a href=\"/users?store=staff\">Show them all</a>"));
     }
 
@@ -377,7 +378,7 @@ class UsersPageTest {
         assertEquals(3, FakeUsers.LISTS.size(), "500 at a time: " + FakeUsers.LISTS);
         String last = get(vera, "/users?after=u-1199");
         assertTrue(last.contains(">u-1200</a>") && last.contains(">u-1202</a>") && !last.contains(">u-1199</a>")
-                && last.contains("1,203 users</a>") && last.matches("(?s).*\\b3 of 1,?203\\b.*") && !last.contains("after=u-1202"), last);
+                && last.contains("1,203 users</a>") && last.contains("1,201–1,203 of 1,203") && !last.contains("after=u-1202"), last);
     }
 
     @Test
@@ -398,5 +399,35 @@ class UsersPageTest {
         String latest = get(vera, "/users?sort=expires-desc&after=u-49");
         assertTrue(latest.indexOf(">u-54</a>") < latest.indexOf(">a-never</a>"), "never is last either way: " + latest);
         assertFalse(get(vera, "/users?sort=login").contains("sort=login"), "no log: no order by login");
+    }
+
+    @Test
+    void aPanelGoesBackToThePageItCameFrom() {
+        FakeUsers.USERS.clear();
+        for (int i = 0; i < 60; i++) {
+            FakeUsers.USERS.put("p-%02d".formatted(i), new JsonObject().put("name", "p-%02d".formatted(i)).put("fullName", "")
+                    .put("groups", "").put("password", "nt").put("disabled", false).put("replies", "").put("version", 1L));
+        }
+        String ada = session("ada");
+        String panel = get(ada, "/users?store=staff&sort=expires&after=p-49&selected=p-51&edit=true");
+        assertTrue(panel.contains("name=\"back\" value=\"&amp;sort=expires&amp;after=p-49\""), panel);
+        String back = "&sort=expires&after=p-49";
+        post(ada).formParam("store", "staff").formParam("version", "1").formParam("fullName", "Pia").formParam("back", back).when()
+                .post("/users/p-51/edit").then().statusCode(303)
+                .header("Location", org.hamcrest.Matchers.endsWith("&done=saved&name=p-51" + back));
+        String asked = post(ada).formParam("store", "staff").formParam("version", "2").formParam("fullName", "Pia")
+                .formParam("groups", "staff").formParam("back", back).when().post("/users/p-51/edit").then().statusCode(200)
+                .extract().asString();
+        assertTrue(asked.contains("51–60 of 60") && asked.contains("name=\"back\" value=\"&amp;sort=expires&amp;after=p-49\""), asked);
+        for (String page : new String[] {"password", "disable", "delete"}) {
+            String html = io.restassured.RestAssured.given().urlEncodingEnabled(false).cookie(io.radiusward.console.session.SessionTokens.COOKIE, ada).when()
+                    .get("/users/p-51/" + page + "?store=staff&back=%26sort%3Dexpires%26after%3Dp-49").then().statusCode(200).extract().asString();
+            assertTrue(html.contains("/users?store=staff&amp;sort=expires&amp;after=p-49&amp;selected=p-51"), page + ": " + html);
+        }
+        post(ada).formParam("store", "staff").formParam("back", back).formParam("confirmPassword", "ada").when()
+                .post("/users/p-51/disable").then().statusCode(303).header("Location", org.hamcrest.Matchers.endsWith(back));
+        post(ada).formParam("store", "staff").formParam("back", "&done=deleted&name=x").formParam("confirmPassword", "ada").when()
+                .post("/users/p-51/enable").then().statusCode(303)
+                .header("Location", org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("deleted")));
     }
 }

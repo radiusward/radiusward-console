@@ -667,6 +667,14 @@ document.addEventListener('change', (event) => {
     return;
   }
   const into = document.getElementById(input.dataset.fileInto);
+  const most = Number(input.dataset.most || Infinity);
+  const large = input.files[0].size > most;
+  input.setCustomValidity(large ? 'The file is larger than ' + most / 1048576 + ' MiB: split it.' : '');
+  if (large) {
+    into.value = '';
+    input.reportValidity();
+    return;
+  }
   const reader = new FileReader();
   reader.onload = () => {
     into.value = String(reader.result);

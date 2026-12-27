@@ -144,10 +144,15 @@ public class UsersResource {
         LastLogins.Found last = store == null || names.isEmpty() ? LastLogins.Found.UNKNOWN
                 : lastLogins.of(names, store.virtualServers());
         List<Quick> quick = quick(everyone, last, nz(show));
+        List<Users.User> known = everyone.users();
         Sort by = Sort.of(sort, last.known());
         if (quick.stream().anyMatch(Quick::on) || by != Sort.NAME) {
-            listing = only(everyone, last, nz(show), by, from);
+            List<Users.User> held = everyone.users().stream().filter(u -> holds(u, last, nz(show))).sorted(by.order(last))
+                    .toList();
+            listing = only(held, from);
+            known = held;
         }
+        ListPlace place = new ListPlace(find, nz(group), nz(show), by.id, nz(after));
         boolean everywhere = store != null && !find.isEmpty() && nz(group).isEmpty() && nz(show).isEmpty();
         UserSearch.Found elsewhere = everywhere && from == null ? search.besides(all, store, find) : UserSearch.Found.NONE;
         List<Users.Group> settings = store == null ? List.of() : users.groupList(store.id()).groups();
@@ -187,6 +192,10 @@ public class UsersResource {
                 .data("q", q == null ? "" : q)
                 .data("group", group == null ? "" : group)
                 .data("after", after == null ? "" : after)
+                .data("back", place.query())
+                .data("backParam", place.param())
+                .data("pages", ListPlace.Pages.of(known.stream().map(Users.User::name).toList(), from, rows.size(),
+                        listing.total(), PAGE))
                 .data("chosen", chosen)
                 .data("online", chosen == null ? List.of() : online(chosen.name()))
                 .data("done", doneText)
@@ -278,10 +287,8 @@ public class UsersResource {
         };
     }
 
-    /** A page of those a quick filter holds, after the name {@code after}. */
-    private static Users.Listing only(Users.Everyone all, LastLogins.Found last, String show, Sort by,
-            String after) {
-        List<Users.User> held = all.users().stream().filter(u -> holds(u, last, show)).sorted(by.order(last)).toList();
+    /** A page of those a quick filter holds, in the chosen order, after the name {@code after}. */
+    private static Users.Listing only(List<Users.User> held, String after) {
         int from = 0;
         for (int i = 0; after != null && i < held.size(); i++) {
             if (held.get(i).name().equals(after)) {
@@ -440,33 +447,34 @@ public class UsersResource {
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     public Object save(@PathParam("name") String name, MultivaluedMap<String, String> f) {
         Users.Store store = chosen(users.stores(), f.getFirst("store"));
+        ListPlace place = ListPlace.of(f.getFirst("back"));
         Users.User before = store == null ? null : users.one(store.id(), name).orElse(null);
         if (before == null) {
-            return back(store, null, "problem=" + enc("No user " + name + " any more."));
+            return back(store, null, "problem=" + enc("No user " + name + " any more."), place);
         }
         UserForm was = UserForm.of(before);
         UserForm form = edited(was, f);
         Map<String, String> changes = UserForm.changes(was, form);
         if (changes.isEmpty()) {
-            return back(store, name, "done=unchanged&name=" + enc(name));
+            return back(store, name, "done=unchanged&name=" + enc(name), place);
         }
         Operators.Actor actor = acting.actor();
         if (givesAccess(changes)) {
             Acting.Confirmation you = acting.confirmUnlessRecent(f.getFirst("confirmPassword"), f.getFirst("code"),
                     "change what user " + name + " gets");
             if (!you.ok()) {
-                return typed(store, form, changes, version(f), true, you.problemOr(Acting.TYPE_IT));
+                return typed(store, form, changes, version(f), true, you.problemOr(Acting.TYPE_IT), place);
             }
             actor = you.actor();
         }
         Users.Outcome o = users.replace(actor, store, was, form, version(f), false, "Changed user " + name);
         if (o.ok()) {
-            return back(store, name, "done=saved&name=" + enc(name));
+            return back(store, name, "done=saved&name=" + enc(name), place);
         }
         if (o.message() == null && !o.problems().isEmpty()) {
-            return typed(store, form, changes, version(f), false, "Not saved. " + Users.said(o));
+            return typed(store, form, changes, version(f), false, "Not saved. " + Users.said(o), place);
         }
-        return back(store, name, "edit=true&problem=" + enc(o.message() != null ? o.message() : Users.said(o)));
+        return back(store, name, "edit=true&problem=" + enc(o.message() != null ? o.message() : Users.said(o)), place);
     }
 
     /** Whether {@link UserForm#changes} names other groups or reply items: another VLAN, perhaps a device's admin login. */
@@ -476,8 +484,8 @@ public class UsersResource {
 
     /** The panel again with what was typed: a save that was refused, or that needs the password ({@code ask}). */
     private TemplateInstance typed(Users.Store store, UserForm form, Map<String, String> changes, long version, boolean ask,
-            String problem) {
-        return list(store.id(), null, null, null, null, null, form.name(), "true", null, null, null, null, problem)
+            String problem, ListPlace place) {
+        return list(store.id(), place.q(), place.group(), place.show(), place.sort(), place.after(), form.name(), "true", null, null, null, null, problem)
                 .data("f", form).data("version", version).data("changes", changes).data("ask", ask)
                 .data("needsCode", acting.needsCode()).data("warnings",
                         warnings(store, form, UserGets.of(form, users.groupList(store.id()).groups())));
@@ -589,11 +597,11 @@ public class UsersResource {
             return form(all, store, form.withoutPassword(), named(store, form, byField(o)), o.message());
         }
         if (o.password() != null) { // generated: shown once, here
-            return passwordPage.data("store", store).data("name", form.name()).data("password", o.password())
+            return passwordPage.data("store", store).data("back", "").data("name", form.name()).data("password", o.password())
                     .data("added", true).data("worksWith", form.passwordWorksWith()).data("ask", false)
                     .data("problem", null).data("needsCode", false);
         }
-        return back(store, form.name(), "done=added&name=" + enc(form.name()));
+        return back(store, form.name(), "done=added&name=" + enc(form.name()), ListPlace.START);
     }
 
     /** The servers look for the name only once the rest is right: said in the same round here. */
@@ -634,17 +642,19 @@ public class UsersResource {
     @GET
     @Path("{name}/password")
     @RolesAllowed(Roles.ADMIN)
-    public Object resetPage(@PathParam("name") String name, @QueryParam("store") String storeId) {
+    public Object resetPage(@PathParam("name") String name, @QueryParam("store") String storeId,
+            @QueryParam("back") String back) {
+        ListPlace place = ListPlace.of(back);
         Users.Store store = chosen(users.stores(), storeId);
         Users.User u = store == null ? null : users.one(store.id(), name).orElse(null);
         if (u == null) {
-            return back(store, null, "problem=" + enc("No user " + name + " any more."));
+            return back(store, null, "problem=" + enc("No user " + name + " any more."), place);
         }
-        return resetForm(store, u, null);
+        return resetForm(store, u, null, place);
     }
 
-    private TemplateInstance resetForm(Users.Store store, Users.User u, String problem) {
-        return passwordPage.data("store", store).data("name", u.name()).data("password", null).data("added", false)
+    private TemplateInstance resetForm(Users.Store store, Users.User u, String problem, ListPlace place) {
+        return passwordPage.data("store", store).data("back", place.query()).data("name", u.name()).data("password", null).data("added", false)
                 .data("worksWith", u.password().equals("bcrypt") ? "pap" : "peap").data("ask", true)
                 .data("version", u.version()).data("problem", problem)
                 .data("needsCode", acting.needsCode());
@@ -656,33 +666,34 @@ public class UsersResource {
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     public Object reset(@PathParam("name") String name, MultivaluedMap<String, String> f) {
         Users.Store store = chosen(users.stores(), f.getFirst("store"));
+        ListPlace place = ListPlace.of(f.getFirst("back"));
         Users.User u = store == null ? null : users.one(store.id(), name).orElse(null);
         if (u == null) {
-            return back(store, null, "problem=" + enc("No user " + name + " any more."));
+            return back(store, null, "problem=" + enc("No user " + name + " any more."), place);
         }
         Acting.Confirmation you = acting.confirm(f.getFirst("confirmPassword"), f.getFirst("code"),
                 "reset the password of user " + name);
         if (!you.ok()) {
-            return resetForm(store, u, you.problemOr(Acting.TYPE_IT));
+            return resetForm(store, u, you.problemOr(Acting.TYPE_IT), place);
         }
         UserForm was = UserForm.of(u);
         String typed = nz(f.getFirst("password"));
         if (!typed.isEmpty() && Users.passwordProblem(typed) != null) {
-            return resetForm(store, u, "The new password: " + Users.passwordProblem(typed) + ".");
+            return resetForm(store, u, "The new password: " + Users.passwordProblem(typed) + ".", place);
         }
         UserForm form = new UserForm(name, was.fullName(), was.groups(), "password", f.getFirst("passwordWorksWith"),
                 typed, typed.isEmpty(), was.disabled(), was.expiration(), was.loginTime(), was.simultaneousUse(),
                 was.poolName(), was.replies());
         Users.Outcome o = users.replace(acting.actor(), store, was, form, u.version(), true, "Reset the password of user " + name);
         if (!o.ok()) {
-            return resetForm(store, u, o.message() != null ? o.message() : Users.said(o));
+            return resetForm(store, u, o.message() != null ? o.message() : Users.said(o), place);
         }
         if (o.password() != null) {
-            return passwordPage.data("store", store).data("name", name).data("password", o.password())
+            return passwordPage.data("store", store).data("back", place.query()).data("name", name).data("password", o.password())
                     .data("added", false).data("worksWith", form.passwordWorksWith()).data("ask", false)
                     .data("problem", null).data("needsCode", false);
         }
-        return back(store, name, "done=reset&name=" + enc(name));
+        return back(store, name, "done=reset&name=" + enc(name), place);
     }
 
     // ---- disable, enable, delete: the password every time, the sessions ended when asked ----
@@ -691,16 +702,18 @@ public class UsersResource {
     @Path("{name}/{action:disable|enable|delete}")
     @RolesAllowed(Roles.ADMIN)
     public Object confirm(@PathParam("name") String name, @PathParam("action") String action,
-            @QueryParam("store") String storeId) {
+            @QueryParam("store") String storeId, @QueryParam("back") String back) {
+        ListPlace place = ListPlace.of(back);
         Users.Store store = chosen(users.stores(), storeId);
         Users.User u = store == null ? null : users.one(store.id(), name).orElse(null);
         if (u == null) {
-            return back(store, null, "problem=" + enc("No user " + name + " any more."));
+            return back(store, null, "problem=" + enc("No user " + name + " any more."), place);
         }
-        return confirmPage(store, u, action, null);
+        return confirmPage(store, u, action, null, place);
     }
 
-    private TemplateInstance confirmPage(Users.Store store, Users.User u, String action, String problem) {
+    private TemplateInstance confirmPage(Users.Store store, Users.User u, String action, String problem,
+            ListPlace place) {
         List<Sessions.Session> open = online(u.name());
         List<String> points = new java.util.ArrayList<>();
         switch (action) {
@@ -721,7 +734,7 @@ public class UsersResource {
                             + String.join(", ", open.stream().map(s -> s.nas() + " since " + s.startedShort()).toList())
                             + "): it stays online until it ends unless it is disconnected");
         }
-        return confirmPage.data("store", store).data("u", u).data("action", action).data("points", points)
+        return confirmPage.data("back", place.query()).data("store", store).data("u", u).data("action", action).data("points", points)
                 .data("online", open.size()).data("canDisconnect", realms.canDisconnect()).data("problem", problem)
                 .data("needsCode", acting.needsCode());
     }
@@ -733,13 +746,14 @@ public class UsersResource {
     public Object act(@PathParam("name") String name, @PathParam("action") String action,
             MultivaluedMap<String, String> f) {
         Users.Store store = chosen(users.stores(), f.getFirst("store"));
+        ListPlace place = ListPlace.of(f.getFirst("back"));
         Users.User u = store == null ? null : users.one(store.id(), name).orElse(null);
         if (u == null) {
-            return back(store, null, "problem=" + enc("No user " + name + " any more."));
+            return back(store, null, "problem=" + enc("No user " + name + " any more."), place);
         }
         Acting.Confirmation you = acting.confirm(f.getFirst("confirmPassword"), f.getFirst("code"), action + " user " + name);
         if (!you.ok()) {
-            return confirmPage(store, u, action, you.problemOr(Acting.TYPE_IT));
+            return confirmPage(store, u, action, you.problemOr(Acting.TYPE_IT), place);
         }
         Operators.Actor actor = you.actor();
         Users.Outcome o;
@@ -755,7 +769,7 @@ public class UsersResource {
                     : (action.equals("disable") ? "Disabled" : "Enabled") + " user " + name);
         }
         if (!o.ok()) {
-            return confirmPage(store, u, action, o.message() != null ? o.message() : Users.said(o));
+            return confirmPage(store, u, action, o.message() != null ? o.message() : Users.said(o), place);
         }
         String note = "";
         if (!action.equals("enable") && "on".equals(f.getFirst("disconnect"))) {
@@ -765,9 +779,9 @@ public class UsersResource {
         String query = "done=" + done + "&name=" + enc(name) + (note.isEmpty() ? "" : "&note=" + enc(note));
         if (u.device()) {
             return DevicesResource.back(store, action.equals("delete") ? null : name, "done=device-" + done
-                    + "&name=" + enc(name) + (note.isEmpty() ? "" : "&note=" + enc(note)));
+                    + "&name=" + enc(name) + (note.isEmpty() ? "" : "&note=" + enc(note)), place);
         }
-        return back(store, action.equals("delete") ? null : name, query);
+        return back(store, action.equals("delete") ? null : name, query, place);
     }
 
     // ---- helpers ----
@@ -786,7 +800,7 @@ public class UsersResource {
         return out;
     }
 
-    private static Response back(Users.Store store, String selected, String query) {
+    private static Response back(Users.Store store, String selected, String query, ListPlace place) {
         StringBuilder to = new StringBuilder("/users?");
         if (store != null) {
             to.append("store=").append(enc(store.id())).append('&');
@@ -794,7 +808,7 @@ public class UsersResource {
         if (selected != null) {
             to.append("selected=").append(enc(selected)).append('&');
         }
-        return Response.seeOther(URI.create(to + query)).build();
+        return Response.seeOther(URI.create(to + query + place.query())).build();
     }
 
     private static String enc(String s) {

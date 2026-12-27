@@ -501,7 +501,11 @@ public class Users {
 
     /** As {@link #list} of people, without how many there are: counting a large store takes longer than a page of it. */
     public Listing uncounted(String store, String q, String group, int limit, String after) {
-        return list(store, q, group, "people", limit, after, false);
+        return uncounted(store, q, group, "people", limit, after);
+    }
+
+    public Listing uncounted(String store, String q, String group, String kind, int limit, String after) {
+        return list(store, q, group, kind, limit, after, false);
     }
 
     private Listing list(String store, String q, String group, String kind, int limit, String after, boolean counted) {
@@ -543,11 +547,15 @@ public class Users {
     static final int MOST = 2000;
 
     public Everyone everyone(String store, String q, String group) {
-        Listing first = list(store, q, group, 500, null);
+        return everyone(store, q, group, "people");
+    }
+
+    public Everyone everyone(String store, String q, String group, String kind) {
+        Listing first = list(store, q, group, kind, 500, null);
         List<User> out = new ArrayList<>(first.users());
         String after = first.next();
         while (after != null && out.size() < MOST) {
-            Listing l = uncounted(store, q, group, 500, after);
+            Listing l = uncounted(store, q, group, kind, 500, after);
             out.addAll(l.users());
             after = l.problem() != null || l.users().isEmpty() ? null : l.next();
         }

@@ -146,7 +146,7 @@ public class ImportResource {
         }
         checked = against(store, checked, devices);
         Acting.Confirmation you = acting.confirmUnlessRecent(f.getFirst("confirmPassword"), f.getFirst("code"), "import "
-                + checked.good() + (devices ? " devices" : " users") + " into store " + store.name());
+                + StoreTabs.count(checked.good(), devices ? "device" : "user") + " into store " + store.name());
         if (!you.ok()) {
             return base(store, devices, "check").data("csv", csv).data("checked", checked).data("stepUp", true)
                     .data("needsCode", acting.needsCode())
@@ -187,7 +187,7 @@ public class ImportResource {
         }
         audit.record(new AuditEntry(Instant.now(), actor.name(), actor.address(), AuditEntry.Kind.CHANGE, Users.AREA,
                 "import", store.name(), store.virtualServers().isEmpty() ? null : store.virtualServers().getFirst(),
-                "Imported " + added + (devices ? " devices" : " users") + " into store " + store.name()
+                "Imported " + StoreTabs.count(added, devices ? "device" : "user") + " into store " + store.name()
                         + (skipped + refused == 0 ? "" : " (" + skipped + " already there, " + refused + " refused)"),
                 Map.of("rows", Integer.toString(checked.rows().size()), "first passwords generated",
                         Integer.toString(passwords.size()))));

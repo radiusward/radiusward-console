@@ -139,6 +139,10 @@ final class FakeUsers {
             return;
         }
         String name = path.substring("/users/staff/".length());
+        if (DeviceLog.hex(name) != null && !USERS.containsKey(name)) { // a device in any notation, as the servers find it
+            String hex = DeviceLog.hex(name);
+            name = USERS.keySet().stream().filter(n -> hex.equals(DeviceLog.hex(n))).findFirst().orElse(name);
+        }
         io.vertx.core.json.JsonObject was = USERS.get(name);
         if (was == null) {
             FakeServerApi.respond(exchange, 404, "{\"error\":\"no user " + name + "\"}");

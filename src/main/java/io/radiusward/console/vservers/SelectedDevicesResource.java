@@ -86,7 +86,10 @@ public class SelectedDevicesResource {
 
     private TemplateInstance base(Users.Store store, String action, MultivaluedMap<String, String> f) {
         String keep = nz(f.getFirst("keep"));
-        return page.data("keep", KEEP.matcher(keep).matches() ? keep : "").data("store", store).data("action", action)
+        String kept = KEEP.matcher(keep).matches() ? keep : "";
+        String after = nz(f.getFirst("after"));
+        return page.data("keep", kept).data("after", after).data("back", kept + (after.isEmpty() ? "" : "&after="
+                + java.net.URLEncoder.encode(after, java.nio.charset.StandardCharsets.UTF_8))).data("store", store).data("action", action)
                 .data("changed", 0L).data("unchanged", 0L).data("refused", 0L);
     }
 
@@ -108,11 +111,12 @@ public class SelectedDevicesResource {
                 && groups(store).stream().noneMatch(g -> g.name().equals(group))) {
             return form(action, f, "Choose a group.", false);
         }
+        String devices = StoreTabs.count(count, "device");
         String what = switch (action) {
-            case "register" -> "register " + count + " devices";
-            case "group" -> group.equals(NO_GROUP) ? "take " + count + " devices out of their group"
-                    : "move " + count + " devices to group " + group;
-            default -> action + " " + count + " devices";
+            case "register" -> "register " + devices;
+            case "group" -> group.equals(NO_GROUP) ? "take " + devices + " out of their group"
+                    : "move " + devices + " to group " + group;
+            default -> action + " " + devices;
         };
         Acting.Confirmation you = everyTime(action)
                 ? acting.confirm(f.getFirst("confirmPassword"), f.getFirst("code"), what)

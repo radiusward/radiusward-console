@@ -15,9 +15,9 @@
 {example}</pre>
   {#if devices}<p class="note">A MAC address in any notation; one group a device.</p>
   {#else}<p class="note"><span class="mono">groups</span> in order, separated by <span class="mono">;</span>; <span class="mono">expires</span> as 2027-03-31; <span class="mono">logs_in_with</span> password (the default) or certificate; <span class="mono">password_works_with</span> peap (NT hash, the default) or pap (bcrypt). Every password user gets a first password from the servers: download them once after the import. A password column is not taken.</p>{/if}
-  <label>The file<input type="file" accept=".csv,text/csv" data-file-into="import-csv"></label>
+  <label>The file<input type="file" accept=".csv,text/csv" data-file-into="import-csv" data-most="1048576"></label>
   <label>Or its text<textarea id="import-csv" class="mono" name="csv" rows="10" spellcheck="false" required>{csv}</textarea>
-    <span class="note">UTF-8, comma separated, at most {#if devices}1,000 devices{#else}1,000 users{/if}</span></label>
+    <span class="note">UTF-8, comma separated, at most {#if devices}1,000 devices{#else}1,000 users{/if} and 1 MiB</span></label>
   <div class="vs-buttons"><button type="submit" class="btn primary">Check the file</button></div>
 </form></section>
 {#else if step == 'check'}
