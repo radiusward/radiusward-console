@@ -54,7 +54,7 @@
   <thead><tr><th class="num">Line</th><th>{#if devices}MAC{#else}Name{/if}</th><th>Result</th></tr></thead>
   <tbody>
   {#for d in done}
-    <tr><td class="num muted">{d.line}</td><td class="mono">{d.name}</td><td class="cert-wrap">{#if d.result == 'added'}<span class="badge ok">added</span>{#else if d.result == 'skipped'}<span class="badge">already there</span> {d.problem}{#else}<span class="badge bad">refused</span> {d.problem}{/if}</td></tr>
+    <tr><td class="num muted">{d.line}</td><td class="mono">{#if devices}{d.macText}{#else}{d.name}{/if}</td><td class="cert-wrap">{#if d.result == 'added'}<span class="badge ok">added</span>{#else if d.result == 'skipped'}<span class="badge">already there</span> {d.problem}{#else}<span class="badge bad">refused</span> {d.problem}{/if}</td></tr>
   {/for}
   </tbody>
 </table></div></section>

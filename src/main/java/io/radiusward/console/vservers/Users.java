@@ -164,8 +164,7 @@ public class Users {
 
         /** A device's name as people write a MAC address: {@code 00:1b:a9:44:20:7f}, whatever the store keeps. */
         public String macText() {
-            String hex = DeviceLog.hex(name);
-            return hex == null ? name : DeviceLog.colons(hex);
+            return DeviceLog.shown(name);
         }
 
         /** Its last day has passed, whether it is disabled too or not. */
@@ -301,6 +300,12 @@ public class Users {
         public boolean undefined() {
             return version == 0 && (vlan + loginTime + simultaneousUse + sessionTimeout + poolName + onlyWhen + replies
                     + otherChecks).isEmpty();
+        }
+
+        /** For a list to choose from: {@code staff · VLAN 120}. */
+        public String choiceText() {
+            return name + (vlan.isEmpty() ? " · no VLAN"
+                    : " · VLAN " + vlan + (onlyWhen.isEmpty() ? "" : " on some logins"));
         }
 
         public String onlyWhenText() {

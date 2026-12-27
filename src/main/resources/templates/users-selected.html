@@ -1,13 +1,13 @@
 {#include layout}
-{#title}{#if action == 'group'}Add to a group{#else if action == 'expiry'}Set expiry{#else}Disable{/if} · Users{/title}
+{#title}{#if action == 'group'}Add to a group{#else if action == 'expiry'}Set expiry{#else if action == 'enable'}Enable{#else}Disable{/if} · Users{/title}
 <span data-nav-section="/users" hidden></span>
 <div class="page-head">
-  <div><h1>{#if action == 'group'}Add to a group{#else if action == 'expiry'}Set expiry{#else}Disable users{/if}</h1><p>{#if done.isEmpty}{chosen.size} user{#if chosen.size != 1}s{/if} selected{#if store} in store <span class="mono">{store.name}</span>{/if}.{#else}Each user was changed on its own.{/if}</p></div>
+  <div><h1>{#if action == 'group'}Add to a group{#else if action == 'expiry'}Set expiry{#else if action == 'enable'}Enable users{#else}Disable users{/if}</h1><p>{#if done.isEmpty}{chosen.size} user{#if chosen.size != 1}s{/if} selected{#if store} in store <span class="mono">{store.name}</span>{/if}.{#else}Each user was changed on its own.{/if}</p></div>
   <div class="actions"><a class="btn" href="/users{#if store}?store={store.id}{back}{/if}">{#if done.isEmpty}Cancel{#else}Done{/if}</a></div>
 </div>
 {#if problem}<p class="notice bad" role="alert">{problem}</p>{/if}
 {#if !done.isEmpty}
-<p class="notice {#if refused == 0}ok{#else}warn{/if}" role="status"><b>{changed}</b> {#if action == 'group'}added to group {group}{#else if action == 'expiry'}now expire at the end of {expiration}{#else}disabled{/if}{#if unchanged > 0} · {unchanged} not changed{/if}{#if refused > 0} · <b>{refused} refused</b>{/if}.</p>
+<p class="notice {#if refused == 0}ok{#else}warn{/if}" role="status"><b>{changed}</b> {#if action == 'group'}added to group {group}{#else if action == 'expiry'}now expire at the end of {expiration}{#else if action == 'enable'}enabled: may log in again from the next login{#else}disabled{/if}{#if unchanged > 0} · {unchanged} not changed{/if}{#if refused > 0} · <b>{refused} refused</b>{/if}.</p>
 <section class="card"><div class="nas-scroll"><table>
   <thead><tr><th>Name</th><th>Result</th></tr></thead>
   <tbody>{#for d in done}<tr><td><a href="/users?store={store.id}{back}&amp;selected={d.name}">{d.name}</a></td><td class="cert-wrap"><span class="badge{#if d.result == 'changed'} ok{#else if d.result == 'refused'} bad{/if}">{#if d.result == 'unchanged'}not changed{#else}{d.result}{/if}</span> {d.note}</td></tr>{/for}</tbody>
@@ -26,13 +26,15 @@
   {#else if action == 'expiry'}
   <label>Expires<input type="date" name="expiration" value="{expiration}" required><span class="note">may log in until the end of that day; replaces the expiry they have</span></label>
   {#include expiry-picks /}
+  {#else if action == 'enable'}
+  <ul><li>may log in again from their next login, with the password and groups they have; one whose expiry has passed stays refused until it is changed</li></ul>
   {#else}
   <ul><li>refused from their next login on every NAS client; passwords and groups are kept, and Enable lets each in again</li></ul>
   {#if canDisconnect}<label class="inline"><input type="checkbox" name="disconnect"> Also disconnect their open sessions now (CoA Disconnect-Request to the NAS)</label>{#else}<p class="note">Sessions already open stay open: the console has no CoA token to end them.</p>{/if}
   {/if}
   {#if ask}<label>Your password<input name="confirmPassword" type="password" autocomplete="current-password" required></label>
   {#if needsCode}<label>Code from your app<input name="code" inputmode="numeric" autocomplete="one-time-code" required maxlength="11" spellcheck="false"></label>{/if}{/if}
-  <div class="vs-buttons"><button type="submit" class="btn {#if action == 'disable'}danger{#else}primary{/if}">{#if action == 'group'}Add{#else if action == 'expiry'}Set expiry of{#else}Disable{/if} {chosen.size} user{#if chosen.size != 1}s{/if}{#if action == 'group'} to the group{/if}</button><a class="btn" href="/users?store={store.id}{back}">Cancel</a></div>
+  <div class="vs-buttons"><button type="submit" class="btn {#if action == 'disable'}danger{#else}primary{/if}">{#if action == 'group'}Add{#else if action == 'expiry'}Set expiry of{#else if action == 'enable'}Enable{#else}Disable{/if} {chosen.size} user{#if chosen.size != 1}s{/if}{#if action == 'group'} to the group{/if}</button><a class="btn" href="/users?store={store.id}{back}">Cancel</a></div>
   <p class="note">Each user gets an entry of their own in the audit log.</p>
 </form></section>
 {/if}

@@ -307,12 +307,15 @@ tables the servers read.
   The panel shows what a user gets, from which group and why that value won, and tests a login in place. A search looks
   in every store; the list is sorted by name, last login or expiry (sorting and the quick filters read a store's first
   2,000 people).
-- **Several people at once**: selected in the list, then added to a group, given an expiry or disabled, each with an
-  audit entry of their own; disabling asks for your password every time, the others when it was not typed in the last
-  five minutes.
+- **Several people at once**: selected in the list, then added to a group, given an expiry, disabled or enabled, each
+  with an audit entry of their own; disabling and enabling ask for your password every time, the others when it was not
+  typed in the last five minutes.
 - **Devices (MAC)**: let in by MAC authentication, the MAC kept in the store's `mac.format`; the MACs the
   authentication log refused as unknown on the virtual servers that ask the store are listed to register — a guest
   portal's never, and one that also logged in as a person is marked so.
+- **Several devices at once**: refused MACs selected and registered into one group, each with a name of its own, or
+  registered devices given another group or none, blocked, unblocked or deleted; an audit entry each. Blocking,
+  unblocking and deleting ask for your password every time, the others when it was not typed in the last five minutes.
 - **Groups**: a VLAN (the three tunnel attributes together), allowed hours, devices at once, session time, address pool,
   conditions ("only when", such as VPN logins) and other attributes; a delete asks for your password.
   A group only named on users is marked as not defined, and an address pool that does not exist is said before saving.

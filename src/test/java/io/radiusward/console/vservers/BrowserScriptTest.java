@@ -327,6 +327,12 @@ class BrowserScriptTest {
             assertEquals("1 selected", page.textContent("[data-picked-count]"));
             page.check("[data-pick-all]");
             assertEquals("2 selected", page.textContent("[data-picked-count]"));
+            fits("Users, two selected");
+            page.click("button:has-text('Enable…')");
+            page.waitForSelector("h1:has-text('Enable users')");
+            fits("Enable users");
+            go("/users?store=staff&q=pick.");
+            page.check("[data-pick-all]");
             page.click("button:has-text('Set expiry…')");
             page.waitForSelector("h1:has-text('Set expiry')");
             page.click("button[data-date]:has-text('+30 days')");
@@ -403,6 +409,76 @@ class BrowserScriptTest {
         } finally {
             FakeUsers.USERS.remove("001ba9442093");
             FakeUsers.USERS.remove("001ba9442094");
+        }
+    }
+
+    /** Both lists of the Devices tab, each with a bar of its own; every page they lead to fits its width. */
+    @Test
+    void refusedAndRegisteredDevicesAreSelectedApart() throws Exception {
+        sql("INSERT INTO auth_log (authdate, nas, username, calling_station_id, reply, reason, nas_port_id) VALUES"
+                + " (now(), 'core-switch-building-north-1', '0000bb000001', NULL, 'Access-Reject', 'user not in any store',"
+                + " 'GigabitEthernet1/0/12'),"
+                + " (now(), 'core-switch-building-north-1', '0000bb000002', NULL, 'Access-Reject', 'user not in any store',"
+                + " 'GigabitEthernet1/0/13'),"
+                + " (now(), 'ap-hall-03', '0000bb000003', NULL, 'Access-Reject', 'user not in any store', NULL),"
+                + " (now(), 'ap-hall-03', 'firstname.lastname7', '00-00-BB-00-00-03', 'Access-Accept', NULL, NULL)");
+        for (String mac : new String[] {"001ba9442095", "001ba9442096"}) {
+            FakeUsers.USERS.put(mac, new io.vertx.core.json.JsonObject().put("name", mac)
+                    .put("fullName", "harbour-lobby-colour-printer-2nd-floor").put("groups", "cameras").put("device", true)
+                    .put("password", "none").put("logsInWith", "mac").put("version", 1L));
+        }
+        String registered = "form[action$='/group'] ";
+        String refused = "form[action$='/register'] ";
+        try {
+            go("/users/devices?store=staff");
+            assertEquals(0, page.locator("input[value='00:00:bb:00:00:03']").count(), "a person's phone is not to register");
+            page.check(refused + "[data-pick-all]");
+            assertTrue(page.isVisible(refused + "[data-picked]") && !page.isVisible(registered + "[data-picked]"));
+            assertEquals("2 selected", page.textContent(refused + "[data-picked-count]"));
+            fits("Devices, refused ones selected");
+            page.click("button:has-text('Register…')");
+            page.waitForSelector("h1:has-text('Register devices')");
+            fits("Register devices");
+            page.fill("input[aria-label='Name of 00:00:bb:00:00:02']", "printer-2");
+            page.fill("input[name=confirmPassword]", "ada");
+            page.click("button:has-text('Register 2 devices')");
+            page.waitForSelector("p.notice.ok:has-text('2 registered')");
+            fits("Register devices, done");
+            go("/users/devices?store=staff&selected=0000bb000001");
+            String row = page.textContent("tr.selected");
+            assertTrue(row.contains("last refused"), "where it was refused stays until it is let in: " + row);
+            String panel = page.textContent("aside.card");
+            assertTrue(panel.contains("not seen yet; last refused"), panel);
+            fits("Devices, one registered and not seen yet");
+            assertEquals("printer-2", FakeUsers.USERS.get("0000bb000002").getString("fullName"));
+            for (String action : new String[] {"Change group", "Block", "Unblock", "Delete"}) {
+                go("/users/devices?store=staff&q=001ba944209");
+                page.check("input[value='001ba9442095']");
+                assertEquals("1 selected", page.textContent("[data-picked-count]"));
+                page.check("[data-pick-all]");
+                fits("Devices, before " + action);
+                page.click("button:has-text('" + action + "…')");
+                page.waitForSelector("p:has-text('2 devices selected')");
+                fits(action);
+            }
+        } finally {
+            sql("DELETE FROM auth_log WHERE username LIKE '0000bb00%' OR calling_station_id = '00-00-BB-00-00-03'");
+            FakeUsers.USERS.keySet().removeIf(n -> n.startsWith("0000bb") || n.startsWith("001ba944209"));
+        }
+    }
+
+    private void fits(String what) {
+        for (int width : PageLayoutTest.WIDTHS) {
+            page.setViewportSize(width, 900);
+            assertEquals(java.util.List.of(), page.evaluate(PageLayoutTest.MEASURE), what + " at " + width + " px");
+        }
+    }
+
+    private static void sql(String sql) throws Exception {
+        try (java.sql.Connection c = PageLayoutTest.connect(System.getenv("CONSOLE_TEST_DB_URL"),
+                        "?currentSchema=" + PageLayoutTest.SCHEMA);
+                java.sql.Statement st = c.createStatement()) {
+            st.execute(sql);
         }
     }
 }
