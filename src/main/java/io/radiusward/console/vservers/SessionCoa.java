@@ -33,6 +33,9 @@ public class SessionCoa {
 
     static final String AREA = "Active sessions";
 
+    /** What {@link Sent} says of a session that ended before it was sent to. */
+    private static final String ENDED = "the session has ended already: nothing was sent";
+
     @RestClient
     CoaApi coa;
 
@@ -48,9 +51,30 @@ public class SessionCoa {
      */
     public record Sent(boolean ok, String message, List<String> answers, String fieldProblem, boolean gone) {
 
+        /** The servers did not take it: no NAS was asked, and the next one would fare alike. */
+        public boolean unsent() {
+            return !ok && answers.isEmpty() && !ENDED.equals(message);
+        }
+
         public Sent(boolean ok, String message, List<String> answers, String fieldProblem) {
             this(ok, message, answers, fieldProblem, false);
         }
+    }
+
+    /** How long a NAS's "no such session" (or its silence) makes a close available for that session. */
+    static final java.time.Duration GONE_FOR = java.time.Duration.ofMinutes(15);
+
+    /** Sessions whose NAS answered a Disconnect with Error-Cause 503, or not at all: when, by key. */
+    private final Map<String, Instant> gone = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** Whether the NAS of {@code key} said, in the last {@link #GONE_FOR}, that it has no such session (ADR 0082). */
+    public boolean goneLately(String key) {
+        Instant at = gone.get(key);
+        if (at != null && at.plus(GONE_FOR).isBefore(Instant.now())) {
+            gone.remove(key, at);
+            return false;
+        }
+        return at != null;
     }
 
     /** How a close ended: {@code ok} when the cluster closed it; the message in words. */
@@ -86,6 +110,9 @@ public class SessionCoa {
                     + " servers' coa.api.token.");
             default -> new Closed(false, "The RADIUS servers answered " + status + ": " + error(body));
         };
+        if (c.ok()) {
+            gone.remove(s.key());
+        }
         if (status == 200 || status == 404) {
             audit.record(new AuditEntry(Instant.now(), actor.name(), actor.address(), AuditEntry.Kind.CHANGE, AREA,
                     "Session", (s.user() == null ? "no name" : s.user()) + " on " + s.virtualServer(), null,
@@ -153,7 +180,7 @@ public class SessionCoa {
         }
         List<String> answers = new ArrayList<>();
         boolean any = false;
-        boolean gone = false;
+        boolean lost = false;
         try {
             JsonArray sessions = new JsonObject(body).getJsonArray("sessions", new JsonArray());
             for (int i = 0; i < sessions.size(); i++) {
@@ -161,18 +188,28 @@ public class SessionCoa {
                 answers.add(answer(a.getString("result", ""), a.getString("nas"), a.getInteger("errorCause"),
                         disconnect));
                 any |= "ack".equals(a.getString("result"));
-                gone |= "timeout".equals(a.getString("result"))
+                lost |= "timeout".equals(a.getString("result"))
                         || "nak".equals(a.getString("result")) && Integer.valueOf(503).equals(a.getInteger("errorCause"));
             }
         } catch (RuntimeException e) {
             return new Sent(false, "The RADIUS servers' answer could not be read.", List.of(), null);
         }
-        String message = answers.isEmpty() ? "the session has ended already: nothing was sent"
+        String message = answers.isEmpty() ? ENDED
                 : String.join("; ", answers);
         audit.record(new AuditEntry(Instant.now(), actor.name(), actor.address(), AuditEntry.Kind.CHANGE, AREA,
                 "Session", (s.user() == null ? "no name" : s.user()) + " on " + s.virtualServer(), null,
-                sentence + ": " + message, Map.of()));
-        return new Sent(any, message, List.copyOf(answers), null, disconnect && !any && gone);
+                outcome(sentence, any) + ": " + message, Map.of()));
+        boolean closable = disconnect && !any && lost;
+        if (closable) {
+            gone.put(s.key(), Instant.now());
+        }
+        return new Sent(any, message, List.copyOf(answers), null, closable);
+    }
+
+    /** {@code Disconnected session …} when a NAS did it, else {@code Not disconnected: session …}. */
+    static String outcome(String sentence, boolean done) {
+        int verb = sentence.indexOf(' ');
+        return done ? sentence : "Not " + sentence.substring(0, verb).toLowerCase(Locale.ROOT) + ":" + sentence.substring(verb);
     }
 
     /** One NAS's answer in words, as the mockup says it. */
@@ -221,6 +258,29 @@ public class SessionCoa {
     }
 
     // ---- what to change, as attributes ----
+
+    /** No session has this key: a change of it is checked by the servers, and sent to no NAS. */
+    private static final String NO_SESSION = "00000000-0000-0000-0000-000000000000";
+
+    /**
+     * {@link #attributes}, those typed ({@code custom}) also checked against the servers' dictionaries, so the review
+     * refuses what sending would. When the servers do not answer, sending says so.
+     */
+    public Attributes checked(String kind, String vendor, String value, String down, String up, String custom) {
+        Attributes a = attributes(kind, vendor, value, down, up, custom);
+        if (a.problem() != null || !"custom".equals(kind) || !available()) {
+            return a;
+        }
+        try (Response r = coa.updateKey(NO_SESSION, a.text())) {
+            if (r.getStatus() == 400) {
+                String why = error(r.readEntity(String.class));
+                return why.contains("session-key") ? a : new Attributes(null, why);
+            }
+        } catch (ProcessingException e) {
+            return a;
+        }
+        return a;
+    }
 
     /** The attributes to send for a change, or why they cannot be made. */
     public record Attributes(String text, String problem) {}

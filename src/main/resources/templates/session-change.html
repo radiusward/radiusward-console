@@ -9,7 +9,7 @@
 {#else}
 <div class="action-layout">
 <section class="card">
-  <form class="body vs-form" method="post" action="/sessions/{s.key}/change">
+  <form class="body vs-form" method="post" action="/sessions/{s.key}/change"{#if preview} data-once{/if}>
     {#csrf /}
     {#if preview}
     <input type="hidden" name="kind" value="{kind}"><input type="hidden" name="value" value="{value}"><input type="hidden" name="down" value="{down}"><input type="hidden" name="up" value="{up}"><input type="hidden" name="custom" value="{custom}">{#if all}<input type="hidden" name="all" value="true">{/if}<input type="hidden" name="send" value="true">
@@ -25,6 +25,7 @@
     </div>
     {/if}
     <p class="note">Recorded in the audit log with what the NAS answered.</p>
+    <p class="note" data-wait role="status" hidden>Waiting for the NAS: a NAS that does not answer is asked again, which takes several seconds.</p>
     <div class="vs-buttons"><button type="submit" class="btn primary">Send CoA</button><button type="submit" class="btn" name="edit" value="true" formnovalidate>Back</button><a class="btn" href="/sessions?selected={s.key}">Cancel</a></div>
     {#else}
     <div class="vs-choices" role="radiogroup" aria-label="What to change">

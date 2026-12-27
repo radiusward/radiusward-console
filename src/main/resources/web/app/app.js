@@ -411,6 +411,48 @@ document.addEventListener('submit', (event) => {
   }
 }, true);
 
+// A form whose answer takes seconds (data-once) is sent once, and says that it waits (data-wait).
+document.addEventListener('submit', (event) => {
+  const form = event.target;
+  if (!(form instanceof HTMLFormElement) || !form.matches('[data-once]') || event.defaultPrevented) {
+    return;
+  }
+  if (form.dataset.sent) {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    return;
+  }
+  form.dataset.sent = 'true';
+  const button = event.submitter;
+  if (button && button.name === 'edit') { // Back: nothing is waited for
+    return;
+  }
+  form.querySelector('[data-wait]').hidden = false;
+  if (button) {
+    button.dataset.label = button.textContent;
+    setTimeout(() => { // once the form is on its way
+      if (form.dataset.sent) {
+        button.textContent = 'Waiting…';
+        button.disabled = true;
+      }
+    });
+  }
+}, true);
+function sendAgain() { // the request failed, or the page is back from the browser's history
+  document.querySelectorAll('form[data-once]').forEach((form) => {
+    delete form.dataset.sent;
+    form.querySelector('[data-wait]').hidden = true;
+    form.querySelectorAll('button[data-label]').forEach((button) => {
+      button.textContent = button.dataset.label;
+      button.disabled = false;
+      delete button.dataset.label;
+    });
+  });
+}
+document.addEventListener('htmx:error', sendAgain);
+document.addEventListener('htmx:response:error', sendAgain);
+window.addEventListener('pageshow', sendAgain);
+
 // A list that follows new records (data-live="seconds" on its cards): the page is read again in the background and its
 // cards and rows replaced, unless paused (Pause, remembered for this tab) or the window is in the background. Started
 // for every page that has one, also when a link brought it (htmx swaps the body, this script is not run again).
@@ -683,7 +725,11 @@ document.addEventListener('change', (event) => {
 });
 
 // Users selected in the list (data-picks): the bar that acts on them shows while any is, with how many.
+// What acts on the whole list (data-unless-picked) gives way to it, so the two are not mistaken for each other.
 function countPicked() {
+  document.querySelectorAll('[data-unless-picked]').forEach((other) => {
+    other.hidden = document.querySelector('form[data-picks] tbody .pick input:checked') !== null;
+  });
   document.querySelectorAll('form[data-picks]').forEach((form) => {
     const boxes = [...form.querySelectorAll('tbody .pick input[type=checkbox]')];
     const picked = boxes.filter((b) => b.checked).length;

@@ -46,6 +46,8 @@ class SessionCoaTest {
         for (String bad : new String[] {"0", "4095", "\"x\"", "a b", ""}) {
             assertNull(SessionCoa.attributes("vlan", "default", bad, null, null, null).text(), bad);
         }
+        assertEquals("Not disconnected: session s-1 of dora", SessionCoa.outcome("Disconnected session s-1 of dora", false));
+        assertEquals("Changed the sessions of x", SessionCoa.outcome("Changed the sessions of x", true));
         assertEquals("Session-Timeout = 3600", SessionCoa.attributes("timeout", "default", "60", null, null, null)
                 .text(), "minutes as seconds");
         assertNull(SessionCoa.attributes("timeout", "default", "0", null, null, null).text());

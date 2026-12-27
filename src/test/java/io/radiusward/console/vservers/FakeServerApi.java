@@ -214,6 +214,10 @@ public class FakeServerApi implements QuarkusTestResourceLifecycleManager {
                 }
                 if (query.startsWith("session-key=")) { // one session by its key (ADR 0036, amended)
                     String key = query.substring("session-key=".length());
+                    if (key.endsWith("e")) { // the servers have too many waiting already
+                        respond(exchange, 503, "{\"error\":\"busy\"}");
+                        return;
+                    }
                     if (key.endsWith("8")) { // a NAS slow to answer
                         try {
                             Thread.sleep(400);

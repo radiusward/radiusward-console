@@ -1,0 +1,11 @@
+<div class="vs-choices" role="radiogroup" aria-label="What to change">
+  <label><input type="radio" name="kind" value="vlan"{#if kind == 'vlan' || !kind} checked{/if}> <span><b>Change VLAN</b> <span class="note">· Tunnel-Private-Group-Id, the same for every vendor (RFC 3580)</span></span></label>
+  <div class="vs-indent u-choice-field" data-shown-when="kind=vlan"><label>VLAN<input class="mono u-w-12em" name="vlan" value="{#if kind == 'vlan'}{value}{/if}" placeholder="130 or guests"></label></div>
+  <label><input type="radio" name="kind" value="timeout"{#if kind == 'timeout'} checked{/if}> <span><b>Session time</b> <span class="note">· Session-Timeout</span></span></label>
+  <div class="vs-indent u-choice-field" data-shown-when="kind=timeout"><label>Minutes from now<input class="mono u-w-8em" name="minutes" value="{#if kind == 'timeout'}{value}{/if}" placeholder="60"></label></div>
+  <label><input type="radio" name="kind" value="speed"{#if kind == 'speed'} checked{/if}{#if !speedVendor} disabled{/if}> <span><b>Limit speed</b> <span class="note">· {#if speedVendor}for {vendor}, every {which} session's vendor{#else}only when every {which} session's NAS is MikroTik, or every one Huawei{/if}</span></span></label>
+  {#if speedVendor}<span class="vs-indent u-choice-field u-row" data-shown-when="kind=speed"><label>Down, Mbit/s<input class="mono u-w-7em" name="down" value="{down}" placeholder="10"></label><label>Up, Mbit/s<input class="mono u-w-7em" name="up" value="{up}" placeholder="5"></label></span>{/if}
+  <label><input type="radio" name="kind" value="reauth"{#if kind == 'reauth'} checked{/if}{#if vendor != 'cisco'} disabled{/if}> <span><b>Reauthenticate</b> <span class="note">· {#if vendor == 'cisco'}every {which} session's NAS is Cisco{#else}only when every {which} session's NAS is Cisco{/if}</span></span></label>
+  <label><input type="radio" name="kind" value="custom"{#if kind == 'custom'} checked{/if}> <span><b>Custom</b> <span class="note">· attributes as in a users file; if the servers refuse them, the action stops at the first session</span></span></label>
+  <div class="vs-indent u-choice-field" data-shown-when="kind=custom"><label>Attributes<textarea class="mono" name="custom" rows="3" placeholder='Filter-Id = "guests"' spellcheck="false">{custom}</textarea></label></div>
+</div>

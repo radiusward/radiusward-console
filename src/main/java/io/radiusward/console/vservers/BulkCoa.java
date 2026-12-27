@@ -172,7 +172,8 @@ public class BulkCoa {
 
     /** The audit log's sentence: what was sent to which sessions, and what came of it. */
     static String sentence(BulkRun r) {
-        return (r.disconnect() ? "Disconnected" : "Changed (" + r.attributes() + ")") + " the sessions of " + r.filter()
+        String what = "the sessions of " + r.filter() + (r.disconnect() ? "" : " (" + r.attributes() + ")");
+        return SessionCoa.outcome((r.disconnect() ? "Disconnected " : "Changed ") + what, r.ack() > 0)
                 + ": " + r.sent() + " of " + r.total() + " sent, " + r.ack() + " ACK, " + r.nak() + " NAK, "
                 + r.noAnswer() + " no answer, " + r.gone() + " ended already" + (r.note() != null ? "; stopped: "
                 + r.note() : "stopped".equals(r.state()) ? "; stopped by an operator" : "");

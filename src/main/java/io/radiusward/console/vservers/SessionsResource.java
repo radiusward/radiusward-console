@@ -116,10 +116,12 @@ public class SessionsResource {
                 .data("nasNames", new java.util.TreeSet<>(nasNames.values()).stream().limit(NAS_IN_PAGE).toList())
                 .data("operator", identity.hasRole(Roles.OPERATOR))
                 .data("canDisconnect", realms.canDisconnect())
-                .data("canClose", chosen != null && gone(chosen.key()))
+                .data("canClose", chosen != null && coa.goneLately(chosen.key()))
                 .data("done", done)
                 .data("problem", problem)
                 .data("query", query(f, null))
+                .data("here", query(f, f.page()))
+                .data("picks", identity.hasRole(Roles.OPERATOR) && realms.canDisconnect() && !p.sessions().isEmpty())
                 .data("unsorted", query(new Sessions.Filter(f.q(), f.vs(), f.nas(), f.started(), 0, "", f.ssid(),
                         f.via(), f.quiet(), f.big()), null))
                 .data("chips", chips(f))
@@ -171,22 +173,6 @@ public class SessionsResource {
 
     // ---- Close in radiusward: a session its NAS no longer has (ADR 0082) ----
 
-    /** How long a NAS's "no such session" (or its silence) makes a close available for that session. */
-    static final java.time.Duration GONE_FOR = java.time.Duration.ofMinutes(15);
-
-    /** Sessions whose NAS answered a Disconnect with Error-Cause 503, or not at all: when, by key. */
-    private final Map<String, Instant> gone = new java.util.concurrent.ConcurrentHashMap<>();
-
-    /** Whether the NAS of {@code key} said, in the last {@link #GONE_FOR}, that it has no such session. */
-    boolean gone(String key) {
-        Instant at = gone.get(key);
-        if (at != null && at.plus(GONE_FOR).isBefore(Instant.now())) {
-            gone.remove(key, at);
-            return false;
-        }
-        return at != null;
-    }
-
     @Inject
     SinkHealth sinkHealth;
 
@@ -203,7 +189,7 @@ public class SessionsResource {
         if (s == null) {
             return back(key, "problem", "That session has ended, or is not there.");
         }
-        if (!gone(key)) {
+        if (!coa.goneLately(key)) {
             return back(key, "problem", "Disconnect it first: radiusward closes a session only after its NAS said it"
                     + " has no such session, or did not answer.");
         }
@@ -221,7 +207,7 @@ public class SessionsResource {
         if (s == null) {
             return back(key, "problem", "That session has ended, or is not there.");
         }
-        if (!gone(key)) {
+        if (!coa.goneLately(key)) {
             return back(key, "problem", "Disconnect it first: radiusward closes a session only after its NAS said it"
                     + " has no such session, or did not answer.");
         }
@@ -231,7 +217,6 @@ public class SessionsResource {
         }
         SessionCoa.Closed c = coa.close(you.actor(), s);
         if (c.ok()) {
-            gone.remove(key);
             return Response.seeOther(URI.create("/sessions?done=" + URLEncoder.encode(c.message(), StandardCharsets.UTF_8)))
                     .build();
         }
@@ -276,9 +261,6 @@ public class SessionsResource {
             return confirmPage(s, you.problem());
         }
         SessionCoa.Sent d = coa.disconnect(you.actor(), s); // by its key: also behind a catch-all (ADR 0036, amended)
-        if (d.gone()) {
-            gone.put(key, Instant.now()); // its NAS has no such session: offer to close it in radiusward (ADR 0082)
-        }
         return back(key, d.ok() ? "done" : "problem", d.message());
     }
 
@@ -319,7 +301,7 @@ public class SessionsResource {
         if (edit) { // Back from the review: the form again, with what was typed
             return changePage(s, kind, value, down, up, custom, all, null, null, null);
         }
-        SessionCoa.Attributes a = SessionCoa.attributes(kind, vendor(s), value, down, up, custom);
+        SessionCoa.Attributes a = coa.checked(kind, vendor(s), value, down, up, custom);
         if (a.problem() != null) {
             return changePage(s, kind, value, down, up, custom, all, a.problem(), null, null);
         }
@@ -397,6 +379,10 @@ public class SessionsResource {
             all.servers().forEach(v -> names.add(v.name()));
         }
         return names;
+    }
+
+    Map<Integer, String> nasNames() {
+        return nasNames(virtualServerNames());
     }
 
     Map<Integer, String> nasNames(List<String> virtualServers) {
@@ -556,7 +542,7 @@ public class SessionsResource {
         Bulk b = bulk(f);
         String attributes = null;
         if (change) {
-            SessionCoa.Attributes a = SessionCoa.attributes(kind, b.vendor(), value, down, up, custom);
+            SessionCoa.Attributes a = coa.checked(kind, b.vendor(), value, down, up, custom);
             if (a.problem() != null) {
                 return bulkPage(f, "change", kind, value, down, up, custom, null, a.problem(), null, null);
             }
