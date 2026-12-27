@@ -32,9 +32,9 @@ document.addEventListener('htmx:config:request', (event) => {
       }
     }
   }
-  // a preview says what a user will get: the password typed stays in the page
-  if (request.body instanceof FormData && String(request.action).endsWith('/users/preview')) {
-    request.body.delete('password');
+  // a preview says what a user will get, or what Save would change: the passwords typed stay in the page
+  if (request.body instanceof FormData && /\/users\/(preview|.+\/changes)$/.test(String(request.action))) {
+    ['password', 'confirmPassword', 'code'].forEach((name) => request.body.delete(name));
   }
   const meta = document.querySelector('meta[name="csrf-token"]');
   if (meta && meta.content) {
@@ -707,3 +707,17 @@ document.addEventListener('click', (event) => {
     field.dispatchEvent(new Event('change', { bubbles: true }));
   }
 });
+
+// The password a change needs (data-asked) shows once the preview of the change says so (data-asks). It is not in the
+// part a preview replaces: what was typed in it stays.
+function showAsked() {
+  const changes = document.getElementById('user-changes');
+  document.querySelectorAll('[data-asked]').forEach((asked) => {
+    asked.hidden = !(changes && changes.hasAttribute('data-asks'));
+    asked.querySelectorAll('input').forEach((input) => {
+      input.required = !asked.hidden;
+    });
+  });
+}
+document.addEventListener('DOMContentLoaded', showAsked);
+document.addEventListener('htmx:after:settle', showAsked);

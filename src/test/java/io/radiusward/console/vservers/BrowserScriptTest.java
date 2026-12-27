@@ -352,4 +352,35 @@ class BrowserScriptTest {
             FakeUsers.USERS.remove("test.here");
         }
     }
+
+    /** The password typed for a change of groups goes with Save only, never with the preview of it. */
+    @Test
+    void aChangeOfGroupsAsksInTheSaveBar() {
+        FakeUsers.USERS.put("ask.me", new io.vertx.core.json.JsonObject().put("name", "ask.me").put("groups", "staff")
+                .put("password", "nt").put("version", 1L));
+        java.util.List<String> previews = new java.util.concurrent.CopyOnWriteArrayList<>();
+        page.onRequest(r -> {
+            if (r.url().endsWith("/changes")) {
+                previews.add(String.valueOf(r.postData()));
+            }
+        });
+        try {
+            page.navigate(base + "users?store=staff&selected=ask.me&edit=true");
+            page.fill("input[name=fullName]", "Asked");
+            page.waitForFunction("() => document.getElementById('user-changes').textContent.includes('Asked')");
+            assertFalse(page.isVisible("input[name=confirmPassword]"), "a name asks for nothing");
+            page.click("aside .chip-add");
+            page.keyboard().type("lab,");
+            page.fill("input[name=confirmPassword]", "ada");
+            page.fill("input[name=fullName]", "Asked again");
+            page.waitForFunction("() => document.getElementById('user-changes').textContent.includes('Asked again')");
+            assertTrue(previews.size() >= 3 && previews.stream().noneMatch(p -> p.contains("confirmPassword")), previews.toString());
+            assertEquals("ada", page.inputValue("input[name=confirmPassword]"), "a preview leaves what was typed");
+            page.click("aside .save-bar button[type=submit]");
+            page.waitForSelector("p.notice.ok:has-text('saved')");
+            assertEquals("staff, lab", FakeUsers.USERS.get("ask.me").getString("groups"));
+        } finally {
+            FakeUsers.USERS.remove("ask.me");
+        }
+    }
 }
