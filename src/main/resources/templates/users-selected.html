@@ -1,0 +1,39 @@
+{#include layout}
+{#title}{#if action == 'group'}Add to a group{#else if action == 'expiry'}Set expiry{#else}Disable{/if} · Users{/title}
+<span data-nav-section="/users" hidden></span>
+<div class="page-head">
+  <div><h1>{#if action == 'group'}Add to a group{#else if action == 'expiry'}Set expiry{#else}Disable users{/if}</h1><p>{#if done.isEmpty}{chosen.size} user{#if chosen.size != 1}s{/if} selected{#if store} in store <span class="mono">{store.name}</span>{/if}.{#else}Each user was changed on its own.{/if}</p></div>
+  <div class="actions"><a class="btn" href="/users{#if store}?store={store.id}{/if}">{#if done.isEmpty}Cancel{#else}Done{/if}</a></div>
+</div>
+{#if problem}<p class="notice bad" role="alert">{problem}</p>{/if}
+{#if !done.isEmpty}
+<p class="notice {#if refused == 0}ok{#else}warn{/if}" role="status"><b>{changed}</b> {#if action == 'group'}added to group {group}{#else if action == 'expiry'}now expire at the end of {expiration}{#else}disabled{/if}{#if unchanged > 0} · {unchanged} not changed{/if}{#if refused > 0} · <b>{refused} refused</b>{/if}.</p>
+<section class="card"><div class="nas-scroll"><table>
+  <thead><tr><th>Name</th><th>Result</th></tr></thead>
+  <tbody>{#for d in done}<tr><td><a href="/users?store={store.id}&amp;selected={d.name}">{d.name}</a></td><td class="cert-wrap"><span class="badge{#if d.result == 'changed'} ok{#else if d.result == 'refused'} bad{/if}">{#if d.result == 'unchanged'}not changed{#else}{d.result}{/if}</span> {d.note}</td></tr>{/for}</tbody>
+</table></div></section>
+{#else if !chosen.isEmpty}
+<section class="card{#if action == 'disable'} vs-danger{/if} narrow-card"><form class="body vs-form" method="post" action="/users-selected/{action}/run">
+  {#csrf /}
+  <input type="hidden" name="store" value="{store.id}">
+  <div class="nas-scroll"><table>
+    <thead><tr><th>Name</th><th>Groups</th><th>Expires</th><th>Status</th></tr></thead>
+    <tbody>{#for u in chosen}<tr><td><input type="hidden" name="name" value="{u.name}">{u.name}{#if u.fullName}<div class="muted cert-sub">{u.fullName}</div>{/if}</td><td class="cert-wrap">{#if u.groups.isEmpty}<span class="muted">none</span>{#else}{u.groupsText}{/if}</td><td>{#if u.expiration}{u.expirationText}{#else}<span class="muted">never</span>{/if}</td><td><span class="badge {u.statusTone}">{u.status}</span></td></tr>{/for}</tbody>
+  </table></div>
+  {#if action == 'group'}
+  <label>Group<select name="group" required><option value="">choose one</option>{#for g in groups}<option value="{g}"{#if group == g} selected{/if}>{g}</option>{/for}</select>
+    <span class="note">added after the groups they have: for an attribute two groups set, the earlier group's value stays</span></label>
+  {#else if action == 'expiry'}
+  <label>Expires<input type="date" name="expiration" value="{expiration}" required><span class="note">may log in until the end of that day; replaces the expiry they have</span></label>
+  {#include expiry-picks /}
+  {#else}
+  <ul><li>refused from their next login on every NAS client; passwords and groups are kept, and Enable lets each in again</li></ul>
+  {#if canDisconnect}<label class="inline"><input type="checkbox" name="disconnect" checked> Also disconnect their open sessions now (CoA Disconnect-Request to the NAS)</label>{#else}<p class="note">Sessions already open stay open: the console has no CoA token to end them.</p>{/if}
+  {/if}
+  {#if ask}<label>Your password<input name="confirmPassword" type="password" autocomplete="current-password" required></label>
+  {#if needsCode}<label>Code from your app<input name="code" inputmode="numeric" autocomplete="one-time-code" required maxlength="11" spellcheck="false"></label>{/if}{/if}
+  <div class="vs-buttons"><button type="submit" class="btn {#if action == 'disable'}danger{#else}primary{/if}">{#if action == 'group'}Add{#else if action == 'expiry'}Set expiry of{#else}Disable{/if} {chosen.size} user{#if chosen.size != 1}s{/if}{#if action == 'group'} to the group{/if}</button><a class="btn" href="/users?store={store.id}">Cancel</a></div>
+  <p class="note">Each user gets an entry of their own in the audit log.</p>
+</form></section>
+{/if}
+{/include}

@@ -267,6 +267,44 @@ public class VirtualServerWrites {
             return how.isEmpty() ? "" : how.getLast();
         }
 
+        /** The reason in plain words, for those written in the servers' terms; the steps keep theirs. */
+        public String whyText() {
+            String w = why();
+            String r = w.toLowerCase(java.util.Locale.ROOT);
+            if (r.startsWith("auth-type := reject in group ")) {
+                return "Group " + w.substring("auth-type := reject in group ".length()) + " refuses its members.";
+            }
+            if (r.startsWith("auth-type := reject")) {
+                return "The user is disabled or blocked.";
+            }
+            if (r.startsWith("outside login-time")) {
+                String hours = howDecided().stream().filter(s -> s.toLowerCase(java.util.Locale.ROOT)
+                        .startsWith("outside login-time ")).findFirst().orElse(w).substring("outside login-time".length()).strip();
+                return "Outside the allowed hours" + (hours.isEmpty() ? "." : ": " + UserGets.hoursText(hours) + ".");
+            }
+            if (r.startsWith("expired")) {
+                return "The user's expiry date has passed.";
+            }
+            if (r.startsWith("simultaneous-use")) {
+                return "The user has as many devices online as allowed.";
+            }
+            return w;
+        }
+
+        /** The steps as the page shows them: a session cut short by a limit with the time it ends, not only seconds. */
+        public List<String> steps(Instant now) {
+            String capped = "Session-Timeout capped to ";
+            return howDecided().stream().map(s -> !s.matches(capped + "\\d{1,10}") ? s : "The session would end on "
+                    + java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy 'at' HH:mm", java.util.Locale.ENGLISH)
+                            .withZone(Times.zone()).format(now.plusSeconds(Long.parseLong(s.substring(capped.length()))))
+                    + ": the user's expiry date, allowed hours or usage limit ends it (Session-Timeout "
+                    + s.substring(capped.length()) + " seconds)").toList();
+        }
+
+        public List<String> shownSteps() {
+            return steps(Instant.now());
+        }
+
         /** The steps but the request and the reply, which are shown apart. */
         public List<String> howDecided() {
             return steps.stream().filter(s -> !s.startsWith("request: ") && !s.startsWith("reply: ")).toList();
@@ -309,7 +347,8 @@ public class VirtualServerWrites {
             LoginResult r = new LoginResult(o.getString("decision", ""), o.getString("reason", ""), List.copyOf(steps),
                     null);
             record(actor, AuditEntry.Kind.ACTION, name, "Tested a login of " + user + " on virtual server " + name
-                    + ": " + r.decision(), Map.of("user", user, "decision", r.decision(),
+                    + ": " + r.decision() + (r.accepted() || r.whyText().isEmpty() ? "" : " (" + r.whyText().replaceAll("\\.$", "")
+                            + ")"), Map.of("user", user, "decision", r.decision(),
                             "NAS client", nas == null || nas.isBlank() ? "a stand-in" : nas));
             return r;
         }

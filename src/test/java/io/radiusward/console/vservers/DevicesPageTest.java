@@ -54,9 +54,9 @@ class DevicesPageTest {
         assertTrue(FakeUsers.USERS.containsKey("001ba944207f"), "kept in the store's MAC form");
 
         String devices = get(ada, "/users/devices?store=staff");
-        assertTrue(devices.contains(">001ba944207f</a>") && devices.contains("printer-2f")
+        assertTrue(devices.contains(">00:1b:a9:44:20:7f</a>") && devices.contains("printer-2f")
                 && devices.contains("<span class=\"badge ok\">allowed</span>") && !devices.contains("j.meyer"), devices);
-        assertFalse(get(ada, "/users?store=staff").contains("001ba944207f"), "not among the people");
+        assertFalse(get(ada, "/users?store=staff").contains("00:1b:a9:44:20:7f"), "not among the people");
         assertTrue(audit.recent(20).stream().anyMatch(e -> "001ba944207f".equals(e.objectId())
                 && e.sentence().equals("Added device 001ba944207f (printer-2f) to store staff")
                 && "device".equals(e.objectType())), "filed under the MAC as kept: " + audit.recent(3));
@@ -68,11 +68,17 @@ class DevicesPageTest {
                 .put("groups", "staff").put("password", "none").put("disabled", false).put("replies", "")
                 .put("device", true).put("logsInWith", "mac").put("version", 1L));
         String ada = session("ada");
-        assertTrue(get(ada, "/users/devices?store=staff&selected=001ba944207f").contains("Block…"));
+        FakeUsers.GROUPS.put("staff", new JsonObject().put("name", "staff").put("vlan", "120").put("members", 1L)
+                .put("version", 1L));
+        String panel = get(ada, "/users/devices?store=staff&selected=001ba944207f");
+        assertTrue(panel.contains("Block…") && panel.contains("What this device gets")
+                && panel.contains("VLAN 120 <span class=\"muted\">from group staff</span>"), panel);
         post(ada).formParam("store", "staff").formParam("name", "printer-3f").formParam("group", "staff")
                 .when().post("/users/devices/001ba944207f/edit").then().statusCode(303)
                 .header("Location", containsString("done=saved&name=printer-3f"));
         assertTrue(FakeUsers.USER_WRITES.getLast().contains("\"logsInWith\":\"mac\""), "still let in by MAC");
+        assertTrue(audit.recent(20).stream().anyMatch(e -> "printer-2f → printer-3f".equals(e.details().get("name"))),
+                "a device has a name, not a full name");
 
         String block = get(ada, "/users/001ba944207f/disable?store=staff");
         assertTrue(block.contains("Block <span class=\"mono\">001ba944207f</span>?")

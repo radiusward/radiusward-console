@@ -62,6 +62,13 @@ public class GroupsResource {
     @Inject
     StoreTabs storeTabs;
 
+    @Inject
+    PoolCheck poolCheck;
+
+    @Inject
+    @Location("user-changes")
+    Template changesPart;
+
     private static final Map<String, String> DONE = Map.of(
             "added", "Group {n} added. The RADIUS servers take it within seconds.",
             "saved", "Group {n} saved. The RADIUS servers take it from each member's next login.",
@@ -75,25 +82,42 @@ public class GroupsResource {
 
     @GET
     public TemplateInstance list(@QueryParam("store") String storeId, @QueryParam("selected") String selected,
+            @QueryParam("edit") String edit,
             @QueryParam("done") String done, @QueryParam("name") String name, @QueryParam("problem") String problem) {
         Users.Stores all = users.stores();
         Users.Store store = chosen(all, storeId);
         Users.Groups groups = store == null ? new Users.Groups(List.of(), null) : users.groupList(store.id());
         Users.Group chosen = selected == null ? null
                 : groups.groups().stream().filter(g -> g.name().equals(selected)).findFirst().orElse(null);
-        return page.data("tabs", storeTabs.of(all, store, "groups")).data("all", all).data("store", store).data("groups", groups).data("chosen", chosen)
-                .data("f", chosen == null ? null : GroupForm.of(chosen))
+        return page(all, store, groups, chosen, chosen == null ? null : GroupForm.of(chosen), Map.of(), "true".equals(edit))
+                .data("version", chosen == null ? 0L : chosen.version()).data("problem", problem)
                 .data("done", done == null || !DONE.containsKey(done) ? null
-                        : DONE.get(done).replace("{n}", name == null ? "" : name))
-                .data("problem", problem).data("admin", identity.hasRole(Roles.ADMIN)).data("problems", Map.of());
+                        : DONE.get(done).replace("{n}", name == null ? "" : name));
     }
+
+    /** The list with {@code chosen} open, its fields as in {@code f}: as saved, or as typed when a save was refused. */
+    private TemplateInstance page(Users.Stores all, Users.Store store, Users.Groups groups, Users.Group chosen, GroupForm f,
+            Map<String, String> problems, boolean edit) {
+        boolean admin = identity.hasRole(Roles.ADMIN);
+        Users.Listing members = chosen == null || (edit && admin) ? new Users.Listing(List.of(), 0, null, null)
+                : users.list(store.id(), "", chosen.name(), "", MEMBERS, null);
+        return page.data("editing", edit && admin).data("members", members)
+                .data("gets", chosen == null ? null : UserGets.ofGroup(chosen)).data("changes", chosen == null ? Map.of() : GroupForm.changes(GroupForm.of(chosen), f))
+                .data("warnings", chosen == null ? List.of() : poolCheck.warnings(List.of(f.poolName()), store))
+                .data("tabs", storeTabs.of(all, store, "groups")).data("all", all).data("store", store)
+                .data("groups", groups).data("chosen", chosen).data("f", f).data("problems", problems)
+                .data("admin", admin);
+    }
+
+    /** The members named in a group's panel. */
+    private static final int MEMBERS = 20;
 
     @GET
     @Path("new")
     @RolesAllowed(Roles.ADMIN)
     public TemplateInstance newGroup(@QueryParam("store") String storeId) {
         Users.Stores all = users.stores();
-        return formPage.data("store", chosen(all, storeId)).data("f", GroupForm.fresh()).data("problems", Map.of())
+        return formPage.data("changes", Map.of()).data("warnings", List.of()).data("store", chosen(all, storeId)).data("f", GroupForm.fresh()).data("problems", Map.of())
                 .data("message", null);
     }
 
@@ -105,21 +129,36 @@ public class GroupsResource {
         Users.Store store = chosen(users.stores(), f.getFirst("store"));
         GroupForm form = form(f, f.getFirst("name"));
         if (store == null) {
-            return formPage.data("store", null).data("f", form).data("problems", Map.of())
+            return formPage.data("changes", Map.of()).data("warnings", List.of()).data("store", null).data("f", form).data("problems", Map.of())
                     .data("message", "No store the console may change.");
         }
         Users.Outcome o = users.createGroup(acting.actor(), store, form);
         if (!o.ok()) {
-            return formPage.data("store", store).data("f", form).data("problems", byField(o)).data("message", o.message());
+            return formPage.data("changes", Map.of()).data("warnings", List.of()).data("store", store).data("f", form).data("problems", byField(o)).data("message", o.message());
         }
         return back(store, form.name(), "done=added&name=" + enc(form.name()));
+    }
+
+    /** What Create or Save would write, and what would then refuse logins, over the save bar; nothing is written. */
+    @POST
+    @Path("changes")
+    @RolesAllowed(Roles.ADMIN)
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    public TemplateInstance changes(MultivaluedMap<String, String> f) {
+        Users.Store store = chosen(users.stores(), f.getFirst("store"));
+        String editing = f.getFirst("editing");
+        GroupForm was = store == null || editing == null ? null
+                : users.group(store.id(), editing).map(GroupForm::of).orElse(null);
+        GroupForm form = form(f, editing != null ? editing : f.getFirst("name"));
+        return changesPart.data("changes", GroupForm.changes(was, form)).data("warnings",
+                poolCheck.warnings(List.of(form.poolName()), store));
     }
 
     @POST
     @Path("{name}/edit")
     @RolesAllowed(Roles.ADMIN)
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
-    public Response save(@PathParam("name") String name, MultivaluedMap<String, String> f) {
+    public Object save(@PathParam("name") String name, MultivaluedMap<String, String> f) {
         Users.Store store = chosen(users.stores(), f.getFirst("store"));
         Users.Group before = store == null ? null : users.group(store.id(), name).orElse(null);
         if (before == null) {
@@ -140,8 +179,11 @@ public class GroupsResource {
         if (o.ok()) {
             return back(store, name, "done=saved&name=" + enc(name));
         }
-        return back(store, name, "problem=" + enc(o.message() != null ? o.message() : String.join(" ", o.problems()
-                .stream().map(p -> (p.field().isEmpty() ? "" : p.field() + ": ") + p.message()).toList())));
+        if (o.message() == null && !o.problems().isEmpty()) { // what was typed stays, each problem at its field
+            return page(users.stores(), store, users.groupList(store.id()), before, form, byField(o), true).data("version", version)
+                    .data("done", null).data("problem", "Not saved. " + Users.said(o));
+        }
+        return back(store, name, "problem=" + enc(o.message() != null ? o.message() : Users.said(o)));
     }
 
     @GET
@@ -189,7 +231,7 @@ public class GroupsResource {
 
     private static Map<String, String> byField(Users.Outcome o) {
         Map<String, String> out = new LinkedHashMap<>();
-        o.problems().forEach(p -> out.merge(p.field(), p.message(), (a, b) -> a + "; " + b));
+        o.problems().forEach(p -> out.merge(p.field(), Users.said(p), (a, b) -> a + "; " + b));
         return out;
     }
 

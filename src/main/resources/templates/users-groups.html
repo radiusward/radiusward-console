@@ -10,7 +10,7 @@
 {#if !store}
 <section class="card"><div class="body cert-empty"><h2>No store the console may change</h2><p class="muted">See <a href="/users">Users</a>.</p></div></section>
 {#else}
-<div class="split cert-split{#if chosen} cert-open{/if}">
+<div class="split cert-split{#if chosen} cert-open{#if editing} edit-open{/if}{/if}">
   <section class="card">
     <div class="filters"><div class="seg"><a href="/users?store={store.id}">People</a><a href="/users/devices?store={store.id}">Devices (MAC)</a><a href="/users/groups?store={store.id}" aria-current="true">Groups</a></div></div>
     {#include users-stores /}
@@ -19,7 +19,7 @@
       <thead><tr><th>Group</th><th class="num">Members</th><th>VLAN</th><th>Rules</th><th class="fold-col">Also sends</th></tr></thead>
       <tbody>
       {#for g in groups.groups}
-        <tr{#if chosen && chosen.name == g.name} class="selected"{/if}><td><a class="mono" href="/users/groups?store={store.id}&amp;selected={g.name}">{g.name}</a><div class="muted cert-sub fold-under">{g.sendsText}</div></td>
+        <tr{#if chosen && chosen.name == g.name} class="selected"{/if}><td><a class="mono" href="/users/groups?store={store.id}&amp;selected={g.name}">{g.name}</a>{#if g.undefined} <span class="badge warn">not defined</span>{/if}<div class="muted cert-sub fold-under">{g.sendsText}</div></td>
           <td class="num"><a href="/users?store={store.id}&amp;group={g.name}">{g.members}</a></td>
           <td class="mono">{#if g.vlan}{g.vlan}{#else}—{/if}</td>
           <td class="cert-wrap">{#if g.rulesText}{g.rulesText}{#else}<span class="muted">—</span>{/if}</td>
@@ -34,18 +34,40 @@
   {#if chosen}
   <aside class="card">
     <header><h2>{chosen.name}</h2><span class="badge">{chosen.members} member{#if chosen.members != 1}s{/if}</span><a href="/users/groups?store={store.id}" class="close-x" aria-label="Close">✕</a></header>
+    {#if !editing}
+    <div class="body user-panel">
+      {#if chosen.undefined}<p class="notice warn">Only named on users: no group {chosen.name} is defined, so its members get nothing from it. {#if admin}Edit and save a setting to define it, or take it off its members.{/if}</p>{/if}
+      {#include user-warnings /}
+      <h3>What members get</h3>
+      {#if chosen.onlyWhen}<p>Only on logins where <span class="mono">{chosen.onlyWhenText}</span>:</p>{/if}
+      {#include user-gets /}
+      {#if chosen.otherChecks}<p class="note">Also checks <span class="mono">{chosen.otherChecks}</span>: written by hand.</p>{/if}
+      <h3>Members <span class="muted">{chosen.members}</span></h3>
+      {#if members.problem}<p class="notice warn">{members.problem}</p>{/if}
+      {#if members.users.isEmpty && !members.problem}<p class="muted">Nobody yet: put users in it on their own page.</p>{#else}<ul class="gets">{#for u in members.users}<li><a href="/users{#if u.device}/devices{/if}?store={store.id}&amp;selected={u.name}">{u.macText}</a>{#if u.fullName} <span class="muted">{u.fullName}</span>{/if}</li>{/for}</ul>{/if}
+      <p><a href="/users?store={store.id}&amp;group={chosen.name}">{#if members.next}All its people{#else}Its people in the list{/if} →</a></p>
+    </div>
+    <div class="body u-bt vs-buttons">
+      {#if admin}<a class="btn primary" href="/users/groups?store={store.id}&amp;selected={chosen.name}&amp;edit=true">Edit</a><span class="apart"><a class="btn danger" href="/users/groups/{chosen.name}/delete?store={store.id}">Delete…</a></span>{/if}
+      <a class="u-basis-full" href="/audit?object={chosen.name}">History of changes →</a>
+    </div>
+    {#else}
     <form method="post" action="/users/groups/{chosen.name}/edit" class="u-contents">
     {#csrf /}
-    <input type="hidden" name="store" value="{store.id}"><input type="hidden" name="version" value="{chosen.version}">
+    <div class="u-contents"{#if admin} hx-post="/users/groups/changes" hx-trigger="change, input delay:400ms" hx-sync="this:replace" hx-target="#user-changes" hx-swap="outerHTML"{/if}>
+    <input type="hidden" name="store" value="{store.id}"><input type="hidden" name="editing" value="{chosen.name}"><input type="hidden" name="version" value="{version}">
     <div class="body vs-form">
+      {#if chosen.undefined}<p class="notice warn">Only named on users: no group {chosen.name} is defined, so its members get nothing from it. Fill in a setting and save to define it, or take it off its members.</p>{/if}
+      {#if changes.isEmpty}{#include user-warnings /}{/if}
       {#include group-fields /}
       {#if chosen.otherChecks}<p class="note">Also checks <span class="mono">{chosen.otherChecks}</span>: written by hand, kept as it is.</p>{/if}
     </div>
-    <div class="body u-bt vs-buttons">
-      {#if admin}<button type="submit" class="btn primary">Save</button><a class="btn danger" href="/users/groups/{chosen.name}/delete?store={store.id}">Delete…</a>{/if}
-      <a href="/users?store={store.id}&amp;group={chosen.name}">Its members →</a><a href="/audit?object={chosen.name}">History of changes →</a>
+    </div>
+    <div class="{#if admin}save-bar{#else}body u-bt{/if}">{#if admin}{#include user-changes /}{/if}<div class="vs-buttons">
+      <button type="submit" class="btn primary">Save</button><a class="btn" href="/users/groups?store={store.id}&amp;selected={chosen.name}">Cancel</a></div>
     </div>
     </form>
+    {/if}
   </aside>
   {/if}
 </div>

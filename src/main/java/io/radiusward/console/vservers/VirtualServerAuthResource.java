@@ -216,7 +216,7 @@ public class VirtualServerAuthResource {
 
     /** Where "back" leads from the login test: the Login log as it was left, and nowhere else. */
     static String back(String back) {
-        return back != null && back.matches("/logins(\\?[A-Za-z0-9_.~%&=:+\\-]*)?") ? back : null;
+        return back != null && back.matches("/(logins|users)(\\?[A-Za-z0-9_.~%&=:+\\-]*)?") ? back : null;
     }
 
     @POST

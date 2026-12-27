@@ -249,4 +249,107 @@ class BrowserScriptTest {
         page.click("a[href='/account/code'], button:has-text('Set up')");
         page.waitForSelector(".qr svg");
     }
+
+    /** The menu over the page closes on Escape and on a click elsewhere. */
+    @Test
+    void theTestLoginMenuCloses() {
+        page.navigate(base + "users");
+        String open = "details.test-on[open]";
+        page.click(".page-head .test-on > summary");
+        assertEquals(1, page.locator(open).count());
+        page.keyboard().press("Escape");
+        assertEquals(0, page.locator(open).count());
+        page.click(".page-head .test-on > summary");
+        page.click("h1");
+        assertEquals(0, page.locator(open).count());
+    }
+
+    /** A comma ends a group's name: the preview has it while the field is still in use. */
+    @Test
+    void aGroupTypedWithACommaIsInThePreviewAtOnce() {
+        FakeUsers.GROUPS.put("floor2", new io.vertx.core.json.JsonObject().put("name", "floor2").put("vlan", "212")
+                .put("version", 1L));
+        try {
+            page.setViewportSize(1024, 700);
+            page.navigate(base + "users/new");
+            page.click(".chip-add");
+            page.keyboard().type("floor2,");
+            page.waitForFunction("() => document.querySelector('[data-preview-strip]').textContent === 'VLAN 212'");
+            assertEquals("floor2", page.inputValue("input[name=groups]"));
+            assertEquals("", page.inputValue(".chip-add"));
+            page.click(".vs-preview-strip > summary");
+            page.waitForFunction("() => document.querySelector('[data-preview-copy]').textContent.includes('from group floor2')");
+            assertTrue(page.locator(".vs-preview-strip").boundingBox().y < 700, "in view");
+        } finally {
+            FakeUsers.GROUPS.remove("floor2");
+        }
+    }
+
+    /** The checked rows take the card's whole width: a long group name need not wrap. */
+    @Test
+    void theImportsCheckedRowsUseTheWholeWidth() {
+        page.navigate(base + "users/import?store=staff");
+        page.fill("textarea[name=csv]", "name,full_name,groups\nnew.person,New Person,contractors-harbour-building-2\n"
+                + "bad name,Someone,_x\n");
+        page.click("form[action='/users/import/check'] button[type=submit]");
+        page.waitForSelector("form[action='/users/import/run'] table");
+        double card = page.locator("form[action='/users/import/run']").boundingBox().width;
+        double table = page.locator("form[action='/users/import/run'] table").boundingBox().width;
+        assertTrue(table > card - 60, "the table is " + table + " px wide in a card of " + card);
+    }
+
+    /** Editing in the panel: Save and what it changes stay in view. */
+    @Test
+    void thePanelsSaveBarStaysInViewAndSaysWhatChanges() {
+        FakeUsers.USERS.put("edit.me", new io.vertx.core.json.JsonObject().put("name", "edit.me").put("fullName", "Old")
+                .put("groups", "staff").put("password", "nt").put("version", 1L));
+        try {
+            page.navigate(base + "users?store=staff&selected=edit.me&edit=true");
+            page.fill("input[name=fullName]", "New");
+            page.waitForFunction("() => document.getElementById('user-changes').textContent.includes('Old → New')");
+            var bar = page.locator("aside .save-bar").boundingBox();
+            assertTrue(bar.y + bar.height <= 901, "the save bar ends at " + (bar.y + bar.height));
+        } finally {
+            FakeUsers.USERS.remove("edit.me");
+        }
+    }
+
+    @Test
+    void theBarForSelectedUsersCountsThem() {
+        for (String n : new String[] {"pick.one", "pick.two"}) {
+            FakeUsers.USERS.put(n, new io.vertx.core.json.JsonObject().put("name", n).put("groups", "").put("password", "nt")
+                    .put("version", 1L));
+        }
+        try {
+            page.navigate(base + "users?store=staff&q=pick.");
+            assertFalse(page.isVisible("[data-picked]"));
+            page.check("input[value='pick.one']");
+            assertEquals("1 selected", page.textContent("[data-picked-count]"));
+            page.check("[data-pick-all]");
+            assertEquals("2 selected", page.textContent("[data-picked-count]"));
+            page.click("button:has-text('Set expiry…')");
+            page.waitForSelector("h1:has-text('Set expiry')");
+            page.click("button[data-date]:has-text('+30 days')");
+            assertEquals(page.getAttribute("button[data-date] >> nth=0", "data-date"), page.inputValue("input[name=expiration]"));
+        } finally {
+            FakeUsers.USERS.remove("pick.one");
+            FakeUsers.USERS.remove("pick.two");
+        }
+    }
+
+    @Test
+    void aTestLoginStaysInThePanel() {
+        FakeUsers.USERS.put("test.here", new io.vertx.core.json.JsonObject().put("name", "test.here").put("groups", "")
+                .put("password", "nt").put("version", 1L));
+        try {
+            page.navigate(base + "users?store=staff&selected=test.here");
+            page.fill("input[name=testPassword]", "y");
+            page.click(".test-here button");
+            page.waitForSelector("#user-tested .notice");
+            assertTrue(page.textContent("#user-tested").contains("Would be"), page.textContent("#user-tested"));
+            assertTrue(page.isVisible("aside h2:has-text('test.here')"), "the panel is still open");
+        } finally {
+            FakeUsers.USERS.remove("test.here");
+        }
+    }
 }

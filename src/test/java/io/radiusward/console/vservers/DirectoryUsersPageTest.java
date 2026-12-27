@@ -50,8 +50,11 @@ class DirectoryUsersPageTest {
                 && page.contains("read-only here"), page);
         assertTrue(!page.contains(">krbtgt</a>") && page.contains("1 built-in account left out")
                 && get(vera, "/users?store=ad&builtin=true").contains(">krbtgt</a>"), "no person, but one click away");
-        assertTrue(get(vera, "/users/devices").contains("href=\"/users?store=ad\"")
-                && get(vera, "/users/groups").contains(">ad · directory, read-only · 2</a>"), "the stores on every tab");
+        for (String tab : new String[] {"/users/devices", "/users/groups"}) {
+            String other = get(vera, tab);
+            assertTrue(other.contains(">ad · directory, people only</span>")
+                    && !other.contains("href=\"/users?store=ad\""), "named on every tab, but no jump to People: " + other);
+        }
         assertFalse(page.contains("+ Add user"), "nobody is added to a directory here");
         String drawer = get(vera, "/users?store=ad&selected=c.dupont");
         assertTrue(drawer.contains("c.dupont@example.org") && drawer.contains("CN=Claire Dupont,OU=Staff")
@@ -79,5 +82,21 @@ class DirectoryUsersPageTest {
                 .then().statusCode(303).header("Location", containsString("done=unblocked"));
         assertTrue(FakeUsers.USER_WRITES.getLast().startsWith("DELETE /users/staff/c.dupont 1"));
         assertFalse(FakeUsers.USERS.containsKey("c.dupont"));
+    }
+
+    @Test
+    void aSearchLooksInEveryStore() {
+        FakeUsers.USERS.put("c.local", new io.vertx.core.json.JsonObject().put("name", "c.local").put("fullName", "Local C")
+                .put("groups", "staff").put("password", "nt").put("version", 1L));
+        String vera = session("vera");
+        String fromStaff = get(vera, "/users?store=staff&q=c.");
+        assertTrue(fromStaff.contains("<span class=\"chip\">staff</span>")
+                && fromStaff.contains("href=\"/users?store=ad&amp;q=c.&amp;selected=c.dupont\">c.dupont</a>")
+                && fromStaff.contains("<span class=\"chip muted\">ad</span>") && !fromStaff.contains(">krbtgt</a>"), fromStaff);
+        String fromAd = get(vera, "/users?store=ad&q=c.");
+        assertTrue(fromAd.contains("href=\"/users?store=staff&amp;q=c.&amp;selected=c.local\">c.local</a>"), fromAd);
+        String plain = get(vera, "/users?store=staff");
+        assertFalse(plain.contains(">c.dupont</a>") || plain.contains("<th>Store</th>"), "only when searching");
+        assertFalse(get(vera, "/users?store=staff&q=c.&group=staff").contains(">c.dupont</a>"), "a group is one store's");
     }
 }

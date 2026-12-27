@@ -298,19 +298,27 @@ People, devices and groups of the RADIUS servers' SQL identity store, through th
 ADR 0083): only a store the servers allow it, `auth.store.<name>.writable = true` (PostgreSQL), in the FreeRADIUS
 tables the servers read.
 
-- **People**: added with a password the servers generate (shown once) or type, that works with PEAP and PAP (kept as
+- **People**: added with a password the servers generate (shown once) or that you type (at least 8 characters), that works with PEAP and PAP (kept as
   an NT hash) or PAP only (bcrypt), or with a certificate (EAP-TLS, no password); groups in order, allowed hours,
   devices at once, expiry, an address pool and what is sent on accept. Reset password, Disable, Enable and Delete ask
   for your password every time; disabling or deleting someone online offers to disconnect them (CoA).
+  The panel shows what a user gets, from which group and why that value won, and tests a login in place. A search looks
+  in every store; the list is sorted by name, last login or expiry (sorting and the quick filters read a store's first
+  2,000 people).
+- **Several people at once**: selected in the list, then added to a group, given an expiry or disabled, each with an
+  audit entry of their own; disabling asks for your password every time, the others when it was not typed in the last
+  five minutes.
 - **Devices (MAC)**: let in by MAC authentication, the MAC kept in the store's `mac.format`; the MACs the
   authentication log refused as unknown on the virtual servers that ask the store are listed to register — a guest
   portal's never, and one that also logged in as a person is marked so.
 - **Groups**: a VLAN (the three tunnel attributes together), allowed hours, devices at once, session time, address pool,
   conditions ("only when", such as VPN logins) and other attributes; a delete asks for your password.
+  A group only named on users is marked as not defined, and an address pool that does not exist is said before saving.
 - **A directory** (an `ldap` store, Active Directory): its people read-only, found by name; **Block here** refuses one at
   once through a writable store asked before the directory, when there is one on every virtual server that asks it.
 - **Import CSV**: people (`name,full_name,groups,expires,logs_in_with,password_works_with`) or devices
-  (`mac,name,group`), every row checked before anything is written, imported with your password; the first passwords
+  (`mac,name,group`), from a template to download, every row checked before anything is written, users already there left as
+  they are, imported with your password; the first passwords
   are downloaded once, kept five minutes in memory, never stored.
 
 Every change is in the audit log under "Users", never a password.

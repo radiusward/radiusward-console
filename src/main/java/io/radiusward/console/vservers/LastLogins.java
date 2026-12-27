@@ -68,6 +68,18 @@ public class LastLogins {
         }
     }
 
+    /** Of a directory user's two names, the one used last: {@code c.dupont} and {@code c.dupont@example.org}. */
+    static Last newer(Last a, Last b) {
+        if (a == null || b == null) {
+            return a == null ? b : a;
+        }
+        return latest(b).isAfter(latest(a)) ? b : a;
+    }
+
+    private static Instant latest(Last l) {
+        return l.accepted() != null ? l.accepted() : l.refused();
+    }
+
     public Found of(Collection<String> names, List<String> virtualServers) {
         if (!db.available()) {
             return Found.UNKNOWN;

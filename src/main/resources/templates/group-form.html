@@ -6,12 +6,15 @@
 </div>
 {#if message}<p class="notice bad" role="alert">{message}</p>{/if}
 {#if problems.get('')}<p class="notice bad" role="alert">{problems.get('')}</p>{/if}
-<section class="card narrow-card"><form class="body vs-form" method="post" action="/users/groups/new">
+<div class="sticky-form"><section class="card narrow-card"><form class="body vs-form" method="post" action="/users/groups/new">
+  <div class="stack" hx-post="/users/groups/changes" hx-trigger="change, input delay:400ms" hx-sync="this:replace" hx-target="#user-changes" hx-swap="outerHTML">
   {#csrf /}
   {#if store}<input type="hidden" name="store" value="{store.id}">{/if}
   <label>Name<input class="mono" name="name" value="{f.name}" required autofocus maxlength="64" spellcheck="false" autocomplete="off"{#if problems.get('name')} aria-invalid="true"{/if}>
     {#if problems.get('name')}<span class="field-problem">{problems.get('name')}</span>{/if}</label>
   {#let admin=true}{#include group-fields /}{/let}
-  <div class="vs-buttons"><button type="submit" class="btn primary">Create group</button><a class="btn" href="/users/groups{#if store}?store={store.id}{/if}">Cancel</a></div>
-</form></section>
+  </div>
+  <div class="save-bar">{#include user-changes /}
+  <div class="vs-buttons"><button type="submit" class="btn primary">Create group</button><a class="btn" href="/users/groups{#if store}?store={store.id}{/if}">Cancel</a></div></div>
+</form></section></div>
 {/include}

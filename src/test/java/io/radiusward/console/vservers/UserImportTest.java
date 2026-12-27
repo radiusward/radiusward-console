@@ -59,4 +59,12 @@ class UserImportTest {
         assertEquals(List.of("mac: twice in the file", "mac: a MAC address, in any notation"), c.rows().stream()
                 .filter(r -> !r.ok()).map(UserImport.Row::problem).toList());
     }
+
+    @Test
+    void everythingWrongWithARowIsSaidAtOnce() {
+        UserImport.Row r = UserImport.check("name,groups,expires,logs_in_with,password_works_with\n"
+                + "l.holm,_x,2027-02-31,token,md5\n", false).rows().getFirst();
+        org.junit.jupiter.api.Assertions.assertEquals("groups: _x: letters, digits and . _ -; expires: a day as 2027-03-31;"
+                + " logs_in_with: password or certificate; password_works_with: peap (NT hash) or pap (bcrypt)", r.problem());
+    }
 }

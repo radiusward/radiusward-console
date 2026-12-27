@@ -10,7 +10,7 @@
   {#csrf /}
   {#if store}<input type="hidden" name="store" value="{store.id}">{/if}
   <input type="hidden" name="kind" value="{#if devices}devices{#else}people{/if}">
-  <p><b>Columns</b>, a header row first, in any order: <span class="mono">{columns}</span></p>
+  <p><b>Columns</b>, a header row first, in any order: <span class="mono">{columns}</span> · <a href="/users/import/template.csv{#if devices}?kind=devices{/if}" download>Download a template</a></p>
   <pre class="mono u-code">{columns}
 {example}</pre>
   {#if devices}<p class="note">A MAC address in any notation; one group a device.</p>
@@ -21,23 +21,23 @@
   <div class="vs-buttons"><button type="submit" class="btn primary">Check the file</button></div>
 </form></section>
 {#else if step == 'check'}
-<section class="card"><form class="body vs-form" method="post" action="/users/import/run">
+<section class="card"><form class="body vs-form wide" method="post" action="/users/import/run">
   {#csrf /}
   <input type="hidden" name="store" value="{store.id}"><input type="hidden" name="kind" value="{#if devices}devices{#else}people{/if}">
   <textarea name="csv" hidden>{csv}</textarea>
-  <p class="status-strip"><b>{checked.good}</b>&nbsp;{#if checked.good == 1}row{#else}rows{/if} to import{#if checked.bad > 0} · <span class="badge bad">{checked.bad} refused</span> <span class="muted">(left out; fix them and import them again)</span>{/if}</p>
+  <p class="status-strip"><b>{checked.good}</b>&nbsp;{#if checked.good == 1}row{#else}rows{/if} to import{#if checked.there > 0} · {checked.there} already there <span class="muted">(left as they are)</span>{/if}{#if checked.bad > 0} · <span class="badge bad">{checked.bad} refused</span> <span class="muted">(left out; fix them and import them again)</span>{/if}</p>
   <div class="nas-scroll"><table>
     <thead><tr><th class="num">Line</th><th>{#if devices}MAC{#else}Name{/if}</th><th>{#if devices}Device name{#else}Full name{/if}</th><th>Groups</th><th>Result</th></tr></thead>
     <tbody>
     {#for r in checked.rows}
       <tr><td class="num muted">{r.line}</td><td class="mono">{r.name}</td><td>{r.form.fullName}</td><td class="cert-wrap">{r.form.groups}</td>
-        <td class="cert-wrap">{#if r.ok}<span class="badge ok">to add</span>{#if !devices} <span class="muted">{#if r.form.logsInWith == 'certificate'}certificate{#else}a password, generated{/if}</span>{/if}{#else}<span class="badge bad">refused</span> {r.problem}{/if}</td></tr>
+        <td class="cert-wrap">{#if r.exists}<span class="badge">already there</span> <span class="muted">left as it is</span>{#else if r.ok}<span class="badge ok">to add</span>{#if !devices} <span class="muted">{#if r.form.logsInWith == 'certificate'}certificate{#else}a password, generated{/if}</span>{/if}{#if r.warning}<div class="cert-sub field-problem">{r.warning}</div>{/if}{#else}<span class="badge bad">refused</span> {r.problem}{/if}</td></tr>
     {/for}
     </tbody>
   </table></div>
   {#if checked.good > 0}
   {#if stepUp}<label>Your password<input name="confirmPassword" type="password" autocomplete="current-password" required autofocus>
-    <span class="note">it adds {checked.good} {#if devices}devices{#else}people{/if} who may log in; you won't be asked again for 5 minutes</span></label>
+    <span class="note">it adds {checked.good} {#if devices}device{#if checked.good != 1}s{/if}{#else if checked.good == 1}person{#else}people{/if}{#if devices} that may connect{#else} who may log in{/if}; you won't be asked again for 5 minutes</span></label>
   {#if needsCode}<label>Code from your app<input name="code" inputmode="numeric" autocomplete="one-time-code" required maxlength="11" spellcheck="false"></label>{/if}{/if}
   <div class="vs-buttons"><button type="submit" class="btn primary">Import {checked.good} {#if devices}device{#if checked.good != 1}s{/if}{#else}user{#if checked.good != 1}s{/if}{/if}</button><a class="btn" href="/users/import?store={store.id}{#if devices}&amp;kind=devices{/if}">Another file</a></div>
   {#else}<p class="notice warn">No row can be imported.</p>{/if}

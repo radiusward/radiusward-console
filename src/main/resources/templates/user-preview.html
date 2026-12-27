@@ -1,4 +1,6 @@
-<div id="user-preview" class="stack" aria-live="polite">
+<div id="user-preview" class="stack" aria-live="polite" data-strip="{#if taken}{w.name} exists already{#else if !warnings.isEmpty}{warnings.get(0)}{#else if gets.vlanText}{gets.vlanText}{#else}no VLAN sent{/if}">
+  {#if taken}<p class="notice bad"><b>{w.name}</b> exists already{#if taken.fullName} ({taken.fullName}){/if}: choose another name, or <a href="/users?store={store.id}&amp;selected={w.name}">open it</a>.</p>{/if}
+  {#include user-warnings /}
   <p><b class="mono">{#if w.name}{w.name}{#else}<span class="muted">no name yet</span>{/if}</b><br>
   {#if w.logsInWith == 'certificate'}Logs in with a certificate (EAP-TLS); no password is kept{#else}Logs in with a password, {#if w.passwordWorksWith == 'pap'}PAP and TTLS-PAP only{#else}PEAP and PAP{/if}, {#if w.generate}generated and shown once{#else}the one you type{/if}{/if}<br>
   {#if until}Until the end of {until}{#else}Never expires{/if}</p>

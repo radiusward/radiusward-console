@@ -1,0 +1,4 @@
+<div id="user-tested" aria-live="polite">{#if result.problem}<p class="notice bad">{result.problem}</p>{#else}
+<p class="notice {#if result.accepted}ok{#else if result.challenged}warn{#else}bad{/if}">{#if result.accepted}Would be accepted{#else if result.challenged}Would ask for more, such as a one-time code{#else if result.decision == 'no answer'}Would get no answer{#else}Would be rejected{/if}{#if result.whyText}: {result.whyText}{/if}</p>
+{#if result.accepted && !result.reply.isEmpty}<ul class="gets">{#for r in result.reply}<li class="mono">{r}</li>{/for}</ul>{/if}
+{#if more}<p><a href="{more}">Test with a NAS client, SSID or device →</a></p>{/if}{/if}</div>

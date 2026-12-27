@@ -25,6 +25,20 @@ class UserGetsTest {
         return g.lines().stream().map(l -> l.text() + (l.source().isEmpty() ? "" : " | " + l.source())).toList();
     }
 
+    private static String why(UserGets g, String text) {
+        return g.lines().stream().filter(l -> l.text().equals(text)).findFirst().orElseThrow().why();
+    }
+
+    @Test
+    void whyNamesTheGroupsBeforeItThatSendNoVlanAndTheOwnValue() {
+        List<Users.Group> all = List.of(group("contractors", "", "", "", "", "", "", ""),
+                group("staff", "120", "", "", "", "", "", ""));
+        assertEquals("contractors comes before it but sets no VLAN",
+                why(UserGets.of(user("contractors, staff", "", "", "", ""), all), "VLAN 120"));
+        assertEquals("the user's own value comes before any group's; not used: staff sets VLAN 120",
+                why(UserGets.of(user("staff", "", "", "", "Tunnel-Private-Group-Id = 99"), all), "VLAN 99"));
+    }
+
     @Test
     void theFirstGroupsValueWinsButEveryonesHoursHold() {
         List<Users.Group> all = List.of(
@@ -38,6 +52,11 @@ class UserGetsTest {
                 "Class = own | their own", "Logs in again after 8 h | from group staff",
                 "Filter-Id = a | from group staff", "Class = x | from group staff", "Class = y | from group lab"),
                 lines(g));
+        assertEquals("staff comes first; not used: lab sets VLAN 130", why(g, "VLAN 120"));
+        assertEquals("staff comes first; not used: lab sets 5 devices at once", why(g, "2 devices at once"));
+        assertEquals("staff comes first; not used: lab sets 1 min", why(g, "Logs in again after 8 h"));
+        assertEquals("staff comes first; not used: lab sets b", why(g, "Filter-Id = a"));
+        assertEquals("", why(g, "Class = x"), "+= hides nothing");
         assertEquals("VLAN 120", g.vlanText());
         assertEquals(List.of("gone"), g.unknownGroups());
     }

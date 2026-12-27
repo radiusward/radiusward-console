@@ -6,7 +6,7 @@
 </div>
 {#if message}<p class="notice bad" role="alert">{message}</p>{/if}
 {#if problems.get('')}<p class="notice bad" role="alert">{problems.get('')}</p>{/if}
-<div class="split cert-split cert-open cert-form-split sticky-form">
+<div class="split cert-split cert-open cert-form-split sticky-form add-user">
 <section class="card"><form class="body vs-form" method="post" action="/users/new">
   <div class="stack" hx-post="/users/preview" hx-trigger="change, input delay:400ms" hx-sync="this:replace" hx-target="#user-preview" hx-swap="outerHTML">
   {#csrf /}
@@ -38,6 +38,7 @@
       <label><input type="radio" name="passwordFrom" value="typed"{#if !f.generate} checked{/if}><span><b>Type one</b></span></label>
     </div>
     <label data-shown-when="passwordFrom=typed">Password<input name="password" type="password" autocomplete="new-password" maxlength="128">
+      <span class="note">at least 8 characters</span>
       {#if problems.get('password')}<span class="field-problem">{problems.get('password')}</span>{/if}</label>
     <p class="note">The cleartext is never kept, by the console or the servers.</p>
   </fieldset>
@@ -49,13 +50,16 @@
       {#if problems.get('simultaneousUse')}<span class="field-problem">{problems.get('simultaneousUse')}</span>{/if}</label>
     <label>Expires<input type="date" name="expiration" value="{f.expiration}"><span class="note">may log in until the end of that day; empty: never</span>
       {#if problems.get('expiration')}<span class="field-problem">{problems.get('expiration')}</span>{/if}</label>
+    {#include expiry-picks /}
     <label>Address pool<input class="mono" name="poolName" value="{f.poolName}" placeholder="e.g. vpn" spellcheck="false">
       {#if problems.get('poolName')}<span class="field-problem">{problems.get('poolName')}</span>{/if}</label>
     <label>Sent on accept<textarea class="mono" name="replies" rows="3" spellcheck="false" placeholder="one a line, e.g. Framed-IP-Address = 10.21.14.42">{f.replies}</textarea>
       {#if problems.get('replies')}<span class="field-problem">{problems.get('replies')}</span>{/if}</label>
   </fieldset>
   </div>
-  <div class="save-bar"><div class="vs-buttons"><button type="submit" class="btn primary">Add user</button><a class="btn" href="/users{#if store}?store={store.id}{/if}">Cancel</a></div></div>
+  <div class="save-bar">
+    <details class="vs-preview-strip" data-copy-from="user-preview"><summary><b>You will get</b> <span data-preview-strip>{#if gets.vlanText}{gets.vlanText}{#else}no VLAN sent{/if}</span> <span class="muted">· show</span></summary><div class="user-panel" data-preview-copy></div></details>
+    <div class="vs-buttons"><button type="submit" class="btn primary">Add user</button><a class="btn" href="/users{#if store}?store={store.id}{/if}">Cancel</a></div></div>
 </form></section>
 <aside class="card"><header><h2>What you will get</h2></header><div class="body user-panel">{#include user-preview /}</div></aside>
 </div>
