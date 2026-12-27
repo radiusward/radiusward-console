@@ -22,7 +22,7 @@
       <input type="search" name="q" value="{q}" placeholder="Name or full name{#if all.stores.size > 1}, in every store{/if}" aria-label="Find a user">
       <select name="group" aria-label="Group"><option value="">Every group</option>{#for g in groups}<option value="{g}"{#if group == g} selected{/if}>{g}</option>{/for}</select>
       <button type="submit" class="btn small">Filter</button>
-      <span class="chips">{#for f in quick}<a class="chip{#if f.on} on{/if}" href="/users?store={store.id}{#if q}&amp;q={q}{/if}{#if group}&amp;group={group}{/if}{#if sort}&amp;sort={sort}{/if}{#if !f.on}&amp;show={f.id}{/if}"{#if f.on} aria-current="true"{/if}{#if f.id == 'soon'} title="within 14 days"{/if}>{f.label} {f.count}</a>{/for}</span>
+      <span class="chips">{#for k in quick}<a class="chip{#if k.on} on{/if}" href="/users?store={store.id}{#if q}&amp;q={q}{/if}{#if group}&amp;group={group}{/if}{#if sort}&amp;sort={sort}{/if}{#if !k.on}&amp;show={k.id}{/if}"{#if k.on} aria-current="true"{/if}{#if k.id == 'soon'} title="within 14 days"{/if}>{k.label} {k.count}</a>{/for}</span>
       {#if filtered}<a class="btn small" href="/users?store={store.id}">Clear</a>{/if}
     </form>
     {#if partly}<p class="note u-pad-x16-b12">The store is large: the quick filters and sorting look at its first 2,000 people. Filter by a name or a group for the rest.</p>{/if}
@@ -73,33 +73,36 @@
     <form method="post" action="/users/{chosen.name}/edit" class="u-contents">
     <div class="u-contents" hx-post="/users/{chosen.name}/changes" hx-trigger="change, input delay:400ms" hx-sync="this:replace" hx-target="#user-changes" hx-swap="outerHTML">
     {#csrf /}
-    <input type="hidden" name="store" value="{store.id}"><input type="hidden" name="version" value="{chosen.version}">
+    <input type="hidden" name="store" value="{store.id}"><input type="hidden" name="version" value="{version}">
     <div class="body vs-form">
-      <label>Full name<input name="fullName" value="{chosen.fullName}" maxlength="200"></label>
-      <label>Groups, in order<input name="groups" value="{chosen.groupsText}" list="user-groups" spellcheck="false" data-chips="user-groups" aria-label="Groups, in order">
+      <label>Full name<input name="fullName" value="{f.fullName}" maxlength="200"></label>
+      <label>Groups, in order<input name="groups" value="{f.groups}" list="user-groups" spellcheck="false" data-chips="user-groups" aria-label="Groups, in order">
         <span class="note">comma-separated; for an attribute two groups set, the first group's value wins; += items come from every group; this user's own values win over all groups</span></label>
       <datalist id="user-groups">{#for g in groups}<option value="{g}">{/for}</datalist>
       {#if chosen.otherChecks}<p class="note">Also checks <span class="mono">{chosen.otherChecks}</span>: written by hand, kept as it is.</p>{/if}
     </div>
     <div class="body vs-form u-bt">
       <h3>Rules</h3>
-      <label>Allowed hours<input class="mono" name="loginTime" value="{chosen.loginTime}" placeholder="e.g. Wk0800-1800 — empty: always" spellcheck="false">
+      <label>Allowed hours<input class="mono" name="loginTime" value="{f.loginTime}" placeholder="e.g. Wk0800-1800 — empty: always" spellcheck="false">
         <span class="note">Login-Time; a login must be inside these hours and inside those of each of its groups</span></label>
-      <label>Devices at once<input class="mono" name="simultaneousUse" value="{chosen.simultaneousUse}" inputmode="numeric" placeholder="empty: as its groups say" maxlength="3">
+      <label>Devices at once<input class="mono" name="simultaneousUse" value="{f.simultaneousUse}" inputmode="numeric" placeholder="empty: as its groups say" maxlength="3">
         <span class="note">Simultaneous-Use</span></label>
-      <label>Expires<input type="date" name="expiration" value="{chosen.expiration}">
+      <label>Expires<input type="date" name="expiration" value="{f.expiration}">
         <span class="note">may log in until the end of that day; empty: never</span></label>
       {#include expiry-picks /}
-      <label>Address pool<input class="mono" name="poolName" value="{chosen.poolName}" placeholder="e.g. vpn" spellcheck="false">
+      <label>Address pool<input class="mono" name="poolName" value="{f.poolName}" placeholder="e.g. vpn" spellcheck="false">
         <span class="note">Pool-Name: an address from that pool of <a href="/realms">Realms and pools</a></span></label>
     </div>
     <div class="body vs-form u-bt">
       <h3>Sent to the network on accept</h3>
-      <label>This user's own<textarea class="mono" name="replies" rows="4" spellcheck="false" placeholder="one a line, e.g.&#10;Framed-IP-Address = 10.21.14.42&#10;Cisco-AVPair += &quot;ip:inacl#101=permit ip any any&quot;">{chosen.replies}</textarea>
+      <label>This user's own<textarea class="mono" name="replies" rows="4" spellcheck="false" placeholder="one a line, e.g.&#10;Framed-IP-Address = 10.21.14.42&#10;Cisco-AVPair += &quot;ip:inacl#101=permit ip any any&quot;">{f.replies}</textarea>
         <span class="note">attributes of the dictionary with =, := or +=; its groups' are added to these</span></label>
     </div>
     </div>
     <div class="save-bar">{#include user-changes /}
+      <div data-asked{#if !ask} hidden{/if}><div class="vs-form"><label>Your password<input name="confirmPassword" type="password" autocomplete="current-password">
+        <span class="note">other groups give other access; you won't be asked again for 5 minutes</span></label>
+      {#if needsCode}<label>Code from your app<input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="11" spellcheck="false"></label>{/if}</div></div>
       <div class="vs-buttons"><button type="submit" class="btn primary">Save</button><a class="btn" href="/users?store={store.id}{keep}{#if after}&amp;after={after}{/if}&amp;selected={chosen.name}">Cancel</a></div>
     </div>
     </form>

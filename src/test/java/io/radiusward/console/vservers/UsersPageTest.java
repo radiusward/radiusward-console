@@ -124,7 +124,7 @@ class UsersPageTest {
         String ada = session("ada");
         assertTrue(get(ada, "/users").contains("href=\"/users/new?store=staff\""));
         String refused = post(ada).formParam("store", "staff").formParam("name", "bad name").formParam("logsInWith",
-                "password").formParam("passwordFrom", "typed").formParam("password", "typed-secret-1")
+                "password").formParam("passwordFrom", "typed").formParam("password", "typed-secret-1").formParam("confirmPassword", "ada")
                 .when().post("/users/new").then().statusCode(200).extract().asString();
         assertTrue(refused.contains("letters, digits and . _ @ : + -") && refused.contains("aria-invalid=\"true\""),
                 "the server's refusal under its field: " + refused);
@@ -133,7 +133,7 @@ class UsersPageTest {
         String shown = post(ada).formParam("store", "staff").formParam("name", "l.holm").formParam("fullName",
                 "Lars Holm").formParam("groups", "contractors").formParam("logsInWith", "password")
                 .formParam("passwordWorksWith", "peap").formParam("passwordFrom", "generate")
-                .formParam("expiration", "2027-03-31").when().post("/users/new").then().statusCode(200).extract().asString();
+                .formParam("expiration", "2027-03-31").formParam("confirmPassword", "ada").when().post("/users/new").then().statusCode(200).extract().asString();
         assertTrue(shown.contains("value=\"" + FakeUsers.GENERATED + "\"") && shown.contains("shown once"),
                 "the first password, once: " + shown);
         String sent = FakeUsers.USER_WRITES.getLast();
@@ -175,7 +175,7 @@ class UsersPageTest {
     void aNameThatExistsIsSaidWithTheOtherProblems() {
         user("j.meyer", "staff", false);
         String page = post(session("ada")).formParam("store", "staff").formParam("name", "j.meyer")
-                .formParam("passwordFrom", "generate").formParam("simultaneousUse", "many").when().post("/users/new").then().statusCode(200).extract()
+                .formParam("passwordFrom", "generate").formParam("confirmPassword", "ada").formParam("simultaneousUse", "many").when().post("/users/new").then().statusCode(200).extract()
                 .asString();
         assertTrue(page.contains("a user j.meyer exists already</span>") && page.contains("a whole number</span>"), page);
     }
@@ -234,7 +234,7 @@ class UsersPageTest {
 
         post(ada).formParam("store", "staff").formParam("version", "1").formParam("fullName", "Jonas Meyer")
                 .formParam("groups", "staff, building").formParam("loginTime", "Wk0800-1800,Sa0900-1300")
-                .formParam("replies", "Framed-IP-Address = 10.21.14.42").when().post("/users/j.meyer/edit").then()
+                .formParam("replies", "Framed-IP-Address = 10.21.14.42").formParam("confirmPassword", "ada").when().post("/users/j.meyer/edit").then()
                 .statusCode(303).header("Location", containsString("done=saved&name=j.meyer"));
         String sent = FakeUsers.USER_WRITES.getLast();
         assertTrue(sent.startsWith("PUT /users/staff/j.meyer 1 ") && sent.contains("\"groups\":\"staff, building\"")
@@ -248,6 +248,50 @@ class UsersPageTest {
         post(ada).formParam("store", "staff").formParam("version", "1").formParam("fullName", "Late")
                 .when().post("/users/j.meyer/edit").then().statusCode(303)
                 .header("Location", containsString("problem=Someone+changed+j.meyer"));
+    }
+
+    @Test
+    void addingAUserAsksForThePasswordUnlessItWasTypedAMomentAgo() {
+        String ada = session("ada");
+        assertTrue(get(ada, "/users/new").contains("name=\"confirmPassword\""));
+        for (String typed : new String[] {"", "nope"}) {
+            String asked = post(ada).formParam("store", "staff").formParam("name", "new.one").formParam("fullName", "New One")
+                    .formParam("passwordFrom", "generate").formParam("confirmPassword", typed).when().post("/users/new").then()
+                    .statusCode(200).extract().asString();
+            assertTrue(asked.contains(typed.isEmpty() ? "Your password, to confirm it.</span>" : "That password or code is not right.</span>")
+                    && asked.contains("value=\"New One\""), asked);
+        }
+        assertTrue(FakeUsers.USER_WRITES.isEmpty());
+        post(ada).formParam("store", "staff").formParam("name", "new.one").formParam("logsInWith", "certificate")
+                .formParam("confirmPassword", "ada").when().post("/users/new").then().statusCode(303);
+        assertFalse(get(ada, "/users/new").contains("name=\"confirmPassword\""), "typed a moment ago");
+        post(ada).formParam("store", "staff").formParam("name", "new.two").formParam("logsInWith", "certificate")
+                .when().post("/users/new").then().statusCode(303);
+        assertTrue(FakeUsers.USERS.containsKey("new.two"));
+    }
+
+    @Test
+    void changingGroupsAsksForThePasswordAndKeepsWhatWasTyped() {
+        user("j.meyer", "staff", false);
+        String ada = session("ada");
+        String changes = post(ada).formParam("store", "staff").formParam("fullName", "Jonas Meyer").formParam("groups", "staff")
+                .when().post("/users/j.meyer/changes").then().statusCode(200).extract().asString();
+        assertTrue(changes.contains("allowed hours") && !changes.contains("data-asks"), "no other group: " + changes);
+        assertTrue(post(ada).formParam("store", "staff").formParam("groups", "lab").when().post("/users/j.meyer/changes").then()
+                .statusCode(200).extract().asString().contains(" data-asks>"), "asked before Save");
+        String asked = post(ada).formParam("store", "staff").formParam("version", "1").formParam("fullName", "Typed Name")
+                .formParam("groups", "staff, lab").when().post("/users/j.meyer/edit").then().statusCode(200).extract()
+                .asString();
+        assertTrue(asked.contains("Your password, to confirm it.") && asked.contains("name=\"fullName\" value=\"Typed Name\"")
+                && asked.contains("name=\"groups\" value=\"staff, lab\"") && asked.contains(" data-asks>") && asked.contains("data-asked><div")
+                && asked.contains("name=\"version\" value=\"1\""), asked);
+        assertTrue(FakeUsers.USER_WRITES.isEmpty());
+        post(ada).formParam("store", "staff").formParam("version", "1").formParam("fullName", "Typed Name")
+                .formParam("groups", "staff").when().post("/users/j.meyer/edit").then().statusCode(303)
+                .header("Location", containsString("done=saved"));
+        post(ada).formParam("store", "staff").formParam("version", "2").formParam("groups", "lab").formParam("confirmPassword", "ada")
+                .when().post("/users/j.meyer/edit").then().statusCode(303).header("Location", containsString("done=saved"));
+        assertEquals("lab", FakeUsers.USERS.get("j.meyer").getString("groups"));
     }
 
     @Test

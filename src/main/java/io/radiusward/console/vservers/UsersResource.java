@@ -157,6 +157,10 @@ public class UsersResource {
                 : DONE.get(done).replace("{n}", name == null ? "" : name) + (note == null ? "" : " " + note);
         UserGets gets = chosen == null ? null : UserGets.of(chosen, settings);
         return page.data("all", all)
+                .data("f", chosen == null ? null : UserForm.of(chosen))
+                .data("version", chosen == null ? 0L : chosen.version())
+                .data("ask", false)
+                .data("needsCode", chosen != null && acting.needsCode())
                 .data("store", store)
                 .data("warnings", gets == null ? List.of() : warnings(store, gets))
                 .data("tabs", storeTabs.of(all, store, "people"))
@@ -440,14 +444,39 @@ public class UsersResource {
         }
         UserForm was = UserForm.of(before);
         UserForm form = edited(was, f);
-        if (UserForm.changes(was, form).isEmpty()) {
+        Map<String, String> changes = UserForm.changes(was, form);
+        if (changes.isEmpty()) {
             return back(store, name, "done=unchanged&name=" + enc(name));
         }
-        Users.Outcome o = users.replace(acting.actor(), store, was, form, version(f), false, "Changed user " + name);
+        Operators.Actor actor = acting.actor();
+        if (changes.containsKey(GROUPS)) { // another VLAN, other rules, perhaps a device's admin login
+            Acting.Confirmation you = acting.confirmUnlessRecent(f.getFirst("confirmPassword"), f.getFirst("code"),
+                    "change the groups of user " + name);
+            if (!you.ok()) {
+                return typed(store, form, changes, version(f), true, you.problemOr(Acting.TYPE_IT));
+            }
+            actor = you.actor();
+        }
+        Users.Outcome o = users.replace(actor, store, was, form, version(f), false, "Changed user " + name);
         if (o.ok()) {
             return back(store, name, "done=saved&name=" + enc(name));
         }
+        if (o.message() == null && !o.problems().isEmpty()) {
+            return typed(store, form, changes, version(f), false, "Not saved. " + Users.said(o));
+        }
         return back(store, name, "edit=true&problem=" + enc(o.message() != null ? o.message() : Users.said(o)));
+    }
+
+    /** What {@link UserForm#changes} calls the groups. */
+    private static final String GROUPS = "groups";
+
+    /** The panel again with what was typed: a save that was refused, or that needs the password ({@code ask}). */
+    private TemplateInstance typed(Users.Store store, UserForm form, Map<String, String> changes, long version, boolean ask,
+            String problem) {
+        return list(store.id(), null, null, null, null, null, form.name(), "true", null, null, null, null, problem)
+                .data("f", form).data("version", version).data("changes", changes).data("ask", ask)
+                .data("needsCode", acting.needsCode()).data("warnings",
+                        warnings(store, form, UserGets.of(form, users.groupList(store.id()).groups())));
     }
 
     /** The user as the drawer's form changes it: the password and the status are changed elsewhere. */
@@ -470,7 +499,9 @@ public class UsersResource {
         }
         UserForm form = edited(was, f);
         Map<String, String> changes = UserForm.changes(was, form);
-        return changesPart.data("changes", changes).data("warnings", changes.isEmpty() ? List.of()
+        return changesPart.data("changes", changes)
+                .data("ask", changes.containsKey(GROUPS) && !acting.actor().stepUpFresh(Instant.now()))
+                .data("warnings", changes.isEmpty() ? List.of()
                 : warnings(store, form, UserGets.of(form, users.groupList(store.id()).groups())));
     }
 
@@ -543,7 +574,13 @@ public class UsersResource {
             Map<String, String> problems = new LinkedHashMap<>(Map.of("password", Users.passwordProblem(form.password())));
             return form(all, store, form.withoutPassword(), named(store, form, problems), null);
         }
-        Users.Outcome o = users.create(acting.actor(), store, form);
+        Acting.Confirmation you = acting.confirmUnlessRecent(f.getFirst("confirmPassword"), f.getFirst("code"),
+                "add user " + form.name());
+        if (!you.ok()) {
+            return form(all, store, form.withoutPassword(), named(store, form, new LinkedHashMap<>(
+                    Map.of("confirmPassword", you.problemOr(Acting.TYPE_IT)))), null);
+        }
+        Users.Outcome o = users.create(you.actor(), store, form);
         if (!o.ok()) {
             return form(all, store, form.withoutPassword(), named(store, form, byField(o)), o.message());
         }
@@ -567,7 +604,8 @@ public class UsersResource {
     private TemplateInstance form(Users.Stores all, Users.Store store, UserForm form, Map<String, String> problems,
             String message) {
         return preview(formPage.instance(), store, form).data("all", all).data("store", store).data("f", form).data("problems", problems)
-                .data("message", message).data("groups", store == null ? List.of() : users.groups(store.id()));
+                .data("message", message)
+                .data("ask", !acting.actor().stepUpFresh(Instant.now())).data("needsCode", acting.needsCode()).data("groups", store == null ? List.of() : users.groups(store.id()));
     }
 
     // ---- a test login in the panel ----
