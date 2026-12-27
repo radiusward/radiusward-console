@@ -63,7 +63,8 @@
       {#if chosen.otherChecks}<p class="note">Also checks <span class="mono">{chosen.otherChecks}</span>: written by hand, kept as it is.</p>{/if}
     </div>
     </div>
-    <div class="{#if admin}save-bar{#else}body u-bt{/if}">{#if admin}{#include user-changes /}{/if}<div class="vs-buttons">
+    <div class="{#if admin}save-bar{#else}body u-bt{/if}">{#include user-changes /}
+      <div data-asked{#if !ask} hidden{/if}>{#include user-asked /}</div><div class="vs-buttons">
       <button type="submit" class="btn primary">Save</button><a class="btn" href="/users/groups?store={store.id}&amp;selected={chosen.name}">Cancel</a></div>
     </div>
     </form>

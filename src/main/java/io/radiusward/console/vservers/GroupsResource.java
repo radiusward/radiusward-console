@@ -101,7 +101,7 @@ public class GroupsResource {
         boolean admin = identity.hasRole(Roles.ADMIN);
         Users.Listing members = chosen == null || (edit && admin) ? new Users.Listing(List.of(), 0, null, null)
                 : users.list(store.id(), "", chosen.name(), "", MEMBERS, null);
-        return page.data("editing", edit && admin).data("members", members)
+        return page.data("ask", false).data("needsCode", edit && admin && acting.needsCode()).data("editing", edit && admin).data("members", members)
                 .data("gets", chosen == null ? null : UserGets.ofGroup(chosen)).data("changes", chosen == null ? Map.of() : GroupForm.changes(GroupForm.of(chosen), f))
                 .data("warnings", chosen == null ? List.of() : poolCheck.warnings(List.of(f.poolName()), store))
                 .data("tabs", storeTabs.of(all, store, "groups")).data("all", all).data("store", store)
@@ -150,7 +150,10 @@ public class GroupsResource {
         GroupForm was = store == null || editing == null ? null
                 : users.group(store.id(), editing).map(GroupForm::of).orElse(null);
         GroupForm form = form(f, editing != null ? editing : f.getFirst("name"));
-        return changesPart.data("changes", GroupForm.changes(was, form)).data("warnings",
+        Map<String, String> changes = GroupForm.changes(was, form);
+        return changesPart.data("changes", changes)
+                .data("ask", was != null && !changes.isEmpty() && !acting.actor().stepUpFresh(java.time.Instant.now()))
+                .data("warnings",
                 poolCheck.warnings(List.of(form.poolName()), store));
     }
 
@@ -175,7 +178,13 @@ public class GroupsResource {
         } catch (NumberFormatException e) {
             version = -1;
         }
-        Users.Outcome o = users.replaceGroup(acting.actor(), store, was, form, version);
+        Acting.Confirmation you = acting.confirmUnlessRecent(f.getFirst("confirmPassword"), f.getFirst("code"),
+                "change group " + name); // for every member at once
+        if (!you.ok()) {
+            return page(users.stores(), store, users.groupList(store.id()), before, form, Map.of(), true).data("version", version)
+                    .data("ask", true).data("done", null).data("problem", you.problemOr(Acting.TYPE_IT));
+        }
+        Users.Outcome o = users.replaceGroup(you.actor(), store, was, form, version);
         if (o.ok()) {
             return back(store, name, "done=saved&name=" + enc(name));
         }

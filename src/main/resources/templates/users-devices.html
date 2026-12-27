@@ -62,9 +62,10 @@
       </dl>
       <div><h3>What this device gets</h3>{#include user-gets /}
       {#for g in gets.unknownGroups}<p class="notice warn">Group {g} is not defined in this store: the device gets nothing from it.</p>{/for}</div>
-      <label>Name<input name="name" value="{chosen.fullName}" maxlength="200" placeholder="e.g. printer-2f"{#if !admin} disabled{/if}></label>
-      <label>Group<select name="group"{#if !admin} disabled{/if}><option value="">none</option>{#for g in groups}<option value="{g}"{#if chosen.groups.contains(g)} selected{/if}>{g}</option>{/for}</select>
+      <label>Name<input name="name" value="{typedName}" maxlength="200" placeholder="e.g. printer-2f"{#if !admin} disabled{/if}></label>
+      <label>Group<select name="group" data-was="{#for g in chosen.groups}{g}{/for}"{#if !admin} disabled{/if}><option value="">none</option>{#for g in groups}<option value="{g}"{#if typedGroup == g} selected{/if}>{g}</option>{/for}</select>
         <span class="note">its VLAN and what it is sent; a new one applies from its next login</span></label>
+      {#if admin && (!fresh)}<div data-asked-by="group"{#if !ask} hidden{/if}>{#include user-asked /}</div>{/if}
     </div>
     <div class="body u-bt vs-buttons">
       {#if admin}<button type="submit" class="btn primary">Save</button>{/if}{#if admin}{#include users-test who=chosen.name /}{/if}{#if operator}<a class="btn" href="/traces/new?kind=device&amp;name={chosen.name}">Trace…</a>{/if}

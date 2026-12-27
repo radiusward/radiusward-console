@@ -449,9 +449,9 @@ public class UsersResource {
             return back(store, name, "done=unchanged&name=" + enc(name));
         }
         Operators.Actor actor = acting.actor();
-        if (changes.containsKey(GROUPS)) { // another VLAN, other rules, perhaps a device's admin login
+        if (givesAccess(changes)) {
             Acting.Confirmation you = acting.confirmUnlessRecent(f.getFirst("confirmPassword"), f.getFirst("code"),
-                    "change the groups of user " + name);
+                    "change what user " + name + " gets");
             if (!you.ok()) {
                 return typed(store, form, changes, version(f), true, you.problemOr(Acting.TYPE_IT));
             }
@@ -467,8 +467,10 @@ public class UsersResource {
         return back(store, name, "edit=true&problem=" + enc(o.message() != null ? o.message() : Users.said(o)));
     }
 
-    /** What {@link UserForm#changes} calls the groups. */
-    private static final String GROUPS = "groups";
+    /** Whether {@link UserForm#changes} names other groups or reply items: another VLAN, perhaps a device's admin login. */
+    static boolean givesAccess(Map<String, String> changes) {
+        return changes.containsKey("groups") || changes.containsKey("sent on accept");
+    }
 
     /** The panel again with what was typed: a save that was refused, or that needs the password ({@code ask}). */
     private TemplateInstance typed(Users.Store store, UserForm form, Map<String, String> changes, long version, boolean ask,
@@ -500,7 +502,7 @@ public class UsersResource {
         UserForm form = edited(was, f);
         Map<String, String> changes = UserForm.changes(was, form);
         return changesPart.data("changes", changes)
-                .data("ask", changes.containsKey(GROUPS) && !acting.actor().stepUpFresh(Instant.now()))
+                .data("ask", givesAccess(changes) && !acting.actor().stepUpFresh(Instant.now()))
                 .data("warnings", changes.isEmpty() ? List.of()
                 : warnings(store, form, UserGets.of(form, users.groupList(store.id()).groups())));
     }

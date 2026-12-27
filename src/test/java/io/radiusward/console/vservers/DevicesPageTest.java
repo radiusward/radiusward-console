@@ -42,11 +42,11 @@ class DevicesPageTest {
         String ada = session("ada");
         String form = get(ada, "/users/devices/new?store=staff&mac=00:1b:a9:44:20:7f");
         assertTrue(form.contains("value=\"00:1b:a9:44:20:7f\"") && form.contains("any form works"), form);
-        String bad = post(ada).formParam("store", "staff").formParam("mac", "printer").when()
+        String bad = post(ada).formParam("store", "staff").formParam("mac", "printer").formParam("confirmPassword", "ada").when()
                 .post("/users/devices/new").then().statusCode(200).extract().asString();
         assertTrue(bad.contains("a MAC address, in any notation") && bad.contains("aria-invalid=\"true\""), bad);
         post(ada).formParam("store", "staff").formParam("mac", "00-1B-A9-44-20-7F").formParam("name", "printer-2f")
-                .formParam("group", "staff").when().post("/users/devices/new").then().statusCode(303)
+                .formParam("group", "staff").formParam("confirmPassword", "ada").when().post("/users/devices/new").then().statusCode(303)
                 .header("Location", containsString("done=added&name=printer-2f"));
         String sent = FakeUsers.USER_WRITES.getLast();
         assertTrue(sent.contains("\"logsInWith\":\"mac\"") && !sent.contains("generatePassword")
@@ -100,5 +100,31 @@ class DevicesPageTest {
                 && "device".equals(e.objectType())));
         assertTrue(audit.recent(20).stream().anyMatch(e -> e.sentence().equals("Deleted device 001ba944207f of store staff")));
         assertEquals(1, FakeUsers.USERS.size());
+    }
+
+    @Test
+    void addingADeviceOrChangingItsGroupAsksForThePassword() {
+        String ada = session("ada");
+        String asked = post(ada).formParam("store", "staff").formParam("mac", "00-1B-A9-44-20-90").formParam("name", "cam")
+                .when().post("/users/devices/new").then().statusCode(200).extract().asString();
+        assertTrue(asked.contains("Your password, to confirm it.</span>") && asked.contains("value=\"cam\"")
+                && FakeUsers.USER_WRITES.isEmpty(), asked);
+        FakeUsers.USERS.put("001ba9442091", new JsonObject().put("name", "001ba9442091").put("fullName", "cam")
+                .put("groups", "").put("password", "none").put("device", true).put("logsInWith", "mac").put("version", 1L));
+        FakeUsers.USERS.put("001ba9442092", new JsonObject().put("name", "001ba9442092").put("groups", "cameras")
+                .put("password", "none").put("device", true).put("logsInWith", "mac").put("version", 1L));
+        String group = post(ada).formParam("store", "staff").formParam("name", "cam-2").formParam("group", "cameras").when()
+                .post("/users/devices/001ba9442091/edit").then().statusCode(200).extract().asString();
+        assertTrue(group.contains("Your password, to confirm it.") && group.contains("value=\"cam-2\"")
+                && group.contains("<option value=\"cameras\" selected>") && group.contains("data-asked-by=\"group\"><div")
+                && FakeUsers.USER_WRITES.isEmpty(), group);
+        post(ada).formParam("store", "staff").formParam("name", "cam-2").formParam("group", "").when()
+                .post("/users/devices/001ba9442091/edit").then().statusCode(303).header("Location", containsString("done=saved"));
+        post(ada).formParam("store", "staff").formParam("name", "cam-2").formParam("group", "cameras")
+                .formParam("confirmPassword", "ada").when().post("/users/devices/001ba9442091/edit").then().statusCode(303)
+                .header("Location", containsString("done=saved"));
+        assertEquals("cameras", FakeUsers.USERS.get("001ba9442091").getString("groups"));
+        assertFalse(get(ada, "/users/devices/new").contains("confirmPassword")
+                || get(ada, "/users/devices?selected=001ba9442091").contains("confirmPassword"), "typed a moment ago");
     }
 }
