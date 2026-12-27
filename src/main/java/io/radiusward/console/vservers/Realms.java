@@ -599,7 +599,7 @@ public class Realms {
         }
         String said = disconnectText(by);
         if (recordNone || !by.isEmpty()) {
-            record(actor, area, "Session", object, sentence + ": " + said);
+            record(actor, area, "Session", object, SessionCoa.outcome(sentence, by.containsKey("ack")) + ": " + said);
         }
         return new Done(by.isEmpty() || by.containsKey("ack"), said);
     }

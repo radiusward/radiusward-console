@@ -1,0 +1,58 @@
+{#include layout}
+{#title}{#if action == 'change'}Change{#else}Disconnect{/if} selected sessions · Active sessions{/title}
+<span data-nav-section="/sessions" hidden></span>
+<div class="page-head">
+  <div><h1>{#if action == 'change'}Change{#else}Disconnect{/if} selected sessions</h1>
+    <p>{#if !results.isEmpty}What each session's NAS answered{#if action == 'change'} to <span class="mono">{preview}</span>{/if}.{#else}{#if action == 'change'}A CoA-Request{#else}A Disconnect-Request{/if} goes to the NAS of each of these sessions, not to the user's other ones.{/if}</p></div>
+  <div class="actions"><a class="btn" href="/sessions{#if back}?{back}{/if}">{#if results.isEmpty}Cancel{#else}Done{/if}</a></div>
+</div>
+{#if !results.isEmpty}
+<p class="notice {#if failed == 0}ok{#else}warn{/if}" role="status"><b>{done}</b> {#if action == 'change'}changed{#else}disconnected{/if}{#if ended > 0} · {ended} ended already{/if}{#if failed > 0} · <b>{failed} not {#if action == 'change'}changed{#else}disconnected{/if}</b>{/if}.</p>
+<section class="card"><div class="nas-scroll"><table class="list-wraps">
+  <thead><tr><th>User</th><th>NAS</th><th>Result</th></tr></thead>
+  <tbody>{#for r in results}<tr><td>{#if r.session.user}{r.session.user}{#else}<span class="muted">no name</span>{/if}{#if r.session.mac}<div class="muted mono cert-sub">{r.session.mac}</div>{/if}</td><td class="mono">{r.session.nas}</td><td><span class="badge {#if r.result == 'done'}ok{#else if r.result == 'ended'}{#else}bad{/if}">{#if r.result == 'done'}{#if action == 'change'}changed{#else}disconnected{/if}{#else if r.result == 'ended'}ended already{#else}not {#if action == 'change'}changed{#else}disconnected{/if}{/if}</span>{#if r.result != 'ended'} {r.note}{/if}{#if r.closable}<div class="cert-sub">Its NAS may no longer have it: <a href="/sessions/{r.session.key}/close">Close it in radiusward…</a></div>{/if}</td></tr>{/for}</tbody>
+</table></div></section>
+<p class="note">Each has an entry of its own in the audit log.{#if action == 'disconnect'} A session leaves the list once its Stop arrives.{/if}</p>
+{#else if !canSend}
+<section class="card"><div class="body"><p class="notice warn">The console has no token for the servers' CoA API: set RADIUSWARD_COA_API_TOKEN to their <span class="mono">coa.api.token</span>.</p></div></section>
+{#else if chosen.isEmpty}
+<p class="notice bad" role="alert">{problem}</p>
+{#else}
+<section class="card{#if action == 'disconnect'} vs-danger{/if}">
+  <form class="body vs-form" method="post" action="/sessions-selected/{action}{#if preview || action == 'disconnect'}/run{/if}"{#if preview || action == 'disconnect'} data-once{/if}>
+    {#csrf /}
+    <input type="hidden" name="back" value="{back}">
+    <div class="nas-scroll"><table class="list-wraps">
+      <thead><tr><th>User</th><th>Where</th><th>IP address</th><th>Started</th></tr></thead>
+      <tbody>{#for s in chosen}<tr><td><input type="hidden" name="key" value="{s.key}">{#if s.user}{s.user}{#else}<span class="muted">no name</span>{/if}{#if s.mac}<div class="muted mono cert-sub">{s.mac}</div>{/if}</td><td><span class="mono">{s.nas}</span>{#if s.ssid} <span class="muted">· SSID {s.ssid}</span>{#else if s.nasPortId} <span class="muted">· {s.nasPortId}</span>{/if}</td><td class="mono">{#if s.ip}{s.ip}{#else}—{/if}</td><td>{s.startedShort} <span class="muted">· {s.durationText}</span></td></tr>{/for}</tbody>
+    </table></div>
+    {#if gone > 0}<p class="notice warn">{gone} of those selected {#if gone == 1}has{#else}have{/if} ended meanwhile and {#if gone == 1}is{#else}are{/if} left out.</p>{/if}
+    {#if action == 'change' && !preview}
+    {#include session-change-choices which="selected" /}
+    {#if problem}<p class="field-problem">{problem}</p>{/if}
+    <div class="vs-buttons"><button type="submit" class="btn">Show what will be sent</button><a class="btn" href="/sessions{#if back}?{back}{/if}">Cancel</a></div>
+    {#else}
+    {#if action == 'change'}
+    <input type="hidden" name="kind" value="{kind}"><input type="hidden" name="value" value="{value}"><input type="hidden" name="down" value="{down}"><input type="hidden" name="up" value="{up}"><input type="hidden" name="custom" value="{custom}">
+    <div><span class="u-fw-550">Will be sent to each as</span>
+      <pre class="mono u-preview">{preview}</pre></div>
+    {#if kind == 'vlan'}<p class="note">Many access points and switches take a new VLAN only at the device's next login, and answer CoA-NAK: then Disconnect is the way.</p>{/if}
+    {#else}
+    <p class="note">Their devices log in again at once, unless their users were changed in the identity stores first.</p>
+    {/if}
+    {#if stepUp}
+    <div class="notice warn vs-confirm">
+      <b>Confirm it's you.</b> <span>This {#if action == 'change'}changes{#else}ends{/if} {chosen.size} session{#if chosen.size != 1}s{/if}. After this you won't be asked again for 5 minutes.</span>
+      <label>Your password<input name="confirmPassword" type="password" autocomplete="current-password" required autofocus>
+        {#if passwordProblem}<span class="field-problem">{passwordProblem}</span>{/if}</label>
+      {#if needsCode}<label>Code from your app<input name="code" inputmode="numeric" autocomplete="one-time-code" required maxlength="11" spellcheck="false"></label>{/if}
+    </div>
+    {/if}
+    <p class="note">Each gets an entry of its own in the audit log, with what its NAS answered.</p>
+    <p class="note" data-wait role="status" hidden>Waiting for the NASes: a NAS that does not answer is asked again, which takes several seconds.</p>
+    <div class="vs-buttons"><button type="submit" class="btn {#if action == 'change'}primary{#else}danger{/if}">{#if action == 'change'}Send CoA to{#else}Disconnect{/if} {chosen.size} session{#if chosen.size != 1}s{/if}</button>{#if action == 'change'}<button type="submit" class="btn" name="edit" value="true" formnovalidate>Back</button>{/if}<a class="btn" href="/sessions{#if back}?{back}{/if}">Cancel</a></div>
+    {/if}
+  </form>
+</section>
+{/if}
+{/include}

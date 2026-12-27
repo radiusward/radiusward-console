@@ -576,6 +576,62 @@ class BrowserScriptTest {
         }
     }
 
+    @Test
+    void tickedSessionsAreChangedAndTheListIsAsItWas() {
+        go("/sessions?sort=traffic");
+        int n = page.locator("tbody .pick input").count();
+        assertTrue(n > 1, "sessions to tick: " + n);
+        assertFalse(page.isVisible(".picked-bar"));
+        page.locator("tbody .pick input").first().check();
+        assertEquals("1 selected", page.textContent("[data-picked-count]"));
+        page.check("[aria-label='Select every session on this page']");
+        assertEquals(n + " selected", page.textContent("[data-picked-count]"));
+        for (int width : new int[] {1024, 1280, 1440}) {
+            page.setViewportSize(width, 900);
+            fits("Active sessions, ticked, at " + width);
+        }
+        page.uncheck("[aria-label='Select every session on this page']");
+        assertTrue(page.isVisible(".sessions-bulk"), "what acts on the whole list");
+        page.check("[aria-label='Select every session on this page']");
+        assertFalse(page.isVisible(".sessions-bulk"), "gives way to what acts on those ticked");
+        page.click(".picked-bar button:has-text('Change…')");
+        page.waitForSelector("button:has-text('Show what will be sent')");
+        page.fill("input[name=vlan]", "130");
+        for (int width : new int[] {1024, 1280, 1440}) {
+            page.setViewportSize(width, 900);
+            fits("Change selected sessions at " + width);
+        }
+        page.click("button:has-text('Show what will be sent')");
+        page.waitForSelector("button:has-text('Send CoA to " + n + " sessions')");
+        fits("Change selected sessions, the review");
+        if (page.isVisible("input[name=confirmPassword]")) {
+            page.fill("input[name=confirmPassword]", "ada");
+        }
+        AtomicInteger sent = new AtomicInteger();
+        page.route("**/sessions-selected/change/run", route -> { // a NAS slow to answer
+            sent.incrementAndGet();
+            page.waitForTimeout(700);
+            route.resume();
+        });
+        assertFalse(page.isVisible("[data-wait]"));
+        page.evaluate("() => { const b = [...document.querySelectorAll('button')].find(x => x.textContent.startsWith('Send CoA to'));"
+                + " b.click(); b.click(); window.waited = [!document.querySelector('[data-wait]').hidden];"
+                + " setTimeout(() => { window.waited.push(b.disabled, b.textContent);"
+                + " dispatchEvent(new Event('pageshow')); window.waited.push(b.disabled, b.textContent); }, 50); }");
+        page.waitForFunction("() => window.waited.length === 5");
+        assertEquals(List.of(true, true, "Waiting…", false, "Send CoA to " + n + " sessions"),
+                page.evaluate("() => window.waited"), "says that it waits; as it was when the browser comes back to it");
+        page.waitForSelector("p.notice[role=status]");
+        assertEquals(1, sent.get(), "pressed twice, sent once");
+        assertEquals(n, page.locator("tbody tr").count(), "a result for each");
+        for (int width : new int[] {1024, 1280, 1440}) {
+            page.setViewportSize(width, 900);
+            fits("Selected sessions, the results at " + width);
+        }
+        page.click("a:has-text('Done')");
+        page.waitForSelector("th a[aria-current=true]:has-text('Traffic')");
+    }
+
     private void assertInView(String selector, String what) {
         page.waitForFunction("s => { const r = document.querySelector(s)?.getBoundingClientRect();"
                 + " return r && r.top >= 0 && r.bottom <= innerHeight; }", selector,

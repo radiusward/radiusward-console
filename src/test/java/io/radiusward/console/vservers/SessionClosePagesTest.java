@@ -13,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import jakarta.inject.Inject;
+import io.radiusward.console.audit.AuditEntry;
 import io.radiusward.console.audit.AuditLog;
 import io.restassured.response.ValidatableResponse;
 import io.restassured.specification.RequestSpecification;
@@ -219,6 +220,127 @@ class SessionClosePagesTest {
                         + FakeServerApi.COA_CALLS.subList(sent, FakeServerApi.COA_CALLS.size()));
     }
 
+    private static final String ENDED = "00000000-0000-0000-0000-000000000005"; // the servers no longer have it open
+    private static final String BUSY = "00000000-0000-0000-0000-00000000000e"; // the servers do not take it
+
+    private static void row(String key, String user) throws Exception {
+        sql("INSERT INTO accounting_session (session_key, nas_id, acct_session_id, user_name, input_octets, output_octets,"
+                + " started_at, last_received_at) VALUES ('" + key + "', 7, 's-x', '" + user + "', 1, 1, now(), now())");
+    }
+
+    private static void sql(String sql) throws Exception {
+        try (Connection c = DriverManager.getConnection(System.getenv("CONSOLE_TEST_DB_URL") + "?currentSchema=" + SCHEMA,
+                System.getenv("CONSOLE_TEST_DB_USER"), System.getenv("CONSOLE_TEST_DB_PASSWORD"));
+                Statement s = c.createStatement()) {
+            s.execute(sql);
+        }
+    }
+
+    private static String picked(String cookie, String path, String password, java.util.List<String> keys, String... form) {
+        RequestSpecification f = TestForms.form().header("X-Forwarded-For", "198.51.113." + NEXT.incrementAndGet())
+                .cookie(SessionTokens.COOKIE, cookie).formParam("key", keys.toArray()).formParam("back", "q=s-&page=1");
+        for (int i = 0; i < form.length; i += 2) {
+            f = f.formParam(form[i], form[i + 1]);
+        }
+        return (password == null ? f : f.formParam("confirmPassword", password)).when().post("/sessions-selected/" + path)
+                .then().statusCode(200).extract().asString();
+    }
+
+    /** Sessions ticked in the list: each NAS's answer on the page, an audit entry each, and Close where one is lost. */
+    @Test
+    void tickedSessionsAreDisconnectedEachWithItsOwnAnswer() throws Exception {
+        row(ENDED, "ivy");
+        try {
+            String otto = session("otto");
+            String list = get(otto, "/sessions?q=s-");
+            assertTrue(list.contains("name=\"key\" value=\"" + ACK + "\"") && list.contains("name=\"back\" value=\"q=s-\""), list);
+            java.util.List<String> all = java.util.List.of(ACK, GONE, SILENT, OTHER, ENDED,
+                    "00000000-0000-0000-0000-0000000000ff", "no-key");
+            int sent = FakeServerApi.COA_CALLS.size();
+            String asked = picked(otto, "disconnect", null, all);
+            assertTrue(asked.contains(">Disconnect 5 sessions</button>") && asked.contains(
+                    "2 of those selected have ended meanwhile and are left out.") && asked.contains("asked again for 5 minutes"), asked);
+            assertTrue(picked(otto, "disconnect/run", "wrong", all).contains("That password or code is not right."));
+            wrongPasswordFor("disconnect 5 sessions");
+            assertEquals(sent, FakeServerApi.COA_CALLS.size(), "nothing sent before the right password");
+
+            String result = picked(otto, "disconnect/run", "otto", all);
+            assertTrue(result.contains("<b>1</b> disconnected · 1 ended already · <b>3 not disconnected</b>"), result);
+            assertTrue(result.contains("Disconnect-ACK from hotel") && result.contains("Error-Cause 503")
+                    && result.contains("no answer from hotel") && result.contains("Error-Cause 404"), result);
+            assertTrue(result.contains("/sessions/" + GONE + "/close") && result.contains("/sessions/" + SILENT + "/close")
+                    && !result.contains("/sessions/" + OTHER + "/close") && !result.contains("/sessions/" + ACK + "/close"), result);
+            assertTrue(result.contains("href=\"/sessions?q=s-&amp;page=1\""), "back to the list as it was: " + result);
+            assertEquals(5, FakeServerApi.COA_CALLS.size() - sent, "each once");
+            java.util.List<String> said = audit.recent(6).stream().map(AuditEntry::sentence).toList();
+            assertEquals(1, said.stream().filter(e -> e.startsWith("Disconnected session s-1 of u1")).count(), said.toString());
+            assertEquals(4, said.stream().filter(e -> e.startsWith("Not disconnected: session s-")).count(), said.toString());
+            assertTrue(get(otto, "/sessions?selected=" + GONE).contains("Close it in radiusward"), "offered there too");
+            for (String key : new String[] {GONE, SILENT}) { // offered no more, as other tests expect
+                send(otto, "/sessions/" + key + "/close", null).statusCode(303);
+            }
+        } finally {
+            sql("DELETE FROM accounting_session WHERE session_key = '" + ENDED + "'");
+        }
+    }
+
+    @Test
+    void tickedSessionsAreChangedAfterTheReviewAndAWrongAttributeIsRefusedByTheReview() {
+        String otto = session("otto");
+        java.util.List<String> two = java.util.List.of(ACK, OTHER);
+        String form = picked(otto, "change", null, two);
+        assertTrue(form.contains("Show what will be sent") && form.contains("only when every selected session's NAS is Cisco")
+                && !form.contains("Choose what to change"), form);
+        assertTrue(picked(otto, "change", null, two, "kind", "vlan", "vlan", "9999").contains("A VLAN number from 1 to 4094"));
+        String review = picked(otto, "change", null, two, "kind", "vlan", "vlan", "130");
+        assertTrue(review.contains("Will be sent to each as") && review.contains(">Send CoA to 2 sessions</button>"), review);
+        String back = picked(otto, "change/run", null, two, "kind", "vlan", "value", "130", "edit", "true");
+        assertTrue(back.contains("name=\"vlan\" value=\"130\"") && back.contains("Show what will be sent"), "Back keeps what was typed");
+        int bodies = FakeServerApi.COA_BODIES.size();
+        String result = picked(otto, "change/run", "otto", two, "kind", "vlan", "value", "130");
+        assertTrue(result.contains("<b>1</b> changed · <b>1 not changed</b>") && result.contains("CoA-ACK from hotel"), result);
+        assertTrue(FakeServerApi.COA_BODIES.subList(bodies, FakeServerApi.COA_BODIES.size()).stream()
+                .allMatch(b -> b.contains("Tunnel-Private-Group-Id = \"130\"")));
+        int sent = FakeServerApi.COA_CALLS.size();
+        for (String step : new String[] {"change", "change/run"}) { // already by the review
+            String refused = picked(otto, step, null, two, "kind", "custom", "custom", "No-Such-Attribute = 1");
+            assertTrue(refused.contains("no attribute No-Such-Attribute") && refused.contains("Show what will be sent"), refused);
+        }
+        for (String path : new String[] {"/sessions/" + ACK + "/change", "/sessions/bulk"}) {
+            String refused = send(otto, path, null, "action", "change", "q", "u1", "kind", "custom", "custom",
+                    "No-Such-Attribute = 1").statusCode(200).extract().asString();
+            assertTrue(refused.contains("no attribute No-Such-Attribute") && refused.contains("Show what will be sent"), refused);
+        }
+        assertTrue(FakeServerApi.COA_CALLS.subList(sent, FakeServerApi.COA_CALLS.size()).stream()
+                .allMatch(c -> c.endsWith("session-key=00000000-0000-0000-0000-000000000000")), "checked, sent to no session");
+    }
+
+    @Test
+    void whatTheServersDoNotTakeIsNotTriedForEveryTickedSession() throws Exception {
+        row(BUSY, "bea"); // the newest: sent first
+        try {
+            int sent = FakeServerApi.COA_CALLS.size();
+            String result = picked(session("otto"), "disconnect/run", "otto", java.util.List.of(ACK, OTHER, BUSY));
+            assertTrue(result.contains("<b>0</b> disconnected · <b>3 not disconnected</b>") && result.contains("answered 503: busy")
+                    && result.contains("Not tried: the RADIUS servers did not take the one before."), result);
+            assertEquals(1, FakeServerApi.COA_CALLS.size() - sent);
+        } finally {
+            sql("DELETE FROM accounting_session WHERE session_key = '" + BUSY + "'");
+        }
+    }
+
+    @Test
+    void nothingIsSentWithoutATickOrAnOpenSessionOrByAViewer() {
+        String otto = session("otto");
+        assertTrue(picked(otto, "disconnect", null, java.util.List.of()).contains("No session is selected."));
+        assertTrue(picked(otto, "disconnect/run", "otto", java.util.List.of("00000000-0000-0000-0000-0000000000ff"))
+                .contains("The selected sessions have ended"));
+        String vera = session("vera");
+        assertFalse(get(vera, "/sessions").contains("data-picks"), "a viewer ticks nothing");
+        TestForms.form().cookie(SessionTokens.COOKIE, vera).formParam("key", ACK).when().post("/sessions-selected/disconnect/run")
+                .then().statusCode(403);
+    }
+
     @Test
     void endedSessionsSayAnOperatorClosedIt() {
         EndedSessions.Ended e = new EndedSessions.Ended("k", "u", null, null, "ap", null, "default", null,
@@ -265,7 +387,7 @@ class SessionClosePagesTest {
         String page = get(otto, "/sessions");
         assertTrue(page.contains("<th>User</th><th class=\"col-where\">Where</th><th class=\"col-ip\">IP address</th>"),
                 "the shared columns, the place folding under the user while a session is open: " + page);
-        assertTrue(page.contains("4 sessions. Filter the list to change or disconnect many at once.")
+        assertTrue(page.contains("4 sessions. Tick some, or filter the list, to change or disconnect several at once.")
                 && !page.contains("Disconnect all"), "no filter: one quiet line, no buttons, greyed or not");
         String filtered = get(otto, "/sessions?q=u1");
         assertTrue(filtered.contains("<b>1 session matches</b><span class=\"badge accent\">search “u1”</span>")

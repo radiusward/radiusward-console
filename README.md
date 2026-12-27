@@ -292,6 +292,14 @@ pointed at the wrong port. Each virtual server has a General, NAS clients, Authe
   `config.api.token`). Without the token, or with a server from before virtual servers, the page says what is missing.
   The page shows what that one RADIUS server reports.
 
+## Active sessions
+
+An operator disconnects or changes (CoA) one session, those ticked in the list, or every session a filter matches. For
+ticked ones, at most a page of 50, the result says what each NAS answered, each has an audit entry of its own, and one
+its NAS no longer has can be closed in radiusward. Every matching session is a run in the background at
+`console.coa.rate` a second (50), with counts and one audit entry. Each asks for your password when it was not typed in
+the last five minutes; without a filter, nothing goes to every session.
+
 ## Address pools
 
 A pool's panel in Realms and pools lists the addresses in use, the first 100 or those a search finds. One **held** (given

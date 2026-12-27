@@ -26,6 +26,7 @@
     <div class="list-bar">{#if p.sessions.isEmpty}0{#else}{p.first.grouped}–{p.last.grouped}{/if} of <b>{p.total.grouped}</b><span class="muted"> {#if f.sort == 'longest'}the longest running first{#else if f.sort == 'traffic'}the most traffic first{#else}newest first{/if}{#if f.sort} · <a href="/sessions{#if unsorted}?{unsorted}{/if}">newest first</a>{/if}</span><span class="spacer"></span>{#if newerQuery != null}<a class="btn small" href="/sessions{#if newerQuery}?{newerQuery}{/if}">← Newer</a>{/if}{#if p.more}<a class="btn small" href="/sessions?{olderQuery}">Older →</a>{/if}</div>
     {#if p.problem}<div class="body"><p class="notice warn">{p.problem}</p></div>{/if}
     {#if operator}
+    <div data-unless-picked>
     <div class="sessions-bulk">
       {#if narrowed && p.total > 0}
       <span class="sessions-bulk-text"><b>{p.total.grouped} {#if p.total == 1}session matches{#else}sessions match{/if}</b>{#for part in filterParts}<span class="badge accent">{part}</span>{/for}</span>
@@ -34,15 +35,19 @@
       {#else if narrowed}
       <span class="sessions-bulk-text muted">Filter:{#for part in filterParts}<span class="badge">{part}</span>{/for}</span>
       {#else}
-      <span class="sessions-bulk-text muted"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h18l-7 8.5V19l-4 2v-8.5z"/></svg><span>{p.total.grouped} {#if p.total == 1}session{#else}sessions{/if}. Filter the list to change or disconnect many at once.</span></span>
+      <span class="sessions-bulk-text muted"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h18l-7 8.5V19l-4 2v-8.5z"/></svg><span>{p.total.grouped} {#if p.total == 1}session{#else}sessions{/if}. {#if canDisconnect}Tick some, or filter the list, to change or disconnect several at once.{#else}Filter the list to change or disconnect many at once.{/if}</span></span>
       {/if}
     </div>
+    </div>
     {/if}
+    {#if picks}<form method="post" action="/sessions-selected/disconnect" class="u-contents" data-picks>{#csrf /}<input type="hidden" name="back" value="{here}">
+    <div class="picked-bar" data-picked hidden><b data-picked-count></b><span class="spacer"></span><button type="submit" class="btn small" formaction="/sessions-selected/change">Change…</button><button type="submit" class="btn small danger" formaction="/sessions-selected/disconnect">Disconnect…</button></div>{/if}
     <div class="nas-scroll"><table class="list-wraps">
-      <thead><tr><th>User</th><th class="col-where">Where</th><th class="col-ip">IP address</th><th><a href="/sessions?{#if unsorted}{unsorted}&amp;{/if}sort=longest" title="The longest running first"{#if f.sort == 'longest'} aria-current="true"{/if}>Started{#if f.sort == 'longest'} ↓{/if}</a></th><th class="num"><a href="/sessions?{#if unsorted}{unsorted}&amp;{/if}sort=traffic" title="The most traffic first"{#if f.sort == 'traffic'} aria-current="true"{/if}>Traffic{#if f.sort == 'traffic'} ↓{/if}</a></th></tr></thead>
+      <thead><tr>{#if picks}<th class="pick"><input type="checkbox" data-pick-all aria-label="Select every session on this page"></th>{/if}<th>User</th><th class="col-where">Where</th><th class="col-ip">IP address</th><th><a href="/sessions?{#if unsorted}{unsorted}&amp;{/if}sort=longest" title="The longest running first"{#if f.sort == 'longest'} aria-current="true"{/if}>Started{#if f.sort == 'longest'} ↓{/if}</a></th><th class="num"><a href="/sessions?{#if unsorted}{unsorted}&amp;{/if}sort=traffic" title="The most traffic first"{#if f.sort == 'traffic'} aria-current="true"{/if}>Traffic{#if f.sort == 'traffic'} ↓{/if}</a></th></tr></thead>
       <tbody>
       {#for s in p.sessions}
         <tr{#if chosen && chosen.key == s.key} class="selected"{/if}>
+          {#if picks}<td class="pick"><input type="checkbox" name="key" value="{s.key}" aria-label="Select the session of {#if s.user}{s.user}{#else}no name{/if}{#if s.mac}, {s.mac}{/if}"></td>{/if}
           <td><a href="/sessions?{#if query}{query}&amp;{/if}selected={s.key}#session">{#if s.user}{s.user}{#else}<span class="muted">no name</span>{/if}</a>{#if !f.vs} <span class="muted">· {s.virtualServer}</span>{/if}{#if s.mac}<div class="muted cert-sub mono u-nowrap">{s.mac}</div>{/if}<div class="muted cert-sub where-under"><span class="mono">{s.nas}</span>{#if s.ssid} · SSID {s.ssid}{#else if s.nasPortId} · {s.nasPortId}{/if}{#if s.ip} · <span class="mono">{s.ip}</span>{/if}</div></td>
           <td class="col-where"><span class="mono">{s.nas}</span>{#if s.ssid} <span class="muted">· SSID {s.ssid}</span>{#else if s.nasPortId} <span class="muted">· {s.nasPortId}</span>{#else if s.kindText} <span class="muted">· {s.kindText}</span>{/if}{#if s.ip}<div class="muted cert-sub mono ip-under">{s.ip}</div>{/if}</td>
           <td class="mono col-ip">{#if s.ip}{s.ip}{#else if s.ipv6Prefix}{s.ipv6Prefix}{#else}—{/if}{#if s.ip && s.ipv6Prefix}<div class="muted cert-sub">{s.ipv6Prefix}</div>{/if}</td>
@@ -53,6 +58,7 @@
       {#if p.sessions.isEmpty && !p.problem}<tr><td colspan="5" class="muted">{#if f.page > 0 && p.total > 0}No more sessions on this page: there are {p.total.grouped}. <a href="/sessions{#if unsorted}?{unsorted}{/if}">Newest →</a>{#else if query}No session matches.{#else}No one is online.{/if}</td></tr>{/if}
       </tbody>
     </table></div>
+    {#if picks}</form>{/if}
     <div class="table-foot"><span class="spacer"></span>{#if newerQuery != null}<a class="btn small" href="/sessions{#if newerQuery}?{newerQuery}{/if}">← Newer</a>{/if}{#if p.more}<a class="btn small" href="/sessions?{olderQuery}">Older →</a>{/if}</div>
     <p class="note card-note">A session is open from its Start until its Stop arrives. Ended sessions and how they ended: <a href="/accounting/sessions">Accounting → Ended sessions</a>. Logins, accepted and rejected: <a href="/logins">Login log</a>.</p>
   </section>

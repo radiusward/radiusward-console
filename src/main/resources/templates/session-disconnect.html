@@ -9,7 +9,7 @@
 {#else}
 <div class="action-layout">
 <section class="card">
-  <form class="body vs-form" method="post" action="/sessions/{s.key}/disconnect">
+  <form class="body vs-form" method="post" action="/sessions/{s.key}/disconnect" data-once>
     {#csrf /}
     {#if stepUp}
     <div class="notice warn vs-confirm">
@@ -20,6 +20,7 @@
     </div>
     {/if}
     <p class="note">Recorded in the audit log with what the NAS answered.</p>
+    <p class="note" data-wait role="status" hidden>Waiting for the NAS: a NAS that does not answer is asked again, which takes several seconds.</p>
     <div class="vs-buttons"><button type="submit" class="btn danger">Disconnect this session</button><a class="btn" href="/sessions?selected={s.key}">Cancel</a></div>
   </form>
 </section>

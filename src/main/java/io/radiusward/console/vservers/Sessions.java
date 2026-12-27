@@ -311,6 +311,28 @@ public class Sessions {
         }
     }
 
+    /** Those of {@code keys} that are open, newest first; none when they cannot be read. */
+    public List<Session> open(List<String> keys, Map<Integer, String> nasNames) {
+        List<Object> ids = new ArrayList<>();
+        for (String key : keys) {
+            try {
+                ids.add(UUID.fromString(key));
+            } catch (IllegalArgumentException e) {
+                continue; // not a session's key
+            }
+        }
+        if (ids.isEmpty() || !db.available()) {
+            return List.of();
+        }
+        try (Connection c = db.connection()) {
+            return sessions(c, " WHERE stopped_at IS NULL AND session_key IN ("
+                    + String.join(", ", java.util.Collections.nCopies(ids.size(), "?")) + ")", ids, nasNames, ids.size(), 0);
+        } catch (SQLException e) {
+            db.failed("Sessions.open", e);
+            return List.of();
+        }
+    }
+
     /** The open session {@code key}; {@code null} when it ended or is not there. */
     public Session one(String key, Map<Integer, String> nasNames) {
         UUID id;

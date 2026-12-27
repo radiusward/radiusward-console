@@ -83,10 +83,9 @@ class BulkCoaTest {
         assertTrue(millis >= 490, "11 sessions at 20 a second: 10 intervals of 50 ms at least: " + millis);
         assertTrue(FakeServerApi.COA_CALLS.stream().filter(c -> c.startsWith("POST /coa/update?session-key="))
                 .count() >= 11, "each by its key");
-        assertEquals(1, auditedOnce("Changed (Session-Timeout =").stream()
-                .filter(e -> e.sentence().startsWith("Changed (Session-Timeout ="
-                + " 600) the sessions of NAS client hotel: 11 of 11 sent, 9 ACK, 1 NAK, 0 no answer, 1 ended"
-                + " already")).count(), "one audit entry, with the counts");
+        assertEquals(1, auditedOnce("Changed the sessions of NAS client hotel").stream()
+                .filter(e -> e.sentence().startsWith("Changed the sessions of NAS client hotel (Session-Timeout = 600):"
+                        + " 11 of 11 sent, 9 ACK, 1 NAK, 0 no answer, 1 ended already")).count(), "one audit entry, with the counts");
     }
 
     @Test
