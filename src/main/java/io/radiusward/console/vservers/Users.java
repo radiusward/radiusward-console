@@ -200,10 +200,7 @@ public class Users {
         }
 
         public String expirationText() {
-            return expiration.matches("\\d{4}-\\d{2}-\\d{2}")
-                    ? java.time.LocalDate.parse(expiration).format(java.time.format.DateTimeFormatter.ofPattern(
-                            "d MMM yyyy", java.util.Locale.ENGLISH))
-                    : expiration;
+            return dayText(expiration);
         }
 
         public String passwordSetText() {
@@ -213,6 +210,14 @@ public class Users {
         public List<String> replyLines() {
             return replies.isEmpty() ? List.of() : List.of(replies.split("\n"));
         }
+    }
+
+    /** A day as people read it ({@code 25 Jan 2027}); anything else as it is. */
+    static String dayText(String day) {
+        return day.matches("\\d{4}-\\d{2}-\\d{2}")
+                ? java.time.LocalDate.parse(day).format(java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy",
+                        java.util.Locale.ENGLISH))
+                : day;
     }
 
     /**

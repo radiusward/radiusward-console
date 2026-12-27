@@ -90,4 +90,14 @@ class UserGetsTest {
         assertEquals("Xx0800-1800", UserGets.hoursText("Xx0800-1800"));
         assertEquals("Wk08-18", UserGets.hoursText("Wk08-18"));
     }
+
+    @Test
+    void aTestLoginsTimesAreAlsoInWords() {
+        var result = new VirtualServerWrites.LoginResult("Access-Accept", "", java.util.List.of(
+                "reply: Session-Timeout = 2551379, Idle-Timeout = 600, Filter-Id = \"Session-Timeout = 5\""), null);
+        org.junit.jupiter.api.Assertions.assertEquals(java.util.List.of("Session-Timeout = 2551379 (29 d 12 h)", "Idle-Timeout = 600 (10 m)",
+                "Filter-Id = \"Session-Timeout = 5\""), result.replyShown());
+        org.junit.jupiter.api.Assertions.assertEquals(java.util.List.of("Session-Timeout = 28800 (8 h)"), new VirtualServerWrites.LoginResult(
+                "Access-Accept", "", java.util.List.of("reply: Session-Timeout = 28800"), null).replyShown());
+    }
 }
