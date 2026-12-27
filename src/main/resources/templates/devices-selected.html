@@ -1,0 +1,46 @@
+{#include layout}
+{#title}{#if action == 'register'}Register devices{#else if action == 'group'}Change group{#else if action == 'block'}Block devices{#else if action == 'unblock'}Unblock devices{#else}Delete devices{/if} · Users{/title}
+<span data-nav-section="/users" hidden></span>
+<div class="page-head">
+  <div><h1>{#if action == 'register'}Register devices{#else if action == 'group'}Change group{#else if action == 'block'}Block devices{#else if action == 'unblock'}Unblock devices{#else}Delete devices{/if}</h1><p>{#if done.isEmpty}{count} device{#if count != 1}s{/if} selected{#if store} in store <span class="mono">{store.name}</span>{/if}.{#else}Each device was {#if action == 'register'}registered{#else if action == 'delete'}deleted{#else}changed{/if} on its own.{/if}</p></div>
+  <div class="actions"><a class="btn" href="/users/devices{#if store}?store={store.id}{keep}{/if}">{#if done.isEmpty}Cancel{#else}Done{/if}</a></div>
+</div>
+{#if problem}<p class="notice bad" role="alert">{problem}</p>{/if}
+{#if !done.isEmpty}
+<p class="notice {#if refused == 0}ok{#else}warn{/if}" role="status"><b>{changed}</b> {#if action == 'register'}registered{#if group} in group {group}{/if}: let in from the next try{#else if action == 'group'}{#if group == ','}taken out of their group{#else}moved to group {group}{/if}, from the next login{#else if action == 'block'}blocked{#else if action == 'unblock'}unblocked: let in from the next try{#else}deleted{/if}{#if unchanged > 0} · {unchanged} not changed{/if}{#if refused > 0} · <b>{refused} refused</b>{/if}.</p>
+<section class="card"><div class="nas-scroll"><table>
+  <thead><tr><th>MAC</th><th>Result</th></tr></thead>
+  <tbody>{#for d in done}<tr><td class="mono">{#if d.result == 'refused' || action == 'delete'}{d.macText}{#else}<a href="/users/devices?store={store.id}{keep}&amp;selected={d.name}">{d.macText}</a>{/if}</td><td class="cert-wrap"><span class="badge{#if d.result == 'changed'} ok{#else if d.result == 'refused'} bad{/if}">{#if d.result == 'unchanged'}not changed{#else if d.result == 'refused'}refused{#else if action == 'register'}registered{#else if action == 'block'}blocked{#else if action == 'unblock'}unblocked{#else if action == 'delete'}deleted{#else}changed{/if}</span> {d.note}</td></tr>{/for}</tbody>
+</table></div></section>
+{#else if count > 0}
+<section class="card{#if action == 'block' || action == 'delete'} vs-danger{/if} narrow-card"><form class="body vs-form" method="post" action="/devices-selected/{action}/run">
+  {#csrf /}
+  <input type="hidden" name="store" value="{store.id}"><input type="hidden" name="keep" value="{keep}">
+  {#if action == 'register'}
+  <div class="nas-scroll"><table>
+    <thead><tr><th>MAC</th><th>Name</th><th>Last refused</th></tr></thead>
+    <tbody>{#for d in fresh}<tr><td class="mono u-nowrap"><input type="hidden" name="name" value="{d.mac}">{d.mac}</td><td><input name="label" value="{d.label}" maxlength="200" aria-label="Name of {d.mac}" placeholder="optional"></td><td class="cert-wrap">{#if d.refused}{d.refused.lastText}<div class="muted cert-sub">{d.refused.nas}{#if d.refused.port} · {d.refused.port}{/if}</div>{#if d.refused.person}<div class="cert-sub field-problem">logs in as {d.refused.person} (802.1X): a phone or laptop, not a device</div>{/if}{#else}<span class="muted">—</span>{/if}</td></tr>{/for}</tbody>
+  </table></div>
+  {#else}
+  <div class="nas-scroll"><table>
+    <thead><tr><th>MAC</th><th>Name</th><th>Group</th><th>Status</th></tr></thead>
+    <tbody>{#for u in chosen}<tr><td class="mono u-nowrap"><input type="hidden" name="name" value="{u.name}">{u.macText}</td><td class="cert-wrap">{#if u.fullName}{u.fullName}{#else}<span class="muted">—</span>{/if}</td><td class="cert-wrap">{#if u.groups.isEmpty}<span class="muted">none</span>{#else}{u.groupsText}{/if}</td><td>{#if u.disabled}<span class="badge bad">blocked</span>{#else}<span class="badge ok">allowed</span>{/if}</td></tr>{/for}</tbody>
+  </table></div>
+  {/if}
+  {#if action == 'register'}
+  <label>Group<select name="group"><option value="">none</option>{#for g in groups}<option value="{g.name}"{#if group == g.name} selected{/if}>{g.choiceText}</option>{/for}</select>
+    <span class="note">for all of them: their VLAN and what they are sent</span></label>
+  {#else if action == 'group'}
+  <label>Group<select name="group" required><option value="">choose one</option><option value=","{#if group == ','} selected{/if}>none: take them out of their group</option>{#for g in groups}<option value="{g.name}"{#if group == g.name} selected{/if}>{g.choiceText}</option>{/for}</select>
+    <span class="note">replaces the group they have; applies from their next login</span></label>
+  {#else}
+  <ul><li>{#if action == 'block'}refused from their next MAC authentication; entries and groups are kept, and Unblock lets each in again{#else if action == 'unblock'}let in again from their next try, with the group they have{#else}their entries go; at its next try each shows up as not registered; the login log and accounting stay{/if}</li></ul>
+  {#if action == 'unblock'}{#else if canDisconnect}<label class="inline"><input type="checkbox" name="disconnect"> Also disconnect their open sessions now (CoA Disconnect-Request to the NAS)</label>{#else}<p class="note">Sessions already open stay open: the console has no CoA token to end them.</p>{/if}
+  {/if}
+  {#if ask}<label>Your password<input name="confirmPassword" type="password" autocomplete="current-password" required></label>
+  {#if needsCode}<label>Code from your app<input name="code" inputmode="numeric" autocomplete="one-time-code" required maxlength="11" spellcheck="false"></label>{/if}{/if}
+  <div class="vs-buttons"><button type="submit" class="btn {#if action == 'block' || action == 'delete'}danger{#else}primary{/if}">{#if action == 'register'}Register{#else if action == 'group'}Change the group of{#else if action == 'block'}Block{#else if action == 'unblock'}Unblock{#else}Delete{/if} {count} device{#if count != 1}s{/if}</button><a class="btn" href="/users/devices?store={store.id}{keep}">Cancel</a></div>
+  <p class="note">Each device gets an entry of its own in the audit log.</p>
+</form></section>
+{/if}
+{/include}

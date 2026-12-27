@@ -63,6 +63,12 @@ public class DeviceLog {
         return t.matches(MAC) ? t.replaceAll("[^0-9A-Fa-f]", "").toLowerCase(java.util.Locale.ROOT) : null;
     }
 
+    /** A name as the pages show it: a MAC address as {@code aa:bb:cc:dd:ee:ff}, any other name as it is. */
+    static String shown(String name) {
+        String hex = hex(name);
+        return hex == null ? name : colons(hex);
+    }
+
     static String colons(String hex) {
         StringBuilder b = new StringBuilder();
         for (int i = 0; i < 12; i += 2) {
@@ -165,6 +171,47 @@ public class DeviceLog {
             try (ResultSet r = st.executeQuery()) {
                 while (r.next()) {
                     out.put(r.getString(1), new Seen(r.getTimestamp(2).toInstant(), r.getString(3), r.getString(4)));
+                }
+            }
+        }
+        return out;
+    }
+
+    /**
+     * When and where each of {@code names} (devices as stored, never let in yet) was last refused as unknown in the last
+     * 30 days on {@code virtualServers}, in whatever notation the NAS sent it; empty without the log.
+     */
+    public Map<String, Seen> lastRefused(List<String> virtualServers, List<String> names) {
+        if (!db.available() || names.isEmpty() || virtualServers.isEmpty()) {
+            return Map.of();
+        }
+        try (Connection c = db.connection()) {
+            return lastRefused(c, virtualServers, names, Instant.now().minus(Duration.ofDays(30)));
+        } catch (SQLException e) {
+            db.failed("DeviceLog.lastRefused", e);
+            return Map.of();
+        }
+    }
+
+    static Map<String, Seen> lastRefused(Connection c, List<String> virtualServers, List<String> names, Instant since)
+            throws SQLException {
+        Map<String, String> byHex = new LinkedHashMap<>();
+        names.stream().filter(n -> hex(n) != null).forEach(n -> byHex.put(hex(n), n));
+        Map<String, Seen> out = new LinkedHashMap<>();
+        String sql = "SELECT DISTINCT ON (h) h, authdate, nas, nas_port_id FROM (SELECT regexp_replace(lower(username),"
+                + " '[^0-9a-f]', '', 'g') AS h, authdate, nas, nas_port_id FROM auth_log WHERE reply = 'Access-Reject'"
+                + " AND reason = 'user not in any store' AND authdate >= ? AND virtual_server = ANY(?) AND username ~ ?) r"
+                + " WHERE h = ANY(?) ORDER BY h, authdate DESC";
+        try (PreparedStatement st = c.prepareStatement(sql)) {
+            st.setQueryTimeout(5);
+            st.setTimestamp(1, Timestamp.from(since));
+            st.setArray(2, c.createArrayOf("text", virtualServers.toArray()));
+            st.setString(3, MAC);
+            st.setArray(4, c.createArrayOf("text", byHex.keySet().toArray()));
+            try (ResultSet r = st.executeQuery()) {
+                while (r.next()) {
+                    out.put(byHex.get(r.getString(1)),
+                            new Seen(r.getTimestamp(2).toInstant(), r.getString(3), r.getString(4)));
                 }
             }
         }

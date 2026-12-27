@@ -25,7 +25,7 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Several users of the list changed at once: added to a group, given an expiry, or disabled. Each is written, and
+ * Several users of the list changed at once: added to a group, given an expiry, disabled or enabled. Each is written, and
  * recorded in the audit log, on its own: one refused leaves the others changed, and the result says which.
  */
 @Path("/users-selected")
@@ -50,10 +50,16 @@ public class SelectedUsersResource {
     Template page;
 
     /** What became of one: changed, unchanged or refused, and why. */
-    public record Done(String name, String result, String note) {}
+    public record Done(String name, String result, String note) {
+
+        /** A device's name as the list shows it: {@code aa:bb:cc:dd:ee:ff}. */
+        public String macText() {
+            return DeviceLog.shown(name);
+        }
+    }
 
     @POST
-    @Path("{action:group|expiry|disable}")
+    @Path("{action:group|expiry|disable|enable}")
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     public TemplateInstance choose(@PathParam("action") String action, MultivaluedMap<String, String> f) {
         return form(action, f, null, false);
@@ -62,7 +68,7 @@ public class SelectedUsersResource {
     private TemplateInstance form(String action, MultivaluedMap<String, String> f, String problem, boolean ask) {
         Users.Store store = store(f);
         List<Users.User> chosen = store == null ? List.of() : chosen(store, f);
-        boolean confirm = ask || action.equals("disable") || !acting.actor().stepUpFresh(Instant.now());
+        boolean confirm = ask || everyTime(action) || !acting.actor().stepUpFresh(Instant.now());
         return base(store, action, f).data("chosen", chosen).data("done", List.of())
                 .data("groups", store == null ? List.of() : users.groupList(store.id()).groups().stream()
                         .filter(g -> !g.undefined()).map(Users.Group::name).toList())
@@ -85,7 +91,7 @@ public class SelectedUsersResource {
     }
 
     @POST
-    @Path("{action:group|expiry|disable}/run")
+    @Path("{action:group|expiry|disable|enable}/run")
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     public TemplateInstance run(@PathParam("action") String action, MultivaluedMap<String, String> f) {
         Users.Store store = store(f);
@@ -105,9 +111,9 @@ public class SelectedUsersResource {
         String what = switch (action) {
             case "group" -> "add " + chosen.size() + " users to group " + group;
             case "expiry" -> "set the expiry of " + chosen.size() + " users to " + day;
-            default -> "disable " + chosen.size() + " users";
+            default -> action + " " + chosen.size() + " users";
         };
-        Acting.Confirmation you = action.equals("disable")
+        Acting.Confirmation you = everyTime(action)
                 ? acting.confirm(f.getFirst("confirmPassword"), f.getFirst("code"), what)
                 : acting.confirmUnlessRecent(f.getFirst("confirmPassword"), f.getFirst("code"), what);
         if (!you.ok()) {
@@ -127,27 +133,34 @@ public class SelectedUsersResource {
                 .data("unchanged", count(done, "unchanged")).data("refused", count(done, "refused"));
     }
 
+    /** Disable and Enable ask for the password every time, as for one user; the others when it was not typed lately. */
+    private static boolean everyTime(String action) {
+        return action.equals("disable") || action.equals("enable");
+    }
+
     private Done change(Operators.Actor actor, Users.Store store, Users.User u, String action, String group, String day) {
         UserForm was = UserForm.of(u);
         boolean there = switch (action) {
             case "group" -> u.groups().contains(group);
             case "expiry" -> day.equals(u.expiration());
-            default -> u.disabled();
+            case "disable" -> u.disabled();
+            default -> !u.disabled();
         };
         if (there) {
             return new Done(u.name(), "unchanged", switch (action) {
                 case "group" -> "already in it";
                 case "expiry" -> "expires that day already";
-                default -> "disabled already";
+                case "disable" -> "disabled already";
+                default -> "was not disabled";
             });
         }
         UserForm form = new UserForm(u.name(), was.fullName(), action.equals("group")
                 ? String.join(", ", java.util.stream.Stream.concat(u.groups().stream(), java.util.stream.Stream.of(group)).toList())
                 : was.groups(), was.logsInWith(), was.passwordWorksWith(), "", false,
-                action.equals("disable") || was.disabled(), action.equals("expiry") ? day : was.expiration(), was.loginTime(),
+                action.equals("disable") || was.disabled() && !action.equals("enable"), action.equals("expiry") ? day : was.expiration(), was.loginTime(),
                 was.simultaneousUse(), was.poolName(), was.replies());
         Users.Outcome o = users.replace(actor, store, was, form, u.version(), false,
-                (action.equals("disable") ? "Disabled user " : "Changed user ") + u.name());
+                (action.equals("disable") ? "Disabled user " : action.equals("enable") ? "Enabled user " : "Changed user ") + u.name());
         return o.ok() ? new Done(u.name(), "changed", "")
                 : new Done(u.name(), "refused", o.message() != null ? o.message() : Users.said(o));
     }

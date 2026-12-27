@@ -21,30 +21,34 @@
     </form>
     {#if listing.problem}<p class="notice warn">{listing.problem}</p>{/if}
     <h3 class="list-section">Registered <span class="muted">{listing.total}</span></h3>
+    {#if admin}<form method="post" action="/devices-selected/group" class="u-contents" data-picks>{#csrf /}<input type="hidden" name="store" value="{store.id}"><input type="hidden" name="keep" value="{keep}">
+    <div class="picked-bar" data-picked hidden><b data-picked-count></b><span class="spacer"></span><button type="submit" class="btn small" formaction="/devices-selected/group">Change group…</button><button type="submit" class="btn small danger" formaction="/devices-selected/block">Block…</button><button type="submit" class="btn small" formaction="/devices-selected/unblock">Unblock…</button><button type="submit" class="btn small danger" formaction="/devices-selected/delete">Delete…</button></div>{/if}
     <div class="nas-scroll"><table class="list-wraps">
-      <thead><tr><th>MAC</th><th>Name</th><th>Group</th><th>Status</th><th class="fold-col">Last seen</th></tr></thead>
+      <thead><tr>{#if admin}<th class="pick"><input type="checkbox" data-pick-all aria-label="Select every device on this page"></th>{/if}<th>MAC</th><th>Name</th><th>Group</th><th>Status</th><th class="fold-col">Last seen</th></tr></thead>
       <tbody>
       {#for u in listing.users}
-        <tr{#if chosen && chosen.name == u.name} class="selected"{/if}><td class="u-nowrap"><a class="mono" href="/users/devices?store={store.id}&amp;selected={u.name}">{u.macText}</a></td>
+        <tr{#if chosen && chosen.name == u.name} class="selected"{/if}>{#if admin}<td class="pick"><input type="checkbox" name="name" value="{u.name}" aria-label="Select {u.macText}"></td>{/if}<td class="u-nowrap"><a class="mono" href="/users/devices?store={store.id}&amp;selected={u.name}">{u.macText}</a></td>
           <td>{#if u.fullName}{u.fullName}{#else}<span class="muted">—</span>{/if}</td>
           <td class="cert-wrap">{#if u.groups.isEmpty}<span class="muted">none</span>{#else}{u.groupsText}{/if}</td>
           <td>{#if u.disabled}<span class="badge bad">blocked</span>{#else}<span class="badge ok">allowed</span>{/if}</td>
-          <td class="cert-wrap fold-col">{#if seen.get(u.name)}{seen.get(u.name).atText}<div class="muted cert-sub">{seen.get(u.name).nas}{#if seen.get(u.name).port} · {seen.get(u.name).port}{/if}</div>{#else}<span class="muted">not seen</span>{/if}</td></tr>
+          <td class="cert-wrap fold-col">{#if seen.get(u.name)}{seen.get(u.name).atText}<div class="muted cert-sub">{seen.get(u.name).nas}{#if seen.get(u.name).port} · {seen.get(u.name).port}{/if}</div>{#else}<span class="muted">not seen</span>{#if refusedBefore.get(u.name)}<div class="muted cert-sub">last refused {refusedBefore.get(u.name).atText} · {refusedBefore.get(u.name).nas}{#if refusedBefore.get(u.name).port} · {refusedBefore.get(u.name).port}{/if}</div>{/if}{/if}</td></tr>
       {/for}
-      {#if listing.users.isEmpty && !listing.problem}<tr><td colspan="5" class="muted">{#if q}No device matches. <a href="/users/devices?store={store.id}">Show them all</a>{#else}No devices yet: <b>+ Add device</b> registers the first, or one refused shows up here by itself.{/if}</td></tr>{/if}
+      {#if listing.users.isEmpty && !listing.problem}<tr><td colspan="{#if admin}6{#else}5{/if}" class="muted">{#if q}No device matches. <a href="/users/devices?store={store.id}">Show them all</a>{#else}No devices yet: <b>+ Add device</b> registers the first, or one refused shows up here by itself.{/if}</td></tr>{/if}
       </tbody>
-    </table></div>
+    </table></div>{#if admin}</form>{/if}
     {#if !refused.isEmpty}<h3 class="list-section u-bt">Refused, not registered <span class="muted">{refused.size} in the last 7 days</span></h3>
+    {#if admin}<form method="post" action="/devices-selected/register" class="u-contents" data-picks>{#csrf /}<input type="hidden" name="store" value="{store.id}"><input type="hidden" name="keep" value="{keep}">
+    <div class="picked-bar" data-picked hidden><b data-picked-count></b><span class="spacer"></span><button type="submit" class="btn small" formaction="/devices-selected/register">Register…</button></div>{/if}
     <div class="nas-scroll"><table class="list-wraps">
-      <thead><tr><th>MAC</th><th>Status</th><th>Last refused</th></tr></thead>
+      <thead><tr>{#if admin}<th class="pick"><input type="checkbox" data-pick-all aria-label="Select every refused device on this page"></th>{/if}<th>MAC</th><th>Status</th><th>Last refused</th></tr></thead>
       <tbody>
       {#for r in refused}
-        <tr><td class="mono">{r.macText}</td>
+        <tr>{#if admin}<td class="pick">{#if !r.person}<input type="checkbox" name="name" value="{r.macText}" aria-label="Select {r.macText}">{/if}</td>{/if}<td class="mono">{r.macText}</td>
           <td><span class="badge warn">not registered</span>{#if r.person}<div class="muted cert-sub">logs in as <b>{r.person}</b> (802.1X): a phone or laptop, not a device to register</div>{#else if admin} <a class="btn small" href="/users/devices/new?store={store.id}&amp;mac={r.macText}">Register</a>{/if}</td>
           <td class="cert-wrap">refused {r.times}× · {r.lastText}<div class="muted cert-sub">{r.nas}{#if r.port} · {r.port}{/if} · {r.virtualServer}</div></td></tr>
       {/for}
       </tbody>
-    </table></div>{/if}
+    </table></div>{#if admin}</form>{/if}{/if}
     <div class="table-foot">{listing.total} device{#if listing.total != 1}s{/if}<span class="spacer"></span>Refused MACs come from the virtual servers that ask this store.</div>
   </section>
 
@@ -57,7 +61,7 @@
     <div class="body vs-form">
       <dl class="facts">
         {#if chosen.macText != chosen.name}<dt>Kept as</dt><dd class="mono">{chosen.name}</dd>{/if}
-        <dt>Last seen</dt><dd>{#if seen.get(chosen.name)}{seen.get(chosen.name).atText} on {seen.get(chosen.name).nas}{#if seen.get(chosen.name).port}, port {seen.get(chosen.name).port}{/if}{#else}not seen yet{/if}</dd>
+        <dt>Last seen</dt><dd>{#if seen.get(chosen.name)}{seen.get(chosen.name).atText} on {seen.get(chosen.name).nas}{#if seen.get(chosen.name).port}, port {seen.get(chosen.name).port}{/if}{#else}not seen yet{#if refusedBefore.get(chosen.name)}; last refused {refusedBefore.get(chosen.name).atText} on {refusedBefore.get(chosen.name).nas}{#if refusedBefore.get(chosen.name).port}, port {refusedBefore.get(chosen.name).port}{/if}{/if}{/if}</dd>
         <dt>Active sessions</dt><dd>{#if online.isEmpty}none{#else}{online.size} — {#for s in online}{s.nas} since {s.startedShort}{#if s_hasNext}, {/if}{/for}{/if} · <a href="/sessions?q={chosen.name}">Active sessions →</a></dd>
       </dl>
       <div><h3>What this device gets</h3>{#include user-gets /}

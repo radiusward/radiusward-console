@@ -81,7 +81,7 @@ class DevicesPageTest {
                 "a device has a name, not a full name");
 
         String block = get(ada, "/users/001ba944207f/disable?store=staff");
-        assertTrue(block.contains("Block <span class=\"mono\">001ba944207f</span>?")
+        assertTrue(block.contains("Block <span class=\"mono\">00:1b:a9:44:20:7f</span>?")
                 && block.contains("refused from its next MAC authentication")
                 && block.contains("href=\"/users/devices?store=staff&amp;selected=001ba944207f\""), block);
         post(ada).formParam("store", "staff").formParam("confirmPassword", "ada").when()
@@ -90,7 +90,7 @@ class DevicesPageTest {
         String sent = FakeUsers.USER_WRITES.getLast();
         assertTrue(sent.contains("\"disabled\":\"true\"") && sent.contains("\"logsInWith\":\"mac\""), sent);
         assertTrue(get(ada, "/users/devices?store=staff&done=device-disabled&name=001ba944207f")
-                .contains("Device 001ba944207f blocked"));
+                .contains("Device 00:1b:a9:44:20:7f blocked"));
 
         post(ada).formParam("store", "staff").formParam("confirmPassword", "ada").when()
                 .post("/users/001ba944207f/delete").then().statusCode(303)

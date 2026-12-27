@@ -133,4 +133,27 @@ class SelectedUsersPageTest {
                 .orElseThrow().kind());
         two(session("vera")).when().post("/users-selected/disable/run").then().statusCode(403);
     }
+
+    @Test
+    void enablingLetsThoseDisabledInAgainAndAsksForThePasswordEveryTime() {
+        FakeUsers.USERS.get("c.novak").put("disabled", true).put("expiration", "2099-12-31");
+        String ada = session("ada");
+        assertTrue(get(ada, "/users").contains("formaction=\"/users-selected/enable\""));
+        two(ada).formParam("group", "contractors").formParam("confirmPassword", "ada").when()
+                .post("/users-selected/group/run").then().statusCode(200);
+        String form = two(ada).when().post("/users-selected/enable").then().statusCode(200).extract().asString();
+        assertTrue(form.contains("Enable 2 users") && form.contains("name=\"confirmPassword\"")
+                && !form.contains("name=\"disconnect\"") && !form.contains("vs-danger"), form);
+        two(ada).when().post("/users-selected/enable/run").then().statusCode(200);
+        assertTrue(FakeUsers.USER_WRITES.isEmpty(), "not without the password");
+        String done = two(ada).formParam("confirmPassword", "ada").when().post("/users-selected/enable/run").then()
+                .statusCode(200).extract().asString();
+        assertTrue(done.contains("<b>1</b> enabled") && done.contains("1 not changed") && done.contains("was not disabled"), done);
+        assertFalse(FakeUsers.USERS.get("c.novak").getBoolean("disabled"));
+        assertEquals("contractors", FakeUsers.USERS.get("c.novak").getString("groups"));
+        assertEquals("2099-12-31", FakeUsers.USERS.get("c.novak").getString("expiration"), "the rest stays");
+        AuditEntry entry = audit.recent(20).stream().filter(e -> "c.novak".equals(e.objectId())).findFirst().orElseThrow();
+        assertEquals("Enabled user c.novak", entry.sentence());
+        assertEquals(AuditEntry.Kind.SECURITY, entry.kind());
+    }
 }

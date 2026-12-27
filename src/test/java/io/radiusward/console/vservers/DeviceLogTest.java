@@ -65,6 +65,10 @@ class DeviceLogTest {
                 DeviceLog.Seen seen = DeviceLog.lastSeen(c, List.of("001ba944207f")).get("001ba944207f");
                 assertEquals("access-sw-3", seen.nas());
                 assertEquals(Instant.parse("2026-12-24T10:40:00Z"), seen.at(), "the last accept, not the reject");
+                assertEquals(Map.of("00:0D:7C:22:41:B3", new DeviceLog.Seen(Instant.parse("2026-12-24T10:39:00Z"),
+                        "access-sw-5", "Gi1/0/12")), DeviceLog.lastRefused(c, List.of("default"),
+                        List.of("00:0D:7C:22:41:B3", "aabbccddeeff", "aabbcc001122"), Instant.parse("2026-12-20T00:00:00Z")),
+                        "the latest, by the name as stored; not a guest portal's, nor a wrong password");
             }
         } finally {
             TestDatabase.sql(db, "DROP SCHEMA IF EXISTS device_log_test CASCADE");

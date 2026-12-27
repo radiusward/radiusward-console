@@ -92,7 +92,7 @@ public class DevicesResource {
         Set<String> registered = listing.users().stream().map(u -> DeviceLog.hex(u.name()))
                 .filter(java.util.Objects::nonNull).collect(Collectors.toSet());
         List<DeviceLog.Refused> refused = store == null || (q != null && !q.isBlank()) ? List.of()
-                : log.refused(store.virtualServers(), registered, 7, 20);
+                : log.refused(store.virtualServers(), registered, 7, 50);
         Map<String, DeviceLog.Seen> seen = log.lastSeen(listing.users().stream().map(Users.User::name).toList());
         Users.User chosen = store == null || selected == null ? null : users.one(store.id(), selected).orElse(null);
         return page.data("ask", false).data("fresh", acting.actor().stepUpFresh(Instant.now()))
@@ -101,12 +101,14 @@ public class DevicesResource {
                 .data("typedGroup", chosen == null || chosen.groups().isEmpty() ? "" : chosen.groups().getFirst())
                 .data("tabs", storeTabs.of(all, store, "devices")).data("all", all).data("store", store).data("listing", listing).data("refused", refused)
                 .data("seen", seen).data("chosen", chosen)
+                .data("refusedBefore", store == null ? Map.of() : log.lastRefused(store.virtualServers(), listing.users().stream()
+                        .map(Users.User::name).filter(n -> !seen.containsKey(n)).toList()))
                 .data("gets", chosen == null ? null : UserGets.of(chosen, users.groupList(store.id()).groups()))
                 .data("online", chosen == null ? List.of() : people.online(chosen.name()))
                 .data("groups", store == null ? List.of() : users.groups(store.id()))
-                .data("q", q == null ? "" : q)
+                .data("q", q == null ? "" : q).data("keep", q == null || q.isBlank() ? "" : "&q=" + enc(q.strip()))
                 .data("done", done == null || !DONE.containsKey(done) ? null
-                        : DONE.get(done).replace("{n}", name == null ? "" : name) + (note == null ? "" : " " + note))
+                        : DONE.get(done).replace("{n}", name == null ? "" : DeviceLog.shown(name)) + (note == null ? "" : " " + note))
                 .data("problem", problem == null || problem.isBlank() ? null : problem).data("admin", identity.hasRole(Roles.ADMIN))
                 .data("operator", identity.hasRole(Roles.OPERATOR));
     }

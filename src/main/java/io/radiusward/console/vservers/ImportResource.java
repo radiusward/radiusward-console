@@ -67,7 +67,12 @@ public class ImportResource {
     Template page;
 
     /** What one row became: added (with a password generated, or none), already there, or refused and why. */
-    public record Done(int line, String name, String result, String problem) {}
+    public record Done(int line, String name, String result, String problem) {
+
+        public String macText() {
+            return DeviceLog.shown(name);
+        }
+    }
 
     private static Users.Store chosen(Users.Stores all, String id) {
         return all.writable().stream().filter(s -> s.id().equals(id)).findFirst()
