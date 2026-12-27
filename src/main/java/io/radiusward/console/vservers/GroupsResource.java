@@ -104,7 +104,8 @@ public class GroupsResource {
         return page.data("ask", false).data("needsCode", edit && admin && acting.needsCode()).data("editing", edit && admin).data("members", members)
                 .data("gets", chosen == null ? null : UserGets.ofGroup(chosen)).data("changes", chosen == null ? Map.of() : GroupForm.changes(GroupForm.of(chosen), f))
                 .data("warnings", chosen == null ? List.of() : poolCheck.warnings(List.of(f.poolName()), store))
-                .data("tabs", storeTabs.of(all, store, "groups")).data("all", all).data("store", store)
+                .data("tabs", storeTabs.of(all, store, "groups",
+                        store == null || groups.problem() != null ? -1 : groups.groups().size())).data("all", all).data("store", store)
                 .data("groups", groups).data("chosen", chosen).data("f", f).data("problems", problems)
                 .data("admin", admin);
     }

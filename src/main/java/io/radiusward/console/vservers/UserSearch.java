@@ -53,7 +53,7 @@ public class UserSearch {
                         u.enabled() ? "" : "disabled in the directory", "bad",
                         LastLogins.newer(last.of(u.name()), last.of(u.principal())), last.known(), "", href(s, q, u.name()))));
             } else {
-                Users.Listing l = users.list(s.id(), q, "", MOST, null);
+                Users.Listing l = users.uncounted(s.id(), q, "", MOST, null);
                 note(notes, s, l.problem(), l.next() != null);
                 LastLogins.Found last = last(s, l.users().stream().map(Users.User::name));
                 l.users().forEach(u -> rows.add(new Row(s.name(), u.name(), u.fullName(), u.groupsText(),

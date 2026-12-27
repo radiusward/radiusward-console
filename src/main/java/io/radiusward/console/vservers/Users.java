@@ -491,7 +491,16 @@ public class Users {
 
     /** {@code kind}: people, devices, or empty for both. */
     public Listing list(String store, String q, String group, String kind, int limit, String after) {
-        Answer a = send(() -> api.list(store, q, group, kind, limit, after));
+        return list(store, q, group, kind, limit, after, true);
+    }
+
+    /** As {@link #list} of people, without how many there are: counting a large store takes longer than a page of it. */
+    public Listing uncounted(String store, String q, String group, int limit, String after) {
+        return list(store, q, group, "people", limit, after, false);
+    }
+
+    private Listing list(String store, String q, String group, String kind, int limit, String after, boolean counted) {
+        Answer a = send(() -> api.list(store, q, group, kind, limit, after, counted ? null : "false"));
         if (a.problem() != null) {
             return new Listing(List.of(), 0, null, a.problem());
         }
@@ -510,20 +519,34 @@ public class Users {
         return new Listing(List.copyOf(out), o.getLong("total", 0L), o.getString("next"), null);
     }
 
-    /** A store's people read whole for the quick filters, {@link #MOST} at most; {@code more}: it has more. */
-    public record Everyone(List<User> users, boolean more) {}
+    /**
+     * A store's people read whole for the quick filters, {@link #MOST} at most; {@code more}: it has more, {@code total}
+     * in all. {@code problem}: why none could be read.
+     */
+    public record Everyone(List<User> users, boolean more, long total, String problem) {
+
+        static final Everyone NONE = new Everyone(List.of(), false, 0, null);
+
+        /** The first page of them. */
+        Listing first(int size) {
+            boolean next = more || users.size() > size;
+            List<User> page = users.subList(0, Math.min(size, users.size()));
+            return new Listing(page, total, next && !page.isEmpty() ? page.getLast().name() : null, problem);
+        }
+    }
 
     static final int MOST = 2000;
 
     public Everyone everyone(String store, String q, String group) {
-        List<User> out = new ArrayList<>();
-        String after = null;
-        do {
-            Listing l = list(store, q, group, 500, after);
+        Listing first = list(store, q, group, 500, null);
+        List<User> out = new ArrayList<>(first.users());
+        String after = first.next();
+        while (after != null && out.size() < MOST) {
+            Listing l = uncounted(store, q, group, 500, after);
             out.addAll(l.users());
             after = l.problem() != null || l.users().isEmpty() ? null : l.next();
-        } while (after != null && out.size() < MOST);
-        return new Everyone(List.copyOf(out), after != null);
+        }
+        return new Everyone(List.copyOf(out), after != null, first.total(), first.problem());
     }
 
     public Optional<User> one(String store, String name) {

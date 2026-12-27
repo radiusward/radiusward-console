@@ -106,6 +106,26 @@ class UsersActivityDatabaseTest {
     }
 
     @Test
+    void theServersIndexChangesHowLoginsAreReadAndNotWhatIsFound() throws Exception {
+        java.util.List<String> names = java.util.List.of("J.Meyer", "j.meyer", "m.novak", "c.dupont@example.org", "nobody");
+        java.util.List<String> servers = java.util.List.of("default", "harbour");
+        try (Connection c = DriverManager.getConnection(System.getenv("CONSOLE_TEST_DB_URL"),
+                System.getenv("CONSOLE_TEST_DB_USER"), System.getenv("CONSOLE_TEST_DB_PASSWORD"));
+                Statement s = c.createStatement()) {
+            s.execute("SET search_path TO " + SCHEMA);
+            c.setAutoCommit(false); // the index goes with the rollback
+            LastLogins.Found without = LastLogins.read(c, names, servers);
+            assertEquals("ap-new", without.of("j.meyer").nas());
+            assertEquals("ap-bad", without.of("j.meyer").refusedNas());
+            assertEquals(java.util.Set.of("j.meyer", "c.dupont@example.org"), without.byName().keySet());
+            s.execute("CREATE INDEX auth_log_user_login ON auth_log (lower(username), reply, authdate DESC)");
+            assertTrue(LastLogins.indexed(c), "as the servers build it (ADR 0058)");
+            assertEquals(without, LastLogins.read(c, names, servers));
+            c.rollback();
+        }
+    }
+
+    @Test
     void neverLoggedInIsAFilter() {
         String page = get(session("vera"), "/users?show=never");
         assertTrue(page.contains(">Never logged in 1</a>") && page.contains(">m.novak</a>"), page);

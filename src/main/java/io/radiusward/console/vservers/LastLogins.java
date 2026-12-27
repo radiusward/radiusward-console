@@ -95,13 +95,19 @@ public class LastLogins {
     static Found read(Connection c, Collection<String> names, List<String> virtualServers) throws SQLException {
         LoginLog.Columns cols = LoginLog.columns(c);
         Map<String, Last> out = new HashMap<>();
-        String sql = "SELECT DISTINCT ON (u, reply) lower(username) AS u, reply, authdate, nas, reason FROM auth_log"
-                + " WHERE reply IN ('Access-Accept', 'Access-Reject') AND " + cols.logins()
-                + " AND virtual_server = ANY(?) AND lower(username) = ANY(?) ORDER BY u, reply, authdate DESC";
+        String theirs = " reply IN ('Access-Accept', 'Access-Reject') AND " + cols.logins() + " AND virtual_server = ANY(?)";
+        // joined with the names, not "= ANY(names)": for that PostgreSQL may compare every entry with every name
+        String sql = indexed(c)
+                ? "SELECT n.name, l.reply, l.authdate, l.nas, l.reason FROM unnest(?) n(name)"
+                        + " CROSS JOIN (VALUES ('Access-Accept'), ('Access-Reject')) r(result)"
+                        + " CROSS JOIN LATERAL (SELECT reply, authdate, nas, reason FROM auth_log WHERE lower(username) = n.name"
+                        + " AND reply = r.result AND" + theirs + " ORDER BY authdate DESC LIMIT 1) l ORDER BY 1, 2"
+                : "SELECT DISTINCT ON (n.name, reply) n.name, reply, authdate, nas, reason FROM unnest(?) n(name)"
+                        + " JOIN auth_log ON lower(username) = n.name WHERE" + theirs + " ORDER BY n.name, reply, authdate DESC";
         try (PreparedStatement st = c.prepareStatement(sql)) {
             st.setQueryTimeout(5);
-            st.setArray(1, c.createArrayOf("text", virtualServers.toArray()));
-            st.setArray(2, c.createArrayOf("text", names.stream().map(n -> n.toLowerCase(Locale.ROOT)).toArray()));
+            st.setArray(1, c.createArrayOf("text", names.stream().map(n -> n.toLowerCase(Locale.ROOT)).distinct().toArray()));
+            st.setArray(2, c.createArrayOf("text", virtualServers.toArray()));
             try (ResultSet r = st.executeQuery()) {
                 while (r.next()) {
                     Instant at = r.getTimestamp(3).toInstant();
@@ -117,6 +123,19 @@ public class LastLogins {
                 ResultSet r = st.executeQuery()) {
             r.next();
             return new Found(Map.copyOf(out), true, r.getTimestamp(1) == null ? null : r.getTimestamp(1).toInstant());
+        }
+    }
+
+    /**
+     * Whether the log has the servers' index by user (ADR 0058, amended): one look per user and result then, however long
+     * the log is. Without it that would read the log for each.
+     */
+    static boolean indexed(Connection c) throws SQLException {
+        try (PreparedStatement st = c.prepareStatement("SELECT EXISTS (SELECT 1 FROM pg_index WHERE indrelid ="
+                + " to_regclass('auth_log') AND indisvalid AND pg_get_indexdef(indexrelid)"
+                + " LIKE '%(lower(username), reply, authdate DESC)')");
+                ResultSet r = st.executeQuery()) {
+            return r.next() && r.getBoolean(1);
         }
     }
 }

@@ -42,19 +42,27 @@ public class StoreTabs {
 
     /** {@code kind}: people, devices or groups; a directory has people only. */
     public List<Tab> of(Users.Stores all, Users.Store selected, String kind) {
+        return of(all, selected, kind, -1);
+    }
+
+    /** {@code known}: how many the selected store has, when the page has counted them already; else negative. */
+    public List<Tab> of(Users.Stores all, Users.Store selected, String kind, long known) {
         String path = kind.equals("people") ? "/users" : "/users/" + kind;
         return all.stores().stream().map(s -> s.readOnly() && !kind.equals("people")
                 ? new Tab(s.name() + " · directory, people only", null, false)
-                : new Tab(text(s, kind), path + "?store="
+                : new Tab(text(s, kind, selected != null && s.id().equals(selected.id()) ? known : -1), path + "?store="
                 + java.net.URLEncoder.encode(s.id(), java.nio.charset.StandardCharsets.UTF_8),
                 selected != null && s.id().equals(selected.id()))).toList();
     }
 
-    private String text(Users.Store s, String kind) {
+    private String text(Users.Store s, String kind, long known) {
         if (s.readOnly()) {
             String count = directoryCount(s);
             return s.name() + (s.directory() ? " · directory, read-only" : " · read-only")
                     + (count.isEmpty() ? "" : " · " + count);
+        }
+        if (known >= 0) {
+            return s.name() + " · " + count(known, kind.equals("people") ? "user" : kind.substring(0, kind.length() - 1));
         }
         if (kind.equals("groups")) {
             Users.Groups g = users.groupList(s.id());
