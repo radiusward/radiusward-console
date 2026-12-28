@@ -467,6 +467,34 @@ class BrowserScriptTest {
         }
     }
 
+    /** Two long lists in one card: each bar is held as long as its own list, and never covers the other. */
+    @Test
+    void theBarsOfTheTwoDeviceListsDoNotCoverEachOther() throws Exception {
+        try {
+            for (int i = 10; i < 22; i++) {
+                sql("INSERT INTO auth_log (authdate, nas, username, calling_station_id, reply, reason) VALUES"
+                        + " (now(), 'ap-hall-03', '0000bc0000" + i + "', NULL, 'Access-Reject', 'user not in any store')");
+                FakeUsers.USERS.put("001ba94430" + i, new io.vertx.core.json.JsonObject().put("name", "001ba94430" + i)
+                        .put("groups", "").put("device", true).put("password", "none").put("logsInWith", "mac").put("version", 1L));
+            }
+            go("/users/devices?store=staff");
+            String registered = "form[action$='/group']";
+            String refused = "form[action$='/register']";
+            page.check(registered + " [data-pick-all]");
+            page.check(refused + " [data-pick-all]");
+            staysInReach(registered);
+            staysInReach(refused);
+            page.setViewportSize(1280, 300);
+            assertEquals(java.util.List.of(), page.evaluate("() => { const covered = [];"
+                    + " for (let y = 0; y < document.documentElement.scrollHeight; y += 15) { scrollTo(0, y);"
+                    + " const [a, b] = [...document.querySelectorAll('.picked-bar')].map(x => x.getBoundingClientRect());"
+                    + " if (a.bottom > b.top + 1) covered.push(y); } return covered; }"), "scrolled this far, one covers the other");
+        } finally {
+            sql("DELETE FROM auth_log WHERE username LIKE '0000bc00%'");
+            FakeUsers.USERS.keySet().removeIf(n -> n.startsWith("001ba94430"));
+        }
+    }
+
     /** A device registered on a later page of the list is not among the refused, whatever notation the store keeps. */
     @Test
     void aDeviceOnALaterPageIsNotShownAsUnregistered() throws Exception {
@@ -590,12 +618,7 @@ class BrowserScriptTest {
             page.setViewportSize(width, 900);
             fits("NAS clients, ticked, at " + width);
         }
-        page.setViewportSize(1280, 260); // a list longer than the window
-        page.evaluate("() => document.querySelector('tbody tr:last-child .pick input').scrollIntoView({block: 'end'})");
-        assertEquals(true, page.evaluate("() => { const b = document.querySelector('.picked-bar'), r = b.getBoundingClientRect(),"
-                + " d = [...b.querySelectorAll('button')].pop().getBoundingClientRect();"
-                + " return scrollY > r.height && r.top >= 0 && r.bottom <= innerHeight"
-                + " && b.contains(document.elementFromPoint(d.x + 3, d.y + 3)); }"), "the bar stays in reach");
+        staysInReach("form[action^='/nas-selected']");
         page.evaluate("() => { document.querySelector('form[data-picks]').dataset.most = '11'; }");
         page.uncheck("tbody .pick input >> nth=0");
         assertTrue(page.isEnabled(".picked-bar button:has-text('Delete…')"), "as many as are taken at once");
@@ -651,6 +674,7 @@ class BrowserScriptTest {
             page.setViewportSize(width, 900);
             fits("Active sessions, ticked, at " + width);
         }
+        staysInReach("form[action^='/sessions-selected']");
         page.uncheck("[aria-label='Select every session on this page']");
         assertTrue(page.isVisible(".sessions-bulk"), "what acts on the whole list");
         page.check("[aria-label='Select every session on this page']");
@@ -698,6 +722,19 @@ class BrowserScriptTest {
                 + " return r && r.top >= 0 && r.bottom <= innerHeight; }", selector,
                 new com.microsoft.playwright.Page.WaitForFunctionOptions().setTimeout(3_000));
         assertTrue(page.isVisible(selector), what);
+    }
+
+    /** In a low window, at the list's last row, its bar is still there to be clicked. */
+    private void staysInReach(String form) {
+        page.setViewportSize(1280, 200);
+        page.locator(form + " tbody tr").last().evaluate("r => r.scrollIntoView({block: 'end'})");
+        assertEquals("above the window, bar in reach", page.locator(form).evaluate("f => { const b = f.querySelector('.picked-bar'),"
+                + " r = b.getBoundingClientRect(), d = [...b.querySelectorAll('button')].pop().getBoundingClientRect();"
+                + " const head = f.querySelector('thead').getBoundingClientRect();"
+                + " return (head.bottom < 0 ? 'above the window, ' : 'the list is too short, ')"
+                + " + (r.top >= 0 && r.bottom <= innerHeight && b.contains(document.elementFromPoint(d.x + 3, d.y + 3))"
+                + " ? 'bar in reach' : 'bar out of reach'); }"), form);
+        page.setViewportSize(1280, 900);
     }
 
     private void fits(String what) {
