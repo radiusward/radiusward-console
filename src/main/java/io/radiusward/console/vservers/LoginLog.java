@@ -1020,10 +1020,6 @@ public class LoginLog {
     /** Repeats grouped: one user's (or device's) attempts with one result and reason, the newest of them shown. */
     public record Group(Login latest, long count, Instant first) {
 
-        public String firstText() {
-            return Times.clockOrDay(first);
-        }
-
         /** First – last, the date written once: {@code 21 Dec 15:13:00 – 16:59:40}, today's without a date. */
         public String rangeText() {
             java.time.ZoneId z = Times.zone();

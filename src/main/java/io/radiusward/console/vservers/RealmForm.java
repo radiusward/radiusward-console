@@ -45,11 +45,11 @@ public record RealmForm(
     public record Home(String address, String transport, String secret, String certificate, String ca) {
 
         public Home {
-            transport = "tls".equals(trim(transport)) ? "tls" : "udp";
-            address = withPort(trim(address), "tls".equals(transport) ? 2083 : 1812);
+            transport = "tls".equals(Texts.strip(transport)) ? "tls" : "udp";
+            address = withPort(Texts.strip(address), "tls".equals(transport) ? 2083 : 1812);
             secret = secret == null ? "" : secret;
-            certificate = stored(trim(certificate)); // the form sends the name, settings keep db:<name>
-            ca = stored(trim(ca));
+            certificate = stored(Texts.strip(certificate)); // the form sends the name, settings keep db:<name>
+            ca = stored(Texts.strip(ca));
         }
 
         public boolean tls() {
@@ -104,10 +104,10 @@ public record RealmForm(
     }
 
     public RealmForm {
-        virtualServer = trim(virtualServer);
-        name = trim(name).toLowerCase(Locale.ROOT);
-        type = "load-balance".equals(trim(type)) ? "load-balance" : "failover";
-        operatorName = trim(operatorName);
+        virtualServer = Texts.strip(virtualServer);
+        name = Texts.strip(name).toLowerCase(Locale.ROOT);
+        type = "load-balance".equals(Texts.strip(type)) ? "load-balance" : "failover";
+        operatorName = Texts.strip(operatorName);
         List<Home> filled = new ArrayList<>(homes == null ? List.of() : homes);
         while (filled.size() < HOMES) {
             filled.add(new Home("", "udp", "", "", ""));
@@ -405,9 +405,5 @@ public record RealmForm(
     String summary() {
         return name + " to " + filled().stream().map(Home::address).toList()
                 + (filled().size() > 1 ? " (" + type + ")" : "");
-    }
-
-    private static String trim(String s) {
-        return s == null ? "" : s.trim();
     }
 }

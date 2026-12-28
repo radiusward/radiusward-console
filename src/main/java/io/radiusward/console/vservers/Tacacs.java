@@ -243,8 +243,8 @@ public class Tacacs {
         List<DeviceGroup> groups = new ArrayList<>();
         for (Object x : o.getJsonArray("deviceGroups", new JsonArray())) {
             JsonObject g = (JsonObject) x;
-            groups.add(new DeviceGroup(g.getString("name", ""), g.getInteger("line", 0), strings(g.getJsonArray("members")),
-                    strings(g.getJsonArray("devices"))));
+            groups.add(new DeviceGroup(g.getString("name", ""), g.getInteger("line", 0), Texts.strings(g.getJsonArray("members")),
+                    Texts.strings(g.getJsonArray("devices"))));
         }
         List<CommandSet> sets = new ArrayList<>();
         for (Object x : o.getJsonArray("commandSets", new JsonArray())) {
@@ -264,14 +264,6 @@ public class Tacacs {
                     d.getString("virtualServer", "default"), d.getBoolean("anyonePermitted", true)));
         }
         return new Rules(List.copyOf(rules), List.copyOf(groups), List.copyOf(sets), List.copyOf(devices), null);
-    }
-
-    private static List<String> strings(JsonArray a) {
-        List<String> out = new ArrayList<>();
-        if (a != null) {
-            a.forEach(v -> out.add(String.valueOf(v)));
-        }
-        return List.copyOf(out);
     }
 
     /** The rules file's text as it runs and its SHA-256; {@code null} when the servers do not give it. */
@@ -317,7 +309,7 @@ public class Tacacs {
             }
             JsonObject o = new JsonObject(text);
             return new Check(o.getBoolean("permitted", false), o.getInteger("line", 0), o.getString("reason"),
-                    o.getString("groupsFrom"), strings(o.getJsonArray("groups")), o.getString("commandSet"),
+                    o.getString("groupsFrom"), Texts.strings(o.getJsonArray("groups")), o.getString("commandSet"),
                     o.getString("pattern"), o.getInteger("priv-lvl"), o.getInteger("timeout"), null, java.util.Map.of(),
                     o.getString("knownIn"));
         } catch (ProcessingException e) {

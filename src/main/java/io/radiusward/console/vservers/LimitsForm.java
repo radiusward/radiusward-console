@@ -32,12 +32,12 @@ public record LimitsForm(List<Counter> counters, String rules, String rulesReloa
     public record Counter(String name, String check, String kind, String reset, String reply, String query) {
 
         public Counter {
-            name = trim(name);
-            check = trim(check);
-            kind = trim(kind).isEmpty() ? "time" : trim(kind);
-            reset = trim(reset).isEmpty() ? "daily" : trim(reset);
-            reply = trim(reply);
-            query = trim(query);
+            name = Texts.strip(name);
+            check = Texts.strip(check);
+            kind = Texts.strip(kind).isEmpty() ? "time" : Texts.strip(kind);
+            reset = Texts.strip(reset).isEmpty() ? "daily" : Texts.strip(reset);
+            reply = Texts.strip(reply);
+            query = Texts.strip(query);
         }
 
         boolean blank() {
@@ -50,10 +50,10 @@ public record LimitsForm(List<Counter> counters, String rules, String rulesReloa
     }
 
     public LimitsForm {
-        rules = trim(rules);
-        rulesReload = trim(rulesReload);
-        sqlUrl = trim(sqlUrl);
-        sqlUser = trim(sqlUser);
+        rules = Texts.strip(rules);
+        rulesReload = Texts.strip(rulesReload);
+        sqlUrl = Texts.strip(sqlUrl);
+        sqlUser = Texts.strip(sqlUser);
         sqlPassword = sqlPassword == null ? "" : sqlPassword;
     }
 
@@ -183,10 +183,10 @@ public record LimitsForm(List<Counter> counters, String rules, String rulesReloa
                 out.put(p + "query", c.query());
             }
         }
-        put(out, "auth.rules", rules);
-        put(out, "auth.rules.reload.interval", rulesReload);
-        put(out, "auth.counter.sql.url", sqlUrl);
-        put(out, "auth.counter.sql.user", sqlUser);
+        Texts.put(out, "auth.rules", rules);
+        Texts.put(out, "auth.rules.reload.interval", rulesReload);
+        Texts.put(out, "auth.counter.sql.url", sqlUrl);
+        Texts.put(out, "auth.counter.sql.user", sqlUser);
         return out;
     }
 
@@ -199,12 +199,6 @@ public record LimitsForm(List<Counter> counters, String rules, String rulesReloa
             out.put(SQL_PASSWORD, null);
         }
         return out;
-    }
-
-    private static void put(Map<String, String> m, String key, String value) {
-        if (!value.isEmpty()) {
-            m.put(key, value);
-        }
     }
 
     static List<String> names(String list) {
@@ -220,9 +214,5 @@ public record LimitsForm(List<Counter> counters, String rules, String rulesReloa
     private static String first(Map<String, List<String>> f, String key) {
         List<String> v = f.get(key);
         return v == null || v.isEmpty() ? "" : v.getFirst();
-    }
-
-    private static String trim(String s) {
-        return s == null ? "" : s.strip();
     }
 }

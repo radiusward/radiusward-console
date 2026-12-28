@@ -19,17 +19,17 @@ public record UserForm(String name, String fullName, String groups, String logsI
         String simultaneousUse, String poolName, String replies) {
 
     public UserForm {
-        name = trim(name);
-        fullName = trim(fullName);
-        groups = String.join(", ", List.of(trim(groups).split("\\s*,\\s*")).stream().filter(g -> !g.isBlank()).toList());
-        logsInWith = "certificate".equals(trim(logsInWith)) || "mac".equals(trim(logsInWith)) ? trim(logsInWith)
+        name = Texts.strip(name);
+        fullName = Texts.strip(fullName);
+        groups = String.join(", ", List.of(Texts.strip(groups).split("\\s*,\\s*")).stream().filter(g -> !g.isBlank()).toList());
+        logsInWith = "certificate".equals(Texts.strip(logsInWith)) || "mac".equals(Texts.strip(logsInWith)) ? Texts.strip(logsInWith)
                 : "password";
-        passwordWorksWith = "pap".equals(trim(passwordWorksWith)) ? "pap" : "peap";
+        passwordWorksWith = "pap".equals(Texts.strip(passwordWorksWith)) ? "pap" : "peap";
         password = password == null ? "" : password;
-        expiration = trim(expiration);
-        loginTime = trim(loginTime);
-        simultaneousUse = trim(simultaneousUse);
-        poolName = trim(poolName);
+        expiration = Texts.strip(expiration);
+        loginTime = Texts.strip(loginTime);
+        simultaneousUse = Texts.strip(simultaneousUse);
+        poolName = Texts.strip(poolName);
         replies = replies == null ? "" : replies.strip().replace("\r\n", "\n");
     }
 
@@ -109,9 +109,5 @@ public record UserForm(String name, String fullName, String groups, String logsI
 
     private static String or(String s) {
         return s == null || s.isEmpty() ? "none" : s;
-    }
-
-    private static String trim(String s) {
-        return s == null ? "" : s.strip();
     }
 }

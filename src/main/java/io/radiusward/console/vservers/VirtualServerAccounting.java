@@ -67,10 +67,6 @@ public class VirtualServerAccounting {
             return logins == null || logins.logins() == 0 ? 0 : Math.round(100.0 * logins.rejected() / logins.logins());
         }
 
-        public String idleShare() {
-            return share(byIdle);
-        }
-
         public String restartShare() {
             return share(byRestart);
         }

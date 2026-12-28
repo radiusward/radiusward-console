@@ -13,7 +13,6 @@ import io.radiusward.console.TestDatabase;
 import java.sql.Connection;
 import java.time.LocalDate;
 import java.time.ZoneId;
-import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;

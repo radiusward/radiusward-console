@@ -111,11 +111,6 @@ public class NasResource {
     public record Counts(int total, int inFile, int inDatabase, int catchAlls, int withoutMessageAuthenticator,
             int notApplied, long unknownPackets, String unknownMost, List<String> silent, int never,
             boolean activityKnown) {
-
-        /** The silent clients past the two named on the tile. */
-        public int silentMore() {
-            return Math.max(0, silent.size() - 2);
-        }
     }
 
     @GET

@@ -177,7 +177,7 @@ public class TacacsCommands {
                 boolean line = cmd != null && !cmd.isEmpty();
                 String task = r.getString(12) == null ? "" : r.getString(12);
                 Row row = new Row(r.getLong(1), r.getTimestamp(2).toInstant(), r.getString(3),
-                        names.getOrDefault(device, "#" + device), r.getString(5), from(r.getString(6), r.getString(7)),
+                        names.getOrDefault(device, "#" + device), r.getString(5), Texts.from(r.getString(6), r.getString(7)),
                         r.getInt(8), line ? TacacsLog.commandLine(cmd, r.getArray(10)) : withoutCommand(record), line,
                         record, task);
                 List<Argument> arguments = new ArrayList<>();
@@ -388,7 +388,7 @@ public class TacacsCommands {
                     String task = r.getString(12);
                     out.add(new Row(r.getLong(1), r.getTimestamp(2).toInstant(), r.getString(3),
                             names.getOrDefault(device, "#" + device), r.getString(5),
-                            from(r.getString(6), r.getString(7)), r.getInt(8),
+                            Texts.from(r.getString(6), r.getString(7)), r.getInt(8),
                             line ? TacacsLog.commandLine(cmd, r.getArray(10)) : withoutCommand(record), line, record,
                             task == null ? "" : task, elapsed(r.getArray(10))));
                 }
@@ -423,11 +423,6 @@ public class TacacsCommands {
             case "watchdog" -> "still open";
             default -> record;
         };
-    }
-
-    static String from(String address, String port) {
-        String a = address == null ? "" : address;
-        return port == null || port.isEmpty() ? a : a.isEmpty() ? port : a + " · " + port;
     }
 
     /** {@code rows} as CSV (RFC 4180), a header first; times in UTC. */

@@ -79,14 +79,14 @@ public class Realms {
             for (Object r : o.getJsonArray("realms", new JsonArray())) {
                 JsonObject j = (JsonObject) r;
                 realms.add(new Realm(j.getString("name", ""), j.getString("pool"), j.getBoolean("discover", false),
-                        j.getBoolean("strip", false), strings(j.getJsonArray("preProxyRemove")),
-                        j.getString("preProxyAdd", ""), strings(j.getJsonArray("postProxyRemove"))));
+                        j.getBoolean("strip", false), Texts.strings(j.getJsonArray("preProxyRemove")),
+                        j.getString("preProxyAdd", ""), Texts.strings(j.getJsonArray("postProxyRemove"))));
             }
             List<HomePool> pools = new ArrayList<>();
             for (Object p : o.getJsonArray("pools", new JsonArray())) {
                 JsonObject j = (JsonObject) p;
                 pools.add(new HomePool(j.getString("name", ""), j.getString("type", "failover"),
-                        strings(j.getJsonArray("servers"))));
+                        Texts.strings(j.getJsonArray("servers"))));
             }
             List<Home> homes = new ArrayList<>();
             for (Object h : o.getJsonArray("homes", new JsonArray())) {
@@ -95,14 +95,14 @@ public class Realms {
             List<Lookup> found = new ArrayList<>();
             for (Object d : o.getJsonArray("discovered", new JsonArray())) {
                 JsonObject j = (JsonObject) d;
-                found.add(new Lookup(j.getString("realm", ""), strings(j.getJsonArray("targets")),
+                found.add(new Lookup(j.getString("realm", ""), Texts.strings(j.getJsonArray("targets")),
                         j.getLong("keptSeconds", 0L)));
             }
-            return new Proxy(serverId, strings(o.getJsonArray("virtualServers")), o.getLong("timeoutMillis", 0L),
+            return new Proxy(serverId, Texts.strings(o.getJsonArray("virtualServers")), o.getLong("timeoutMillis", 0L),
                     o.getInteger("retries", 0), o.getLong("deadAfterMillis", 0L),
                     o.getLong("statusIntervalMillis", 0L), List.copyOf(realms), List.copyOf(pools),
                     List.copyOf(homes), List.copyOf(found), "reject".equals(o.getString("unknownRealms")),
-                    strings(o.getJsonArray("localRealms")));
+                    Texts.strings(o.getJsonArray("localRealms")));
         }
 
         /** The home servers a realm's requests go to: its pool's, or those found for it in DNS. */
@@ -678,7 +678,7 @@ public class Realms {
         for (Object x : new JsonObject(p.body()).getJsonArray("pools", new JsonArray())) {
             JsonObject o = (JsonObject) x;
             out.computeIfAbsent(o.getString("name", ""), k -> new ArrayList<>())
-                    .addAll(strings(o.getJsonArray("virtualServers")));
+                    .addAll(Texts.strings(o.getJsonArray("virtualServers")));
         }
         return out;
     }
@@ -714,8 +714,8 @@ public class Realms {
         if (p.problem() == null && p.status() == 200) {
             for (Object x : new JsonObject(p.body()).getJsonArray("pools", new JsonArray())) {
                 JsonObject o = (JsonObject) x;
-                pools.add(new PoolRow(o.getString("name", ""), strings(o.getJsonArray("virtualServers")),
-                        strings(o.getJsonArray("ranges")), o.getString("prefix", ""), o.getInteger("length", 64),
+                pools.add(new PoolRow(o.getString("name", ""), Texts.strings(o.getJsonArray("virtualServers")),
+                        Texts.strings(o.getJsonArray("ranges")), o.getString("prefix", ""), o.getInteger("length", 64),
                         o.getString("attribute", ""), o.getLong("size", 0L), o.getLong("leaseSeconds", 0L),
                         o.getString("whenEmpty", "reject"), o.containsKey("inUse") ? o.getLong("inUse") : null,
                         o.getString("problem")));
@@ -846,14 +846,6 @@ public class Realms {
 
     static String minutes(long seconds) {
         return seconds < 60 ? seconds + " s" : seconds < 7200 ? seconds / 60 + " min" : seconds / 3600 + " h";
-    }
-
-    private static List<String> strings(JsonArray a) {
-        List<String> out = new ArrayList<>();
-        if (a != null) {
-            a.forEach(x -> out.add(String.valueOf(x)));
-        }
-        return List.copyOf(out);
     }
 
     private Answer send(java.util.function.Supplier<Response> request) {

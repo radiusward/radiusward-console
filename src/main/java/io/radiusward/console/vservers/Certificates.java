@@ -509,11 +509,6 @@ public class Certificates {
         }
     }
 
-    /** Default's EAP context as this RADIUS server loaded it; {@code null} when default does no TLS-based EAP. */
-    static Context defaultsEap(Page page) {
-        return defaults(page).stream().filter(c -> c.use().equals("eap")).findFirst().orElse(null);
-    }
-
     /** Default's TLS contexts as this RADIUS server loaded them: EAP first, then RadSec and DTLS, then TACACS+. */
     static List<Context> defaults(Page page) {
         List<Context> out = new ArrayList<>();

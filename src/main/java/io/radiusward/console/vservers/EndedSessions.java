@@ -154,23 +154,6 @@ public class EndedSessions {
             return started != null && seconds != null ? started.plusSeconds(seconds) : stopped;
         }
 
-        public String fromTo() {
-            return (started == null ? "?" : when(started)) + "–" + (started != null && sameDay(started, endedAt())
-                    ? Times.clock(endedAt()).substring(0, 5) : when(endedAt()));
-        }
-
-        /** {@code 09:12}, or {@code 22 Dec 23:58} when not today. */
-        private static String when(Instant at) {
-            java.time.ZoneId zone = Times.zone();
-            return at.atZone(zone).toLocalDate().equals(java.time.LocalDate.now(zone)) ? Times.clock(at).substring(0, 5)
-                    : Times.dayTime(at).replaceFirst(" \\d{4} ", " ");
-        }
-
-        private static boolean sameDay(Instant a, Instant b) {
-            java.time.ZoneId zone = Times.zone();
-            return a.atZone(zone).toLocalDate().equals(b.atZone(zone).toLocalDate());
-        }
-
         public String timeText() {
             long s = seconds != null ? seconds
                     : started == null ? 0 : Math.max(0, Duration.between(started, stopped).getSeconds());

@@ -144,9 +144,9 @@ class SessionsTest {
         assertEquals("120 MB", Sessions.bytes(120_000_000));
         assertEquals("—", new Sessions.Session("k", "n", null, null, null, null, null, null, null, null,
                 Instant.now(), 0, 0, "default").durationText());
-        assertEquals(4242, SessionsResource.nasId("ap-floor2-07", "4242"));
-        assertEquals(TacacsLog.fnv1a("ap"), SessionsResource.nasId("ap", null));
-        assertEquals(TacacsLog.fnv1a("ap"), SessionsResource.nasId("ap", "x"));
+        assertEquals(4242, NasNames.id("ap-floor2-07", "4242"));
+        assertEquals(TacacsLog.fnv1a("ap"), NasNames.id("ap", null));
+        assertEquals(TacacsLog.fnv1a("ap"), NasNames.id("ap", "x"));
         assertEquals("q=a+b&nas=ap&page=2", SessionsResource.query(new Sessions.Filter("a b", "", "ap", "bogus", 9), 2));
         assertEquals("sort=traffic", SessionsResource.query(new Sessions.Filter("", "", "", "", 0, "traffic"), null));
         assertEquals("", new Sessions.Filter("", "", "", "", 0, "bogus").sort(), "an unknown order: the newest first");

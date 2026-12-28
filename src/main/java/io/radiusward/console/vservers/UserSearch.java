@@ -6,8 +6,6 @@ package io.radiusward.console.vservers;
 
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -79,10 +77,6 @@ public class UserSearch {
     }
 
     private static String href(Users.Store s, String q, String name) {
-        return "/users?store=" + enc(s.id()) + "&q=" + enc(q) + "&selected=" + enc(name);
-    }
-
-    private static String enc(String s) {
-        return URLEncoder.encode(s, StandardCharsets.UTF_8);
+        return "/users?store=" + Texts.enc(s.id()) + "&q=" + Texts.enc(q) + "&selected=" + Texts.enc(name);
     }
 }

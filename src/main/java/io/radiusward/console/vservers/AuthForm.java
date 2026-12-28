@@ -30,8 +30,8 @@ public record AuthForm(boolean own, List<Store> stores, List<String> eapMethods,
 
         public Revocation {
             mode = VirtualServerForm.revocation(mode);
-            ocspUrl = mode.equals("ocsp") ? trim(ocspUrl) : "";
-            crl = mode.equals("crl") ? trim(crl) : "";
+            ocspUrl = mode.equals("ocsp") ? Texts.strip(ocspUrl) : "";
+            crl = mode.equals("crl") ? Texts.strip(crl) : "";
             softFail = !mode.isEmpty() && softFail;
         }
 
@@ -51,12 +51,12 @@ public record AuthForm(boolean own, List<Store> stores, List<String> eapMethods,
         eapRevocation = eapRevocation == null ? Revocation.NONE : eapRevocation;
         stores = stores == null ? List.of() : List.copyOf(stores);
         eapMethods = eapMethods == null ? List.of() : List.copyOf(eapMethods);
-        eapCertificate = trim(eapCertificate);
-        eapKey = trim(eapKey);
-        eapCa = trim(eapCa);
-        totpMode = trim(totpMode);
-        totpDigits = trim(totpDigits);
-        rejectDelay = trim(rejectDelay);
+        eapCertificate = Texts.strip(eapCertificate);
+        eapKey = Texts.strip(eapKey);
+        eapCa = Texts.strip(eapCa);
+        totpMode = Texts.strip(totpMode);
+        totpDigits = Texts.strip(totpDigits);
+        rejectDelay = Texts.strip(rejectDelay);
     }
 
     static final Pattern STORE_NAME = Pattern.compile("[a-z0-9][a-z0-9_-]{0,30}");
@@ -81,15 +81,15 @@ public record AuthForm(boolean own, List<Store> stores, List<String> eapMethods,
             String baseDn, String userFilter, boolean chap, boolean mschap, boolean hasPassword) {
 
         public Store {
-            name = trim(name);
-            type = trim(type).isEmpty() ? "file" : trim(type);
-            path = trim(path);
-            url = trim(url);
-            user = trim(user);
+            name = Texts.strip(name);
+            type = Texts.strip(type).isEmpty() ? "file" : Texts.strip(type);
+            path = Texts.strip(path);
+            url = Texts.strip(url);
+            user = Texts.strip(user);
             password = password == null ? "" : password;
-            bindDn = trim(bindDn);
-            baseDn = trim(baseDn);
-            userFilter = trim(userFilter);
+            bindDn = Texts.strip(bindDn);
+            baseDn = Texts.strip(baseDn);
+            userFilter = Texts.strip(userFilter);
         }
 
         /** Its settings as the servers read them, without {@code auth.store.<name>.}: those of its type only. */
@@ -136,10 +136,6 @@ public record AuthForm(boolean own, List<Store> stores, List<String> eapMethods,
         }
     }
 
-    private static String trim(String s) {
-        return s == null ? "" : s.trim();
-    }
-
     /** The form of a virtual server's settings and the names of its secrets. */
     static AuthForm of(Map<String, String> settings, Set<String> secrets) {
         boolean own = settings.keySet().stream().anyMatch(k -> k.startsWith("auth.") && !k.equals("auth.port"))
@@ -154,8 +150,8 @@ public record AuthForm(boolean own, List<Store> stores, List<String> eapMethods,
                     SECRET_OF.containsKey(type) && secrets.contains(p + SECRET_OF.get(type))));
         }
         List<String> eap = list(settings.getOrDefault("auth.eap.methods", "md5"));
-        return new AuthForm(own, stores, eap, trim(settings.get("auth.eap.tls.certificate")),
-                trim(settings.get("auth.eap.tls.key")), trim(settings.get("auth.eap.tls.ca")),
+        return new AuthForm(own, stores, eap, Texts.strip(settings.get("auth.eap.tls.certificate")),
+                Texts.strip(settings.get("auth.eap.tls.key")), Texts.strip(settings.get("auth.eap.tls.ca")),
                 settings.getOrDefault("auth.totp.mode", "challenge"), settings.getOrDefault("auth.totp.digits", "6"),
                 settings.getOrDefault("auth.reject.delay", "1s"), Revocation.of(settings));
     }
@@ -382,13 +378,13 @@ public record AuthForm(boolean own, List<Store> stores, List<String> eapMethods,
                 case "file" -> out.put(p + "path", s.path());
                 case "sql" -> {
                     out.put(p + "url", s.url());
-                    put(out, p + "user", s.user());
+                    Texts.put(out, p + "user", s.user());
                 }
                 case "ldap" -> {
                     out.put(p + "url", s.url());
                     out.put(p + "base.dn", s.baseDn());
-                    put(out, p + "bind.dn", s.bindDn());
-                    put(out, p + "user.filter", s.userFilter());
+                    Texts.put(out, p + "bind.dn", s.bindDn());
+                    Texts.put(out, p + "user.filter", s.userFilter());
                 }
                 default -> { }
             }
@@ -403,23 +399,17 @@ public record AuthForm(boolean own, List<Store> stores, List<String> eapMethods,
         List<String> methods = new ArrayList<>(EAP.stream().filter(eapMethods::contains).toList());
         methods.addAll(kept); // pwd, SIM, AKA: set in the configuration, kept as they are
         out.put("auth.eap.methods", String.join(", ", methods));
-        put(out, "auth.eap.tls.certificate", eapCertificate);
-        put(out, "auth.eap.tls.key", eapKey);
-        put(out, "auth.eap.tls.ca", eapCa);
-        put(out, "auth.eap.tls.revocation", eapRevocation.mode());
-        put(out, "auth.eap.tls.ocsp.url", eapRevocation.ocspUrl());
-        put(out, "auth.eap.tls.crl", eapRevocation.crl());
-        put(out, "auth.eap.tls.revocation.soft.fail", eapRevocation.softFail() ? "true" : "");
+        Texts.put(out, "auth.eap.tls.certificate", eapCertificate);
+        Texts.put(out, "auth.eap.tls.key", eapKey);
+        Texts.put(out, "auth.eap.tls.ca", eapCa);
+        Texts.put(out, "auth.eap.tls.revocation", eapRevocation.mode());
+        Texts.put(out, "auth.eap.tls.ocsp.url", eapRevocation.ocspUrl());
+        Texts.put(out, "auth.eap.tls.crl", eapRevocation.crl());
+        Texts.put(out, "auth.eap.tls.revocation.soft.fail", eapRevocation.softFail() ? "true" : "");
         out.put("auth.totp.mode", totpMode.equals("append") ? "append" : "challenge");
         out.put("auth.totp.digits", totpDigits.equals("8") ? "8" : "6");
         out.put("auth.reject.delay", REJECT_DELAYS.contains(rejectDelay) ? rejectDelay : "1s");
         return out;
-    }
-
-    private static void put(Map<String, String> out, String key, String value) {
-        if (!value.isEmpty()) {
-            out.put(key, value);
-        }
     }
 
     /**

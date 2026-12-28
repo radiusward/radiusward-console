@@ -423,17 +423,17 @@ public class VirtualServers {
                             s.getBoolean("mschap", false), s.getString("verifier"), s.getString("path", "")));
                 }
             } else {
-                strings(a.getJsonArray("stores")).forEach(n -> stores.add(new Store(n, "", false, false, null, "")));
+                Texts.strings(a.getJsonArray("stores")).forEach(n -> stores.add(new Store(n, "", false, false, null, "")));
             }
             JsonObject e = a.getJsonObject("eap");
             Eap eap = e == null ? null
-                    : new Eap(strings(e.getJsonArray("methods")), e.getString("certificate", ""),
-                            strings(e.getJsonArray("trustedCas")), strings(e.getJsonArray("peapInner")),
-                            strings(e.getJsonArray("ttlsInner")), strings(e.getJsonArray("tlsVersions")));
+                    : new Eap(Texts.strings(e.getJsonArray("methods")), e.getString("certificate", ""),
+                            Texts.strings(e.getJsonArray("trustedCas")), Texts.strings(e.getJsonArray("peapInner")),
+                            Texts.strings(e.getJsonArray("ttlsInner")), Texts.strings(e.getJsonArray("tlsVersions")));
             JsonObject totp = a.getJsonObject("totp", new JsonObject());
             return new Auth(List.copyOf(stores), eap, totp.getString("mode", ""), totp.getInteger("digits", 0),
-                    a.getLong("rejectDelayMillis", -1L), strings(a.getJsonArray("pools")),
-                    strings(a.getJsonArray("counters")), a.getBoolean("rules", false), a.getString("timeZone", ""),
+                    a.getLong("rejectDelayMillis", -1L), Texts.strings(a.getJsonArray("pools")),
+                    Texts.strings(a.getJsonArray("counters")), a.getBoolean("rules", false), a.getString("timeZone", ""),
                     details != null);
         }
 
@@ -467,10 +467,6 @@ public class VirtualServers {
         /** The stores with type and path, to compare: two called {@code local} on different files differ. */
         public String storesDetail() {
             return String.join("; ", stores.stream().map(s -> s.name() + " " + s.type() + " " + s.path()).toList());
-        }
-
-        public String storesText() {
-            return stores.isEmpty() ? "none" : String.join(" → ", stores.stream().map(Store::name).toList());
         }
 
         public String eapText() {
@@ -581,7 +577,7 @@ public class VirtualServers {
             }
             ports.add(new Port(socket, port.getString("transport", "udp"), number, port.getString("state", "unknown"),
                     requests, rate, port.getString("error"), port.getInteger("connections", 0),
-                    strings(port.getJsonArray("trustedCas"))));
+                    Texts.strings(port.getJsonArray("trustedCas"))));
         }
         ports.sort(java.util.Comparator.comparingInt(VirtualServers::order));
         List<String> nas = new ArrayList<>();
@@ -618,21 +614,13 @@ public class VirtualServers {
         }
         return new VirtualServer(name, o.getString("source", "file"), o.getString("host", ""), List.copyOf(ports),
                 o.getLong("unknownNas", 0L), List.copyOf(nas), "own".equals(auth.getString("settings")),
-                strings(auth.getJsonArray("stores")), proxy.getString("settings", "none"),
-                strings(proxy.getJsonArray("realms")), o.getLong("version", -1L), java.util.Collections.unmodifiableMap(settings),
+                Texts.strings(auth.getJsonArray("stores")), proxy.getString("settings", "none"),
+                Texts.strings(proxy.getJsonArray("realms")), o.getLong("version", -1L), java.util.Collections.unmodifiableMap(settings),
                 // the list carries no catch-all object; its entry's name says it all the same
                 catchAll != null ? catchAll.getString("entry") : nas.contains(name + "-catch-all") ? name + "-catch-all" : null,
                 catchAll == null ? null : catchAll.getString("previousUntil"), List.copyOf(servers),
-                o.getBoolean("applied", true), o.getString("refused"), strings(o.getJsonArray("notExposed")), withPrevious,
-                withCurrent, Auth.of(auth), strings(o.getJsonArray("secrets")));
-    }
-
-    private static List<String> strings(JsonArray a) {
-        List<String> out = new ArrayList<>();
-        if (a != null) {
-            a.forEach(x -> out.add(String.valueOf(x)));
-        }
-        return List.copyOf(out);
+                o.getBoolean("applied", true), o.getString("refused"), Texts.strings(o.getJsonArray("notExposed")), withPrevious,
+                withCurrent, Auth.of(auth), Texts.strings(o.getJsonArray("secrets")));
     }
 
     /** {@code 1 request}, {@code 0 requests}. */

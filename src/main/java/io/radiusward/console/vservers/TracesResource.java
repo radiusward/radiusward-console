@@ -23,8 +23,6 @@ import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import java.net.URI;
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -232,7 +230,7 @@ public class TracesResource {
         if (refused != null) {
             return form(kind, name, duration, why, back, null, refused);
         }
-        return to("/traces?done=started&name=" + encode(whom));
+        return to("/traces?done=started&name=" + Texts.enc(whom));
     }
 
     /** What is wrong with whom to trace; {@code null} when it is right. */
@@ -255,15 +253,11 @@ public class TracesResource {
     public Response stop(@PathParam("id") String id, @FormParam("whom") String whom) {
         String w = whom == null || whom.isBlank() ? id : whom;
         String problem = traces.stop(acting.actor(), id, w);
-        return to("/traces?" + (problem == null ? "done=stopped&name=" + encode(w) : "problem=" + encode(problem)));
+        return to("/traces?" + (problem == null ? "done=stopped&name=" + Texts.enc(w) : "problem=" + Texts.enc(problem)));
     }
 
     private static Response to(String path) {
         return Response.seeOther(URI.create(path)).build();
-    }
-
-    private static String encode(String s) {
-        return URLEncoder.encode(s, StandardCharsets.UTF_8);
     }
 
     /** Back to Traces or the Login log as it was left, and nowhere else. */

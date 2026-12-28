@@ -76,8 +76,8 @@ public class AccountingResource {
         if (uri.getRequestUri().getRawQuery() == null) { // Accounting from the menu: sessions first, raw records a tab
             return jakarta.ws.rs.core.Response.seeOther(java.net.URI.create("/accounting/sessions")).build();
         }
-        AccountingRecords.RecordFilter f = new AccountingRecords.RecordFilter(q, type, nas, vs, window, local(from),
-                local(to), session, before, "true".equals(part));
+        AccountingRecords.RecordFilter f = new AccountingRecords.RecordFilter(q, type, nas, vs, window, Texts.local(from),
+                Texts.local(to), session, before, "true".equals(part));
         List<String> vss = names.virtualServers();
         EndedSessions.Ended theSession = session == null || session.isBlank() ? null
                 : endedSessions.endedOne(session.trim(), names.of(vss));
@@ -148,8 +148,8 @@ public class AccountingResource {
             @QueryParam("nas") String nas, @QueryParam("vs") String vs, @QueryParam("window") String window,
             @QueryParam("from") String from, @QueryParam("to") String to, @QueryParam("session") String session,
             @QueryParam("part") String part) {
-        AccountingRecords.RecordFilter f = new AccountingRecords.RecordFilter(q, type, nas, vs, window, local(from),
-                local(to), session, null, "true".equals(part));
+        AccountingRecords.RecordFilter f = new AccountingRecords.RecordFilter(q, type, nas, vs, window, Texts.local(from),
+                Texts.local(to), session, null, "true".equals(part));
         AccountingRecords.Records r = accountingRecords.records(f, Times.zone(), names.of(names.virtualServers()),
                 EXPORT_MAX, false);
         return r.off() || r.problem() != null ? unavailable(r.off(), r.problem())
@@ -316,22 +316,6 @@ public class AccountingResource {
         return out;
     }
 
-    private static Map<String, String> without(Map<String, String> keep, String key) {
-        Map<String, String> m = new LinkedHashMap<>(keep);
-        m.remove(key);
-        return m;
-    }
-
-    /** A datetime-local field's value, in the viewer's zone; {@code null} when empty or not one. */
-    static java.time.Instant local(String s) {
-        try {
-            return s == null || s.isBlank() ? null
-                    : java.time.LocalDateTime.parse(s).atZone(Times.zone()).toInstant();
-        } catch (RuntimeException e) {
-            return null;
-        }
-    }
-
     private static java.time.LocalDate day(String s) {
         try {
             return s == null || s.isBlank() ? null : java.time.LocalDate.parse(s);
@@ -350,7 +334,7 @@ public class AccountingResource {
             @QueryParam("from") String from, @QueryParam("to") String to, @QueryParam("page") Integer page,
             @QueryParam("big") String big, @QueryParam("ssid") String ssid, @QueryParam("sort") String sort,
             @QueryParam("user") String user, @QueryParam("was") String was) {
-        EndedSessions.EndedFilter f = new EndedSessions.EndedFilter(q, how, nas, vs, window, local(from), local(to),
+        EndedSessions.EndedFilter f = new EndedSessions.EndedFilter(q, how, nas, vs, window, Texts.local(from), Texts.local(to),
                 page == null ? 0 : page, "true".equals(big) || "big".equals(how), ssid, sort, user);
         List<String> vss = names.virtualServers();
         Map<Integer, String> nasNames = names.of(vss);
@@ -390,14 +374,14 @@ public class AccountingResource {
                 .data("idleChosen", idleChosen)
                 .data("idleChosenPercent", p.total() == 0 ? 0 : Math.round(100.0 * idleChosen / p.total()))
                 .data("idleChosenHigh", p.total() > 0 && idleChosen * 10 >= p.total()) // 10 % or more, as the day's
-                .data("chosenQuery", query(without(without(keep, "how"), "page")))
+                .data("chosenQuery", query(Texts.without(Texts.without(keep, "how"), "page")))
                 // after a bar was clicked: the chosen time counted above, and the way back to the whole window
                 .data("wasText", "custom".equals(f.window()) && was != null && List.of("today", "7d").contains(was)
                         ? (was.equals("today") ? "today" : "7 days") : null)
                 .data("wasQuery", query(backToWindow(keep, was)))
-                .data("ssidOff", query(without(keep, "ssid")))
-                .data("userOff", query(without(keep, "user")))
-                .data("unsorted", query(without(without(keep, "sort"), "page")))
+                .data("ssidOff", query(Texts.without(keep, "ssid")))
+                .data("userOff", query(Texts.without(keep, "user")))
+                .data("unsorted", query(Texts.without(Texts.without(keep, "sort"), "page")))
                 .data("filtered", !(f.q() + f.how() + f.nas() + f.vs() + f.ssid() + f.user()).isEmpty() || f.big())
                 .data("backHere", URLEncoder.encode("/accounting/sessions" + (query(keep).isEmpty() ? "" : "?" + query(keep)),
                         StandardCharsets.UTF_8))
@@ -412,8 +396,8 @@ public class AccountingResource {
     public Response endedExport(@QueryParam("q") String q, @QueryParam("how") String how, @QueryParam("nas") String nas,
             @QueryParam("vs") String vs, @QueryParam("window") String window, @QueryParam("from") String from,
             @QueryParam("to") String to, @QueryParam("big") String big) {
-        EndedSessions.EndedPage p = endedSessions.ended(new EndedSessions.EndedFilter(q, how, nas, vs, window, local(from),
-                local(to), 0, "true".equals(big) || "big".equals(how)), Times.zone(),
+        EndedSessions.EndedPage p = endedSessions.ended(new EndedSessions.EndedFilter(q, how, nas, vs, window, Texts.local(from),
+                Texts.local(to), 0, "true".equals(big) || "big".equals(how)), Times.zone(),
                 names.of(names.virtualServers()), EXPORT_MAX);
         return p.off() || p.problem() != null ? unavailable(p.off(), p.problem())
                 : csv(EndedSessions.endedCsv(p.sessions()), "ended-sessions.csv");
@@ -445,7 +429,7 @@ public class AccountingResource {
                 .data("query", query(usageQuery(f)))
                 .data("first", (long) f.page() * UserUsage.PAGE + 1)
                 .data("last", (long) f.page() * UserUsage.PAGE + p.users().size())
-                .data("sortQuery", query(without(usageQuery(f), "sort")))
+                .data("sortQuery", query(Texts.without(usageQuery(f), "sort")))
                 .data("newerQuery", f.page() == 0 ? null : query(paged(usageQuery(f), f.sort(), f.page() - 1)))
                 .data("lastPageQuery", p.total() == null || p.total().users() == 0 ? null
                         : query(paged(usageQuery(f), f.sort(), (int) ((p.total().users() - 1) / UserUsage.PAGE))))

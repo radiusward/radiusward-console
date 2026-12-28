@@ -8,7 +8,6 @@ import io.quarkus.runtime.configuration.DurationConverter;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
-import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.function.BiPredicate;
@@ -131,9 +130,5 @@ public record SettingDef(
             return s / 60 + "M";
         }
         return s + "S";
-    }
-
-    static List<String> sortedChoices(Set<String> choices) {
-        return choices.stream().sorted().toList();
     }
 }
