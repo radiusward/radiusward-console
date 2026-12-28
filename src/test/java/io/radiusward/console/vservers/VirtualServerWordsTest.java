@@ -17,7 +17,7 @@ import org.junit.jupiter.api.Test;
 /** A virtual server's figures, replies and traces in words, with what is missing or unusual in them. */
 class VirtualServerWordsTest {
 
-    private static VirtualServerAccounting.Facts facts(Instant newest, long ended, long idle, LoginLog.Counts logins) {
+    private static VirtualServerAccounting.Facts facts(Instant newest, long ended, long idle, LoginStatistics.Counts logins) {
         return new VirtualServerAccounting.Facts(newest, 0, ended, 0, idle, idle, logins, false, null);
     }
 
@@ -54,7 +54,7 @@ class VirtualServerWordsTest {
         assertEquals("", given(null).sessionText() + given(null).groups() + given(null).reply());
         assertFalse(given("VLAN 1").onePerson(), "one user, but nobody named");
         assertTrue(VirtualServerAccounting.given("staff", "", false, 1, Instant.now(), "bob").loginsQuery("a b")
-                .equals("vs=a+b&result=accepted&window=7d&ingroup=staff&gave=" + LoginLog.Filter.NONE + "&user=bob"));
+                .equals("vs=a+b&result=accepted&window=7d&ingroup=staff&gave=" + LoginFilter.NONE + "&user=bob"));
     }
 
     @Test

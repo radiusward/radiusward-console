@@ -27,7 +27,7 @@ final class CertificatePickers {
      * The four pickers for {@code form} of virtual server {@code name}; {@code page} may be one that failed to read:
      * then default's and what the settings name only.
      */
-    static List<Picker> of(VirtualServerForm form, Certificates.Page page, String name) {
+    static List<Picker> of(VirtualServerForm form, CertificatePage page, String name) {
         return List.of(
                 server(form.radsecCertificate(), "radsecCertificate", "RadSec and DTLS: server certificate",
                         "what the access points and controllers check", page, name, "radsec"),
@@ -39,18 +39,18 @@ final class CertificatePickers {
                         "only certificates it signed are accepted from devices", page, name, "tacacs"));
     }
 
-    private static Picker server(String current, String field, String label, String note, Certificates.Page page,
+    private static Picker server(String current, String field, String label, String note, CertificatePage page,
             String name, String family) {
         List<Option> out = new ArrayList<>();
         String defaults = "default's";
-        for (Certificates.ServerRow r : page.certificates()) {
+        for (CertificateRow r : page.certificates()) {
             if (r.contexts().stream().anyMatch(c -> c.use().equals(family)) && r.leaf() != null) {
                 defaults = "default's — " + r.leaf().cn() + " (" + r.keptIn() + ")";
             }
         }
         out.add(new Option("", defaults, current.isEmpty()));
         boolean found = current.isEmpty();
-        for (Certificates.ServerRow r : page.certificates()) {
+        for (CertificateRow r : page.certificates()) {
             if (r.stored() == null || r.leaf() == null) {
                 continue;
             }
@@ -67,18 +67,18 @@ final class CertificatePickers {
         return new Picker(field, label, note, List.copyOf(out));
     }
 
-    private static Picker ca(String current, String field, String label, String note, Certificates.Page page,
+    private static Picker ca(String current, String field, String label, String note, CertificatePage page,
             String name, String family) {
         List<Option> out = new ArrayList<>();
         String defaults = "default's";
-        for (Certificates.CaRow r : page.cas()) {
+        for (CaRow r : page.cas()) {
             if (r.contexts().stream().anyMatch(c -> c.use().equals(family))) {
                 defaults = "default's — " + r.title() + " (" + r.keptIn() + ")";
             }
         }
         out.add(new Option("", defaults, current.isEmpty()));
         boolean found = current.isEmpty();
-        for (Certificates.CaRow r : page.cas()) {
+        for (CaRow r : page.cas()) {
             if (r.stored() == null) {
                 continue;
             }
@@ -99,7 +99,7 @@ final class CertificatePickers {
      * The EAP pickers of the Authentication tab: its server certificate and the CA of users' certificates (EAP-TLS) —
      * none, one of the configuration database, or a file on every RADIUS server ({@code file}, its path beside).
      */
-    static List<Picker> eap(AuthForm form, Certificates.Page page, String name) {
+    static List<Picker> eap(AuthForm form, CertificatePage page, String name) {
         return List.of(
                 new Picker("eapSource", "Server certificate", "what phones and laptops check before they send a"
                         + " password: renewed from the same CA, they keep trusting it", eapCertificates(form, page, name)),
@@ -107,15 +107,15 @@ final class CertificatePickers {
                         eapCas(form, page, name)));
     }
 
-    private static List<Option> eapCertificates(AuthForm form, Certificates.Page page, String name) {
+    private static List<Option> eapCertificates(AuthForm form, CertificatePage page, String name) {
         List<Option> stored = new ArrayList<>();
         // default's certificates: its EAP one, else those it shows on RadSec and TACACS+ (any server certificate
         // serves EAP); each once, chosen again when the form names the same files or name
-        List<Certificates.Context> defaults = eachOnce(page, Certificates.Context::certificate);
-        Certificates.Context picked = defaults.stream()
+        List<LoadedServer.Context> defaults = eachOnce(page, LoadedServer.Context::certificate);
+        LoadedServer.Context picked = defaults.stream()
                 .filter(d -> form.eapCertificate().equals(d.certificate())).findFirst().orElse(null);
         String chosen = picked != null ? value(picked) : form.eapSource();
-        for (Certificates.ServerRow r : page.certificates()) {
+        for (CertificateRow r : page.certificates()) {
             if (r.stored() != null && r.leaf() != null) {
                 String value = "db:" + r.stored().name();
                 String others = others(r.virtualServers(), name);
@@ -128,13 +128,13 @@ final class CertificatePickers {
                         + " certificate" + inFile(d.certificate()), d == picked)).toList(), stored);
     }
 
-    private static List<Option> eapCas(AuthForm form, Certificates.Page page, String name) {
+    private static List<Option> eapCas(AuthForm form, CertificatePage page, String name) {
         List<Option> stored = new ArrayList<>();
-        List<Certificates.Context> defaults = eachOnce(page, Certificates.Context::ca);
-        Certificates.Context picked = defaults.stream()
+        List<LoadedServer.Context> defaults = eachOnce(page, LoadedServer.Context::ca);
+        LoadedServer.Context picked = defaults.stream()
                 .filter(d -> form.eapCa().equals(d.ca())).findFirst().orElse(null);
         String chosen = picked != null ? value(picked) : form.eapCaSource();
-        for (Certificates.CaRow r : page.cas()) {
+        for (CaRow r : page.cas()) {
             if (r.stored() != null) {
                 String value = "db:" + r.stored().name();
                 String others = others(r.virtualServers(), name);
@@ -148,10 +148,10 @@ final class CertificatePickers {
     }
 
     /** Default's contexts that have a certificate or CA ({@code of}), each one once. */
-    private static List<Certificates.Context> eachOnce(Certificates.Page page,
-            java.util.function.Function<Certificates.Context, String> of) {
+    private static List<LoadedServer.Context> eachOnce(CertificatePage page,
+            java.util.function.Function<LoadedServer.Context, String> of) {
         java.util.Set<String> seen = new java.util.HashSet<>();
-        return Certificates.defaults(page).stream().filter(c -> of.apply(c) != null && seen.add(of.apply(c))).toList();
+        return CertificatePage.defaults(page).stream().filter(c -> of.apply(c) != null && seen.add(of.apply(c))).toList();
     }
 
     /**
@@ -175,7 +175,7 @@ final class CertificatePickers {
     }
 
     /** The picker's value for default's context: {@code default} for EAP's, {@code default:<use>} for another's. */
-    private static String value(Certificates.Context d) {
+    private static String value(LoadedServer.Context d) {
         return d.use().equals("eap") ? AuthForm.DEFAULTS : AuthForm.DEFAULTS + ":" + d.use();
     }
 

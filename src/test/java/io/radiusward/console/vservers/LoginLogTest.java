@@ -21,8 +21,8 @@ import org.postgresql.ds.PGSimpleDataSource;
 @EnabledIfEnvironmentVariable(named = "CONSOLE_TEST_DB_URL", matches = ".+")
 class LoginLogTest {
 
-    private static LoginLog.Filter filter(String q, String vs, String kind, String result, String reason, Long before) {
-        return new LoginLog.Filter(q, vs, "", kind, result, reason, "hour", null, null, before);
+    private static LoginFilter filter(String q, String vs, String kind, String result, String reason, Long before) {
+        return new LoginFilter(q, vs, "", kind, result, reason, "hour", null, null, before);
     }
 
     @Test
@@ -50,32 +50,32 @@ class LoginLogTest {
         Instant now = Instant.now();
         Instant hour = now.minusSeconds(3600);
         try (Connection c = db.getConnection()) {
-            List<LoginLog.Login> all = LoginLog.logins(c, LoginLog.Columns.ALL, filter("", "", "", "", "", null), hour, now, 50);
-            assertEquals(List.of("m.novak", "7a1e4c09b25d", "j.meyer", "j.meyer"), all.stream().map(LoginLog.Login::user)
+            List<Login> all = LoginQueries.logins(c, LoginColumns.ALL, filter("", "", "", "", "", null), hour, now, 50);
+            assertEquals(List.of("m.novak", "7a1e4c09b25d", "j.meyer", "j.meyer"), all.stream().map(Login::user)
                     .toList(), "the last hour's logins, newest first; not a TACACS+ command");
             assertTrue(all.getFirst().tacacs());
-            assertEquals(LoginLog.Columns.ALL, LoginLog.columns(c), "a table of today's servers has every column");
+            assertEquals(LoginColumns.ALL, LoginColumns.of(c), "a table of today's servers has every column");
             assertEquals("harbour-guests", all.get(1).virtualServer());
 
-            assertEquals(1, LoginLog.logins(c, LoginLog.Columns.ALL, filter("7a-1e-4c", "", "", "", "", null), hour, now, 50).size(),
+            assertEquals(1, LoginQueries.logins(c, LoginColumns.ALL, filter("7a-1e-4c", "", "", "", "", null), hour, now, 50).size(),
                     "a MAC however it is written");
-            assertEquals(2, LoginLog.logins(c, LoginLog.Columns.ALL, filter("MEYER", "", "", "", "", null), hour, now, 50).size(),
+            assertEquals(2, LoginQueries.logins(c, LoginColumns.ALL, filter("MEYER", "", "", "", "", null), hour, now, 50).size(),
                     "a user, ignoring case");
-            assertEquals(1, LoginLog.logins(c, LoginLog.Columns.ALL, filter("", "harbour-guests", "", "", "", null), hour, now, 50).size());
-            assertEquals(1, LoginLog.logins(c, LoginLog.Columns.ALL, filter("", "", "tacacs", "", "", null), hour, now, 50).size());
-            List<LoginLog.Login> denied = LoginLog.logins(c, LoginLog.Columns.ALL, filter("", "", "commands", "", "", null),
+            assertEquals(1, LoginQueries.logins(c, LoginColumns.ALL, filter("", "harbour-guests", "", "", "", null), hour, now, 50).size());
+            assertEquals(1, LoginQueries.logins(c, LoginColumns.ALL, filter("", "", "tacacs", "", "", null), hour, now, 50).size());
+            List<Login> denied = LoginQueries.logins(c, LoginColumns.ALL, filter("", "", "commands", "", "", null),
                     hour, now, 50);
-            assertEquals(List.of("TACACS+ authorization of reload: denied"), denied.stream().map(LoginLog.Login::reason)
+            assertEquals(List.of("TACACS+ authorization of reload: denied"), denied.stream().map(Login::reason)
                     .toList(), "the TACACS+ commands, not the logins");
-            assertEquals(0, LoginLog.logins(c, new LoginLog.Columns(true, false, false, false, false, false, false),
+            assertEquals(0, LoginQueries.logins(c, new LoginColumns(true, false, false, false, false, false, false),
                     filter("", "", "commands", "", "", null), hour, now, 50).size(), "a log without commands has none");
-            assertEquals(3, LoginLog.logins(c, LoginLog.Columns.ALL, filter("", "", "", "rejected", "", null), hour, now, 50).size());
-            assertEquals(1, LoginLog.logins(c, LoginLog.Columns.ALL, filter("", "", "", "", "outside Login-Time", null), hour, now, 50).size());
-            List<LoginLog.Login> page = LoginLog.logins(c, LoginLog.Columns.ALL, filter("", "", "", "", "", null), hour, now, 2);
-            assertEquals(2, LoginLog.logins(c, LoginLog.Columns.ALL, filter("", "", "", "", "", page.getLast().id()), hour, now, 50).size(),
+            assertEquals(3, LoginQueries.logins(c, LoginColumns.ALL, filter("", "", "", "rejected", "", null), hour, now, 50).size());
+            assertEquals(1, LoginQueries.logins(c, LoginColumns.ALL, filter("", "", "", "", "outside Login-Time", null), hour, now, 50).size());
+            List<Login> page = LoginQueries.logins(c, LoginColumns.ALL, filter("", "", "", "", "", null), hour, now, 2);
+            assertEquals(2, LoginQueries.logins(c, LoginColumns.ALL, filter("", "", "", "", "", page.getLast().id()), hour, now, 50).size(),
                     "the older ones after the page");
 
-            LoginLog.Counts counts = LoginLog.counts(c, LoginLog.Columns.ALL, now, "");
+            LoginStatistics.Counts counts = LoginStatistics.counts(c, LoginColumns.ALL, now, "");
             assertEquals(4, counts.logins());
             assertEquals(3, counts.rejected());
             assertEquals(1, counts.rejectedHourBefore());
@@ -84,7 +84,7 @@ class LoginLogTest {
             assertEquals("25.0 %", counts.acceptedShare());
             assertEquals("▲ 200 % on the hour before", counts.trend());
             assertEquals(List.of("ap-hall-03", "ap-lobby-01", "core-sw"),
-                    LoginLog.distinct(c, LoginLog.Columns.ALL, "nas", filter("", "", "", "", "", null), hour, now, "true"));
+                    LoginQueries.distinct(c, LoginColumns.ALL, "nas", filter("", "", "", "", "", null), hour, now, "true"));
         } finally {
             TestDatabase.sql(db, "DROP SCHEMA login_log_test CASCADE");
         }
@@ -101,23 +101,23 @@ class LoginLogTest {
                     + " 'Access-Reject', 'credentials or method rejected')");
             Instant now = Instant.now();
             try (Connection c = db.getConnection()) {
-                LoginLog.Columns old = LoginLog.columns(c);
-                assertEquals(new LoginLog.Columns(false, false, false, false, false, false, false), old, "a table from before them");
-                List<LoginLog.Login> rows = LoginLog.logins(c, old, filter("", "", "", "", "", null),
+                LoginColumns old = LoginColumns.of(c);
+                assertEquals(new LoginColumns(false, false, false, false, false, false, false), old, "a table from before them");
+                List<Login> rows = LoginQueries.logins(c, old, filter("", "", "", "", "", null),
                         now.minusSeconds(3600), now.plusSeconds(1), 50);
                 assertEquals(1, rows.size(), "still read");
                 assertEquals("radius", rows.getFirst().protocol());
                 assertEquals(null, rows.getFirst().serverId());
-                assertEquals(0, LoginLog.logins(c, old, filter("", "", "tacacs", "", "", null), now.minusSeconds(3600),
+                assertEquals(0, LoginQueries.logins(c, old, filter("", "", "tacacs", "", "", null), now.minusSeconds(3600),
                         now.plusSeconds(1), 50).size(), "no TACACS+ rows in a log that marks none");
-                assertEquals(1, LoginLog.counts(c, old, now.plusSeconds(1), "").logins());
+                assertEquals(1, LoginStatistics.counts(c, old, now.plusSeconds(1), "").logins());
 
                 TestDatabase.sql(db, "ALTER TABLE auth_log ADD COLUMN protocol text NOT NULL DEFAULT 'radius',"
                         + " ADD COLUMN command text, ADD COLUMN server_id integer, ADD COLUMN method text,"
                         + " ADD COLUMN nas_port_type text;"
                         + " INSERT INTO auth_log (authdate, nas, username, reply, reason, server_id, method, nas_port_type)"
                         + " VALUES (now(), 'ap-1', 'bob', 'Access-Reject', 'wrong password', 2, 'PEAP', 'Wireless-802.11')");
-                LoginLog.Login bob = LoginLog.logins(c, LoginLog.columns(c), filter("bob", "", "", "", "", null),
+                Login bob = LoginQueries.logins(c, LoginColumns.of(c), filter("bob", "", "", "", "", null),
                         now.minusSeconds(3600), Instant.now().plusSeconds(1), 50).getFirst();
                 assertEquals(2, bob.serverId(), "which server answered");
                 assertEquals("PEAP", bob.method());
@@ -129,26 +129,26 @@ class LoginLogTest {
                         + " ADD COLUMN reply_summary text;"
                         + " INSERT INTO auth_log (authdate, nas, username, reply, store, groups, reply_summary)"
                         + " VALUES (now(), 'ap-1', 'carol', 'Access-Accept', 'sql', 'staff,vpn', 'VLAN 120')");
-                LoginLog.Columns now2 = LoginLog.columns(c);
-                assertEquals(new LoginLog.Columns(true, true, true, true, true, true, false), now2,
+                LoginColumns now2 = LoginColumns.of(c);
+                assertEquals(new LoginColumns(true, true, true, true, true, true, false), now2,
                         "what decided: all three together");
-                assertEquals(0, LoginLog.logins(c, now2, new LoginLog.Filter("", "", "", "", "without-code", "", "hour",
+                assertEquals(0, LoginQueries.logins(c, now2, new LoginFilter("", "", "", "", "without-code", "", "hour",
                         null, null, null), now.minusSeconds(3600), Instant.now().plusSeconds(1), 50).size(),
                         "a log without the column says nothing of codes");
                 TestDatabase.sql(db, "ALTER TABLE auth_log ADD COLUMN one_time_code boolean;"
                         + " INSERT INTO auth_log (authdate, nas, username, reply, one_time_code) VALUES"
                         + " (now(), 'ap-1', 'dan', 'Access-Accept', false), (now(), 'ap-1', 'eva', 'Access-Accept', true)");
-                assertEquals(new LoginLog.Columns(true, true, true, true, true, true, true), LoginLog.columns(c),
+                assertEquals(new LoginColumns(true, true, true, true, true, true, true), LoginColumns.of(c),
                         "without where the device connected yet");
                 TestDatabase.sql(db, "ALTER TABLE auth_log ADD COLUMN nas_port_id text, ADD COLUMN called_station_id text");
-                LoginLog.Columns all = LoginLog.columns(c);
-                assertEquals(LoginLog.Columns.ALL, all);
-                List<LoginLog.Login> without = LoginLog.logins(c, all, new LoginLog.Filter("", "", "", "", "without-code",
+                LoginColumns all = LoginColumns.of(c);
+                assertEquals(LoginColumns.ALL, all);
+                List<Login> without = LoginQueries.logins(c, all, new LoginFilter("", "", "", "", "without-code",
                         "", "hour", null, null, null), now.minusSeconds(3600), Instant.now().plusSeconds(1), 50);
-                assertEquals(List.of("dan"), without.stream().map(LoginLog.Login::user).toList(),
+                assertEquals(List.of("dan"), without.stream().map(Login::user).toList(),
                         "accepted without a one-time code only");
                 assertEquals(Boolean.FALSE, without.getFirst().oneTimeCode());
-                LoginLog.Login carol = LoginLog.logins(c, now2, filter("carol", "", "", "", "", null),
+                Login carol = LoginQueries.logins(c, now2, filter("carol", "", "", "", "", null),
                         now.minusSeconds(3600), Instant.now().plusSeconds(1), 50).getFirst();
                 assertEquals("sql", carol.store());
                 assertEquals("staff, vpn", carol.groupsText());
@@ -188,8 +188,8 @@ class LoginLogTest {
         try (Connection c = db.getConnection()) {
             java.util.function.Function<String, List<String>> kind = k -> {
                 try {
-                    return LoginLog.logins(c, LoginLog.Columns.ALL, new LoginLog.Filter("", "", "", k, "", "", "7d", null,
-                            null, null), week, now, 50).stream().map(LoginLog.Login::user).toList();
+                    return LoginQueries.logins(c, LoginColumns.ALL, new LoginFilter("", "", "", k, "", "", "7d", null,
+                            null, null), week, now, 50).stream().map(Login::user).toList();
                 } catch (java.sql.SQLException e) {
                     throw new IllegalStateException(e);
                 }
@@ -197,8 +197,8 @@ class LoginLogTest {
             assertEquals(List.of("j.meyer", "j.meyer"), kind.apply("wifi"));
             TestDatabase.sql(db, "UPDATE auth_log SET called_station_id = 'A4-83-E7-00-11-22:staff',"
                     + " nas_port_id = 'wlan1' WHERE username = 'j.meyer'");
-            assertTrue(LoginLog.columns(c).where(), "today's table says where the device connected");
-            LoginLog.Login at = LoginLog.logins(c, LoginLog.columns(c), new LoginLog.Filter("j.meyer", "", "", "", "",
+            assertTrue(LoginColumns.of(c).where(), "today's table says where the device connected");
+            Login at = LoginQueries.logins(c, LoginColumns.of(c), new LoginFilter("j.meyer", "", "", "", "",
                     "", "7d", null, null, null), week, now, 50).getFirst();
             assertEquals("A4-83-E7-00-11-22", at.accessPoint());
             assertEquals("staff", at.ssid());
@@ -207,17 +207,17 @@ class LoginLogTest {
             assertEquals(List.of("s.okafor"), kind.apply("virtual"), "VPN and PPP: NAS-Port-Type Virtual");
             assertEquals(List.of("84-63-b0-e4-b2-ba"), kind.apply("mac"), "its MAC as user name, written either way");
             assertEquals(List.of("m.novak"), kind.apply("commands"));
-            LoginLog.Login command = LoginLog.logins(c, LoginLog.Columns.ALL, new LoginLog.Filter("", "", "", "commands",
+            Login command = LoginQueries.logins(c, LoginColumns.ALL, new LoginFilter("", "", "", "commands",
                     "", "", "7d", null, null, null), week, now, 50).getFirst();
             assertTrue(command.commandCheck() && command.accepted(), "a permitted command is listed, as a command");
             assertEquals("show version", command.command());
-            assertTrue(LoginLog.logins(c, LoginLog.Columns.ALL, new LoginLog.Filter("", "", "", "mac", "", "", "7d",
+            assertTrue(LoginQueries.logins(c, LoginColumns.ALL, new LoginFilter("", "", "", "mac", "", "", "7d",
                     null, null, null), week, now, 50).getFirst().macLogin());
 
-            LoginLog.Filter all7 = new LoginLog.Filter("", "", "", "", "", "", "7d", null, null, null);
-            assertEquals(5, LoginLog.total(c, LoginLog.Columns.ALL, all7, week, now), "the logins in 7 days, not the"
+            LoginFilter all7 = new LoginFilter("", "", "", "", "", "", "7d", null, null, null);
+            assertEquals(5, LoginQueries.total(c, LoginColumns.ALL, all7, week, now), "the logins in 7 days, not the"
                     + " one 9 days ago or the command");
-            LoginLog.Counts counts = LoginLog.counts(c, LoginLog.Columns.ALL, week, now, "");
+            LoginStatistics.Counts counts = LoginStatistics.counts(c, LoginColumns.ALL, week, now, "");
             assertEquals(5, counts.logins(), "the tiles count the chosen time, not the last hour");
             assertEquals(2, counts.rejected());
             assertEquals(1, counts.rejectedHourBefore(), "the 7 days before");
@@ -227,9 +227,9 @@ class LoginLogTest {
                     .totalText());
             assertEquals("10,000+ entries", new LoginLog.Page(List.of(), false, null, List.of(), List.of(), false, null,
                     10_001).totalText());
-            assertTrue(new LoginLog.Filter("", "", "", "", "", "", "custom", null, null, null).customWithoutDates());
+            assertTrue(new LoginFilter("", "", "", "", "", "", "custom", null, null, null).customWithoutDates());
 
-            String csv = LoginLog.csv(LoginLog.logins(c, LoginLog.Columns.ALL, all7, week, now, 50));
+            String csv = LoginLog.csv(LoginQueries.logins(c, LoginColumns.ALL, all7, week, now, 50));
             assertTrue(csv.startsWith("time,user,device,nas,virtual_server,protocol,method,nas_port_type,result,reason,")
                     && csv.contains(",s.okafor,198.51.100.7,vpn-gw-2,default,radius,PAP,Virtual,reject,credentials or"
                             + " method rejected,"), csv);
@@ -241,19 +241,19 @@ class LoginLogTest {
 
     @Test
     void eachCommonRejectSaysWhatToDoNext() {
-        assertTrue(LoginLog.hintFor("credentials or method rejected").contains("Test this login"));
-        assertTrue(LoginLog.hintFor("wrong password").contains("old password saved"));
-        assertTrue(LoginLog.hintFor("user not in any store").contains("stores the virtual server uses"));
-        assertTrue(LoginLog.hintFor("CHAP not allowed for the user's store").contains("form this method cannot check"));
-        assertTrue(LoginLog.hintFor("outside Login-Time Wk0800-1800").contains("Login-Time"));
-        assertTrue(LoginLog.hintFor("identity store unavailable: sql").contains("did not answer"));
-        assertTrue(LoginLog.hintFor("wrong TOTP code").contains("one-time code"));
-        assertEquals(null, LoginLog.hintFor("something new"), "nothing made up for a reason it does not know");
+        assertTrue(LoginHints.hintFor("credentials or method rejected").contains("Test this login"));
+        assertTrue(LoginHints.hintFor("wrong password").contains("old password saved"));
+        assertTrue(LoginHints.hintFor("user not in any store").contains("stores the virtual server uses"));
+        assertTrue(LoginHints.hintFor("CHAP not allowed for the user's store").contains("form this method cannot check"));
+        assertTrue(LoginHints.hintFor("outside Login-Time Wk0800-1800").contains("Login-Time"));
+        assertTrue(LoginHints.hintFor("identity store unavailable: sql").contains("did not answer"));
+        assertTrue(LoginHints.hintFor("wrong TOTP code").contains("one-time code"));
+        assertEquals(null, LoginHints.hintFor("something new"), "nothing made up for a reason it does not know");
     }
 
     @Test
     void theAccessPointAndSsidAreReadAsAccessPointsWriteThem() {
-        java.util.function.Function<String, LoginLog.Login> at = called -> new LoginLog.Login(1, Instant.now(), "u", null,
+        java.util.function.Function<String, Login> at = called -> new Login(1, Instant.now(), "u", null,
                 "ap", "default", "radius", true, null, null, null, null, null, null, null, null, null, null, called);
         assertEquals("staff", at.apply("A4-83-E7-00-11-22:staff").ssid());
         assertEquals("A4-83-E7-00-11-22", at.apply("A4-83-E7-00-11-22:staff").accessPoint());

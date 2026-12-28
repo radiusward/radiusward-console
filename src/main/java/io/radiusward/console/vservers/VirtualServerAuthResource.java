@@ -118,7 +118,7 @@ public class VirtualServerAuthResource {
         String now = form.eapCertificate() == null ? "" : form.eapCertificate().strip();
         if (form.own() && !was.isEmpty() && !now.isEmpty() && !was.equals(now)) {
             VirtualServers.Reading every = servers.all();
-            Certificates.Page certs = certificates.page(every.ok() ? every.servers() : List.of());
+            CertificatePage certs = certificates.page(every.ok() ? every.servers() : List.of());
             String from = issuerOf(certs, was);
             String to = issuerOf(certs, now);
             if (from != null && to != null && !from.equals(to)) {
@@ -131,7 +131,7 @@ public class VirtualServerAuthResource {
     }
 
     /** The CA that signed certificate {@code setting} (a file's path, or {@code db:<name>}); null when not known. */
-    private static String issuerOf(Certificates.Page certs, String setting) {
+    private static String issuerOf(CertificatePage certs, String setting) {
         if (!certs.ok()) {
             return null;
         }

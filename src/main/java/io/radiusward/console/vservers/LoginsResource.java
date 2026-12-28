@@ -58,10 +58,10 @@ public class LoginsResource {
             @QueryParam("group") String group, @QueryParam("device") String device, @QueryParam("gsort") String gsort,
             @QueryParam("gpage") Integer gpage, @QueryParam("was") String was, @QueryParam("ingroup") String inGroup,
             @QueryParam("gave") String gave) {
-        LoginLog.Filter f = new LoginLog.Filter(q, vs, nas, kind, result, reason, window, Texts.local(from), Texts.local(to), before,
+        LoginFilter f = new LoginFilter(q, vs, nas, kind, result, reason, window, Texts.local(from), Texts.local(to), before,
                 why, ssid, user, "true".equals(group), device, gsort, gpage == null ? 0 : gpage, inGroup, gave);
         LoginLog.Page p = log.read(f, Times.zone());
-        LoginLog.Login chosen = selected == null ? null : log.one(selected);
+        Login chosen = selected == null ? null : log.one(selected);
         List<String> names = new ArrayList<>();
         VirtualServers.Reading all = servers.all();
         if (all.ok()) {
@@ -80,7 +80,7 @@ public class LoginsResource {
                 .data("deviceOff", text(Texts.without(keep, "device")))
                 .data("inGroupOff", text(Texts.without(keep, "ingroup")))
                 .data("gaveOff", text(Texts.without(keep, "gave")))
-                .data("gaveText", LoginLog.Login.readable(f.gave())) // "8 h", as the table it came from says
+                .data("gaveText", Login.readable(f.gave())) // "8 h", as the table it came from says
                 // a group's attempts: its own user, device, result and reason, not the page's
                 .data("groupOff", text(withoutAll(keep, "group", "reason", "result", "user", "device", "gsort", "gpage")))
                 .data("groupToggle", text(with(keep, "group", f.group() ? "" : "true")))
@@ -125,7 +125,7 @@ public class LoginsResource {
     }
 
     /** {@code window=…} (and its from and to when custom) for links that keep the page's time. */
-    static String windowQuery(LoginLog.Filter f, String from, String to) {
+    static String windowQuery(LoginFilter f, String from, String to) {
         Map<String, String> m = new LinkedHashMap<>();
         m.put("window", f.window().equals("hour") ? "" : f.window());
         if (f.window().equals("custom")) {
@@ -150,7 +150,7 @@ public class LoginsResource {
             @QueryParam("reason") String reason, @QueryParam("window") String window, @QueryParam("from") String from,
             @QueryParam("to") String to, @QueryParam("why") String why, @QueryParam("ssid") String ssid,
             @QueryParam("user") String user) {
-        LoginLog.Filter f = new LoginLog.Filter(q, vs, nas, kind, result, reason, window, Texts.local(from), Texts.local(to), null,
+        LoginFilter f = new LoginFilter(q, vs, nas, kind, result, reason, window, Texts.local(from), Texts.local(to), null,
                 why, ssid, user, false);
         LoginLog.Export e = log.export(f, Times.zone(), EXPORT_MAX);
         if (e.off() || e.problem() != null) { // never a file that looks as if nobody had logged in
@@ -168,7 +168,7 @@ public class LoginsResource {
     static final int EXPORT_MAX = 10_000;
 
     /** The filters as a query string (with {@code before} for the next page), for links that keep them. */
-    static String query(LoginLog.Filter f, Long before, String from, String to) {
+    static String query(LoginFilter f, Long before, String from, String to) {
         return text(queryMap(f, before, from, to));
     }
 
@@ -209,14 +209,14 @@ public class LoginsResource {
     }
 
     /** Each line of the summary with the link that lists its rejects, the page's time and virtual server kept. */
-    static List<List<String[]>> summaryLinks(LoginLog.Summary s, Map<String, String> keep) {
+    static List<List<String[]>> summaryLinks(LoginStatistics.Summary s, Map<String, String> keep) {
         if (s == null) {
             return List.of(List.of(), List.of(), List.of());
         }
         List<List<String[]>> out = new ArrayList<>();
-        for (List<LoginLog.Top> tops : List.of(s.reasons(), s.places(), s.who())) {
+        for (List<LoginStatistics.Top> tops : List.of(s.reasons(), s.places(), s.who())) {
             List<String[]> col = new ArrayList<>();
-            for (LoginLog.Top t : tops) {
+            for (LoginStatistics.Top t : tops) {
                 Map<String, String> m = new LinkedHashMap<>(keep);
                 m.remove("why");
                 m.putAll(t.filter());
@@ -237,9 +237,9 @@ public class LoginsResource {
     }
 
     /** The label of the newest slice that has logins; empty without any. */
-    static String lastWithLogins(LoginLog.Strip strip) {
+    static String lastWithLogins(LoginStatistics.Strip strip) {
         return strip == null ? "" : strip.bars().reversed().stream().filter(b -> b.total() > 0).findFirst()
-                .map(LoginLog.Bar::label).orElse("");
+                .map(LoginStatistics.Bar::label).orElse("");
     }
 
     private static Map<String, String> withoutAll(Map<String, String> keep, String... keys) {
@@ -264,7 +264,7 @@ public class LoginsResource {
      * 30 units high strip, each a link that narrows the list to its slice (the window it came from kept, to step back
      * out); {@code mark}: the day or hour that starts at this bar, for the marks under the strip, else empty.
      */
-    static List<String[]> bars(LoginLog.Strip strip, Map<String, String> keep, String window) {
+    static List<String[]> bars(LoginStatistics.Strip strip, Map<String, String> keep, String window) {
         List<String[]> out = new ArrayList<>();
         if (strip == null || strip.isEmpty()) {
             return out;
@@ -273,7 +273,7 @@ public class LoginsResource {
         java.time.ZoneId z = Times.zone();
         java.time.LocalDate today = java.time.LocalDate.now(z);
         java.time.LocalDate lastDay = null;
-        for (LoginLog.Bar b : strip.bars()) {
+        for (LoginStatistics.Bar b : strip.bars()) {
             long hr = strip.height(b.rejected());
             long ha = b.total() == 0 ? 0 : Math.max(strip.height(b.total()) - hr, b.accepted() == 0 ? 0 : 1);
             Map<String, String> m = new LinkedHashMap<>(keep);
@@ -302,7 +302,7 @@ public class LoginsResource {
         return out;
     }
 
-    static Map<String, String> queryMap(LoginLog.Filter f, Long before, String from, String to) {
+    static Map<String, String> queryMap(LoginFilter f, Long before, String from, String to) {
         Map<String, String> m = new LinkedHashMap<>();
         m.put("q", f.q());
         m.put("vs", f.vs());

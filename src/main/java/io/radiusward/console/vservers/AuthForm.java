@@ -305,19 +305,19 @@ public record AuthForm(boolean own, List<Store> stores, List<String> eapMethods,
      * This form with "default's" resolved: the certificate and CA of default's context as the servers loaded them — a
      * stored one by its name, files by their paths, the key's included — or none when default has none.
      */
-    AuthForm withDefaults(Certificates.Page page) {
+    AuthForm withDefaults(CertificatePage page) {
         String certificate = eapCertificate;
         String key = eapKey;
         String ca = eapCa;
         String use = defaultsUse(certificate);
         if (use != null) {
-            Certificates.Context d = page == null ? null : Certificates.defaults(page, use);
+            LoadedServer.Context d = page == null ? null : CertificatePage.defaults(page, use);
             certificate = d == null ? "" : d.certificate();
             key = d == null || certificate.startsWith("db:") ? "" : d.key();
         }
         use = defaultsUse(ca);
         if (use != null) {
-            Certificates.Context d = page == null ? null : Certificates.defaults(page, use);
+            LoadedServer.Context d = page == null ? null : CertificatePage.defaults(page, use);
             ca = d == null || d.ca() == null ? "" : d.ca();
         }
         return new AuthForm(own, stores, eapMethods, certificate, key, ca, totpMode, totpDigits, rejectDelay,

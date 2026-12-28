@@ -68,12 +68,12 @@ public class CertificatesResource {
     }
 
     /** The page with the virtual servers that use default's certificates among their users. */
-    private Certificates.Page page() {
+    private CertificatePage page() {
         VirtualServers.Reading all = servers.all();
         if (all.ok()) {
             return certificates.page(all.servers());
         }
-        Certificates.Page p = certificates.page(List.of()); // those that use default's are not known
+        CertificatePage p = certificates.page(List.of()); // those that use default's are not known
         return p.usesProblem() == null ? p.usesUnknown(all.problem()) : p;
     }
 
@@ -107,20 +107,20 @@ public class CertificatesResource {
     public TemplateInstance list(@QueryParam("selected") String selected, @QueryParam("vs") String vs,
             @QueryParam("done") String done, @QueryParam("problem") String problem, @QueryParam("gone") String gone,
             @QueryParam("ca") String ca) {
-        Certificates.Page p = page();
+        CertificatePage p = page();
         String only = vs == null ? "" : vs;
         // sorted by expiry, the soonest first: why an engineer opens this page
-        List<Certificates.ServerRow> rows = p.certificates().stream()
+        List<CertificateRow> rows = p.certificates().stream()
                 .filter(r -> only.isEmpty() || r.virtualServers().contains(only))
                 .sorted(java.util.Comparator.comparingLong(r -> r.leaf() == null ? Long.MAX_VALUE : r.leaf().daysLeft()))
                 .toList();
-        List<Certificates.CaRow> cas = p.cas().stream()
+        List<CaRow> cas = p.cas().stream()
                 .filter(r -> only.isEmpty() || r.virtualServers().contains(only))
                 .sorted(java.util.Comparator.comparingLong(r -> r.first() == null ? Long.MAX_VALUE : r.first().daysLeft()))
                 .toList();
-        Certificates.ServerRow chosen = selected == null ? null
+        CertificateRow chosen = selected == null ? null
                 : p.certificates().stream().filter(r -> r.key().equals(selected)).findFirst().orElse(null);
-        Certificates.CaRow chosenCa = selected == null || chosen != null ? null
+        CaRow chosenCa = selected == null || chosen != null ? null
                 : p.cas().stream().filter(r -> r.key().equals(selected)).findFirst().orElse(null);
         TreeSet<String> virtualServers = new TreeSet<>();
         p.certificates().forEach(r -> virtualServers.addAll(r.virtualServers()));
@@ -176,15 +176,15 @@ public class CertificatesResource {
         if (check != null && check.first() != null) { // the same one stored already: said before it is stored twice
             String sha = check.first().sha256();
             List<String> same = certificates.page().certificates().stream()
-                    .map(Certificates.ServerRow::stored)
+                    .map(CertificateRow::stored)
                     .filter(s -> s != null && !s.certificates().isEmpty()
                             && s.certificates().getFirst().sha256().equals(sha))
-                    .map(Certificates.Stored::name).toList();
+                    .map(StoredCertificate::name).toList();
             List<String> sameCa = certificates.page().cas().stream()
-                    .map(Certificates.CaRow::stored)
+                    .map(CaRow::stored)
                     .filter(s -> s != null && !s.certificates().isEmpty()
                             && s.certificates().getFirst().sha256().equals(sha))
-                    .map(Certificates.Stored::name).toList();
+                    .map(StoredCertificate::name).toList();
             List<String> all = new java.util.ArrayList<>(same);
             all.addAll(sameCa);
             if (!all.isEmpty()) {
@@ -196,7 +196,7 @@ public class CertificatesResource {
                         check.endsAtRoot(), check.certificates(), check.problem());
             }
         }
-        Certificates.Stored now = null;
+        StoredCertificate now = null;
         if (current != null && !current.isBlank() && check != null) {
             try {
                 now = stored(current);
@@ -229,7 +229,7 @@ public class CertificatesResource {
     @Path("{name}/renew")
     @RolesAllowed(Roles.ADMIN)
     public TemplateInstance renew(@PathParam("name") String name) {
-        Certificates.Stored s = stored(name);
+        StoredCertificate s = stored(name);
         return form(s, s.kind(), s.name(), "", List.of(), null, null);
     }
 
@@ -240,8 +240,8 @@ public class CertificatesResource {
     public Object renewed(@PathParam("name") String name, @FormParam("version") long version,
             @FormParam("pem") String pem, @FormParam("key") String key, @FormParam("confirmPassword") String password,
             @FormParam("code") String code) {
-        Certificates.Stored s = stored(name);
-        Certificates.Stored read = new Certificates.Stored(s.name(), s.kind(), version, s.changedAt(), s.changedBy(),
+        StoredCertificate s = stored(name);
+        StoredCertificate read = new StoredCertificate(s.name(), s.kind(), version, s.changedAt(), s.changedBy(),
                 s.problems(), s.warnings(), s.endsAtRoot(), s.certificates(), s.usedBy());
         // it replaces what devices check, on every virtual server naming it: the password every time, as Delete;
         // a version that changed meanwhile is said first, before any password is asked for
@@ -283,7 +283,7 @@ public class CertificatesResource {
         return deletePage(stored(name), null);
     }
 
-    private TemplateInstance deletePage(Certificates.Stored s, String problem) {
+    private TemplateInstance deletePage(StoredCertificate s, String problem) {
         return deletePage.data("s", s).data("problem", problem)
                 .data("needsCode", acting.needsCode());
     }
@@ -294,13 +294,13 @@ public class CertificatesResource {
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     public Object delete(@PathParam("name") String name, @FormParam("version") long version,
             @FormParam("password") String password, @FormParam("code") String code) {
-        Certificates.Stored s = stored(name);
+        StoredCertificate s = stored(name);
         Acting.Confirmation you = acting.confirm(password, code, "delete " + (s.ca() ? "trusted CA " : "server certificate ")
                 + name);
         if (!you.ok()) {
             return deletePage(s, you.problemOr(Acting.TYPE_IT));
         }
-        Certificates.Stored read = new Certificates.Stored(s.name(), s.kind(), version, s.changedAt(), s.changedBy(),
+        StoredCertificate read = new StoredCertificate(s.name(), s.kind(), version, s.changedAt(), s.changedBy(),
                 s.problems(), s.warnings(), s.endsAtRoot(), s.certificates(), s.usedBy());
         Certificates.Outcome o = certificates.delete(acting.actor(), read);
         if (o.ok()) {
@@ -314,7 +314,7 @@ public class CertificatesResource {
     }
 
     /** The form; {@code key} only to read what was pasted again after a refusal, never sent back to the page. */
-    private TemplateInstance form(Certificates.Stored renewing, String kind, String name, String pem,
+    private TemplateInstance form(StoredCertificate renewing, String kind, String name, String pem,
             List<VirtualServerForm.Problem> problems, String message, String key) {
         java.util.Map<String, String> byField = new java.util.LinkedHashMap<>();
         problems.forEach(p -> byField.merge(p.field(), p.message(), (a, b) -> a + " " + b));
@@ -350,14 +350,14 @@ public class CertificatesResource {
         return new Certificates.Check(c.storable(), refusals, c.warnings(), c.endsAtRoot(), c.certificates(), c.problem());
     }
 
-    private Certificates.Stored stored(String name) {
-        Certificates.Page p = page();
-        for (Certificates.ServerRow r : p.certificates()) {
+    private StoredCertificate stored(String name) {
+        CertificatePage p = page();
+        for (CertificateRow r : p.certificates()) {
             if (r.stored() != null && r.stored().name().equals(name)) {
                 return r.stored();
             }
         }
-        for (Certificates.CaRow r : p.cas()) {
+        for (CaRow r : p.cas()) {
             if (r.stored() != null && r.stored().name().equals(name)) {
                 return r.stored();
             }

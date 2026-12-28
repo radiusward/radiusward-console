@@ -16,40 +16,40 @@ class CertificatePickersTest {
 
     private static final Instant NOW = Instant.parse("2026-12-20T00:00:00Z");
 
-    private static Certificates.Cert cert(String cn, boolean ca) {
-        return new Certificates.Cert("CN=" + cn, "CN=Root", List.of(), "EC", 256, ca, List.of(), "1", cn, NOW,
+    private static Cert cert(String cn, boolean ca) {
+        return new Cert("CN=" + cn, "CN=Root", List.of(), "EC", 256, ca, List.of(), "1", cn, NOW,
                 NOW.plusSeconds(86_400 * 90));
     }
 
     /** A context of default: {@code use}, the certificate and CA it is set to, each with one loaded or none. */
-    private static Certificates.Context context(String use, String certificate, String ca, boolean loaded) {
-        return new Certificates.Context(1, use, use, "default", certificate, "", ca, "", false, null, null, NOW, 0, 0, null,
+    private static LoadedServer.Context context(String use, String certificate, String ca, boolean loaded) {
+        return new LoadedServer.Context(1, use, use, "default", certificate, "", ca, "", false, null, null, NOW, 0, 0, null,
                 null, loaded ? List.of(cert(use + ".example", false)) : List.of(),
                 loaded ? List.of(cert(use + " CA", true)) : List.of());
     }
 
-    private static Certificates.Stored stored(String name, Certificates.Cert cert) {
-        return new Certificates.Stored(name, "server", 1, NOW, "ada", List.of(), List.of(), true, List.of(cert), List.of(),
+    private static StoredCertificate stored(String name, Cert cert) {
+        return new StoredCertificate(name, "server", 1, NOW, "ada", List.of(), List.of(), true, List.of(cert), List.of(),
                 List.of());
     }
 
-    private static Certificates.Page page(Certificates.Context... contexts) {
-        Certificates.Cert guest = cert("guest.example", false);
-        Certificates.Cert devices = cert("Devices CA", true);
-        List<Certificates.ServerRow> rows = new java.util.ArrayList<>();
-        rows.add(new Certificates.ServerRow("a", null, List.of(guest), List.of(), List.of(), NOW, java.util.Set.of(),
+    private static CertificatePage page(LoadedServer.Context... contexts) {
+        Cert guest = cert("guest.example", false);
+        Cert devices = cert("Devices CA", true);
+        List<CertificateRow> rows = new java.util.ArrayList<>();
+        rows.add(new CertificateRow("a", null, List.of(guest), List.of(), List.of(), NOW, java.util.Set.of(),
                 List.of()));
-        rows.add(new Certificates.ServerRow("b", stored("guest", guest), List.of(guest), List.of(), List.of(), NOW,
+        rows.add(new CertificateRow("b", stored("guest", guest), List.of(guest), List.of(), List.of(), NOW,
                 java.util.Set.of(), List.of()));
-        rows.add(new Certificates.ServerRow("c", stored("unread", guest), List.of(), List.of(), List.of(), NOW,
+        rows.add(new CertificateRow("c", stored("unread", guest), List.of(), List.of(), List.of(), NOW,
                 java.util.Set.of(), List.of()));
-        return new Certificates.Page(rows, List.of(new Certificates.CaRow("d", stored("devices", devices), List.of(devices),
-                List.of(), List.of()), new Certificates.CaRow("e", null, List.of(devices), List.of(), List.of())),
-                List.of(new Certificates.Server(1, true, false, NOW, List.of(contexts))), null, NOW);
+        return new CertificatePage(rows, List.of(new CaRow("d", stored("devices", devices), List.of(devices),
+                List.of(), List.of()), new CaRow("e", null, List.of(devices), List.of(), List.of())),
+                List.of(new LoadedServer(1, true, false, NOW, List.of(contexts))), null, NOW);
     }
 
     /** The choices of picker {@code which} (0: certificate, 1: CA), the chosen one in brackets. */
-    private static String choices(int which, String certificate, String ca, Certificates.Page page) {
+    private static String choices(int which, String certificate, String ca, CertificatePage page) {
         AuthForm form = new AuthForm(true, List.of(), List.of(), certificate, "", ca, "", "", "");
         return CertificatePickers.eap(form, page, "harbour").get(which).options().stream()
                 .map(o -> o.selected() ? "[" + o.value() + "]" : o.value()).collect(Collectors.joining(" "));
@@ -57,7 +57,7 @@ class CertificatePickersTest {
 
     @Test
     void whatIsSetNowIsAlwaysOneOfTheChoices() {
-        Certificates.Page none = page();
+        CertificatePage none = page();
         assertEquals("[] db:guest file", choices(0, "", "", none));
         assertEquals(" [db:guest] file", choices(0, "db:guest", "", none));
         assertEquals(" db:guest [db:gone] file", choices(0, "db:gone", "", none), "not reported now: kept");
@@ -70,7 +70,7 @@ class CertificatePickersTest {
 
     @Test
     void defaultsAreOfferedOnceEach() {
-        Certificates.Page page = page(context("eap", "/etc/eap.pem", null, true), context("radsec", "/etc/eap.pem",
+        CertificatePage page = page(context("eap", "/etc/eap.pem", null, true), context("radsec", "/etc/eap.pem",
                 "db:dev", false), context("tacacs", "db:tac", "db:dev", false));
         String certificates = choices(0, "/etc/eap.pem", "db:dev", page);
         assertEquals(1, certificates.split("\\[", -1).length - 1, certificates);

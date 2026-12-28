@@ -97,7 +97,7 @@ class VirtualServerTabs {
         VirtualServers.VirtualServer v = reading.ok() ? reading.servers().getFirst() : null;
         NasClients.Listing nas = v == null ? null : nasClients.of(name); // every tab: what listens unused
         VirtualServers.Reading every = v == null ? null : servers.all();
-        Certificates.Page certs = v == null ? null : certificates.page(every.ok() ? every.servers() : List.of());
+        CertificatePage certs = v == null ? null : certificates.page(every.ok() ? every.servers() : List.of());
         TemplateInstance page = detail.data("name", name)
                 .data("reading", reading)
                 .data("v", v)
@@ -128,15 +128,15 @@ class VirtualServerTabs {
     }
 
     /** The certificates it presents, and the one of EAP on its own. */
-    private static void certificatesData(TemplateInstance page, VirtualServers.VirtualServer v, Certificates.Page certs) {
-        List<Certificates.Presented> presented = v != null && certs.ok() ? Certificates.presentedBy(certs, v) : List.of();
+    private static void certificatesData(TemplateInstance page, VirtualServers.VirtualServer v, CertificatePage certs) {
+        List<CertificatePage.Presented> presented = v != null && certs.ok() ? CertificatePage.presentedBy(certs, v) : List.of();
         page.data("presented", presented)
-                .data("certDays", Certificates.fewestDays(presented))
-                .data("certWhich", Certificates.firstToExpire(presented))
+                .data("certDays", CertificatePage.fewestDays(presented))
+                .data("certWhich", CertificatePage.firstToExpire(presented))
                 .data("eapPresented", ofEap(presented));
     }
 
-    private static Certificates.Presented ofEap(List<Certificates.Presented> presented) {
+    private static CertificatePage.Presented ofEap(List<CertificatePage.Presented> presented) {
         return presented.stream().filter(c -> c.transports().equals("EAP")).findFirst().orElse(null);
     }
 
@@ -167,7 +167,7 @@ class VirtualServerTabs {
      * default's who uses them; and the realms it forwards that forward nothing now.
      */
     private void authenticationData(TemplateInstance page, VirtualServers.VirtualServer v, VirtualServers.Reading every,
-            Certificates.Page certs) {
+            CertificatePage certs) {
         VirtualServers.Reading d = v != null && v.ownAuthentication() ? servers.one("default") : null;
         VirtualServers.VirtualServer defaults = d != null && d.ok() ? d.servers().getFirst() : null;
         VirtualServers.Auth defaultAuth = defaults == null ? null : defaults.auth();
@@ -175,7 +175,7 @@ class VirtualServerTabs {
                 .data("defaultRealms", defaults == null ? List.of() : defaults.realms())
                 .data("defaultEap", defaultAuth == null || !certs.ok() || !every.ok() ? null : every.servers().stream()
                         .filter(VirtualServers.VirtualServer::isDefault).findFirst()
-                        .map(x -> ofEap(Certificates.presentedBy(certs, x))).orElse(null))
+                        .map(x -> ofEap(CertificatePage.presentedBy(certs, x))).orElse(null))
                 .data("usingDefault", v == null || !v.isDefault() || !every.ok() ? List.of() : every.servers().stream()
                         .filter(x -> !x.isDefault() && !x.ownAuthentication()).map(VirtualServers.VirtualServer::name)
                         .toList())

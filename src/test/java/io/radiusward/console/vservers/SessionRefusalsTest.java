@@ -175,9 +175,9 @@ class SessionRefusalsTest {
         for (String reason : List.of("which CHAP needs", "usage limit reached: daily", "Simultaneous-Use 1 reached",
                 "usage counter unavailable", "IP pool unavailable", "IP pool has no free address", "no such pool guests",
                 "no TOTP code")) {
-            assertNotNull(LoginLog.hintFor(reason), reason);
+            assertNotNull(LoginHints.hintFor(reason), reason);
         }
-        assertNull(LoginLog.hintFor(null));
+        assertNull(LoginHints.hintFor(null));
     }
 
     @Test

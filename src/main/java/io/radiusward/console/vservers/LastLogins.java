@@ -93,7 +93,7 @@ public class LastLogins {
     }
 
     static Found read(Connection c, Collection<String> names, List<String> virtualServers) throws SQLException {
-        LoginLog.Columns cols = LoginLog.columns(c);
+        LoginColumns cols = LoginColumns.of(c);
         Map<String, Last> out = new HashMap<>();
         String theirs = " reply IN ('Access-Accept', 'Access-Reject') AND " + cols.logins() + " AND virtual_server = ANY(?)";
         // joined with the names, not "= ANY(names)": for that PostgreSQL may compare every entry with every name

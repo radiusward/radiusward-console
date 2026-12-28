@@ -362,14 +362,14 @@ public class Sessions {
             if (!TacacsLog.exists(c, "auth_log")) {
                 return null;
             }
-            return lastLogin(c, LoginLog.columns(c), s);
+            return lastLogin(c, LoginColumns.of(c), s);
         } catch (SQLException e) {
             db.failed("Sessions.lastLogin", e);
             return null;
         }
     }
 
-    static LastLogin lastLogin(Connection c, LoginLog.Columns cols, Session s) throws SQLException {
+    static LastLogin lastLogin(Connection c, LoginColumns cols, Session s) throws SQLException {
         String sql = "SELECT authdate, " + (cols.method() ? "method" : "NULL::text") + ", "
                 + (cols.decided() ? "store, reply_summary" : "NULL::text, NULL::text") + ", "
                 + (cols.where() ? "nas_port_id, called_station_id" : "NULL::text, NULL::text")

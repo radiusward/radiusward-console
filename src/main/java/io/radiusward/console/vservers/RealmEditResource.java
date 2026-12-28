@@ -304,7 +304,7 @@ public class RealmEditResource {
         VirtualServers.VirtualServer v = pages.one(form.virtualServer());
         List<String> serverCerts = new java.util.ArrayList<>();
         List<String> cas = new java.util.ArrayList<>();
-        Certificates.Page c = certificates.page();
+        CertificatePage c = certificates.page();
         if (c.ok()) {
             c.certificates().stream().filter(r -> r.stored() != null).forEach(r -> serverCerts.add(r.stored().name()));
             c.cas().stream().filter(r -> r.stored() != null).forEach(r -> cas.add(r.stored().name()));

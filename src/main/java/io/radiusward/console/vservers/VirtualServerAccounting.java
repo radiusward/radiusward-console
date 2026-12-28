@@ -42,7 +42,7 @@ public class VirtualServerAccounting {
      * authentication log; {@code off} without a database, {@code problem} when it cannot be read.
      */
     public record Facts(Instant newest, long active, long endedToday, long byStop, long byIdle, long byRestart,
-            LoginLog.Counts logins, boolean off, String problem) {
+            LoginStatistics.Counts logins, boolean off, String problem) {
 
         public String newestText() {
             if (newest == null) {
@@ -120,8 +120,8 @@ public class VirtualServerAccounting {
         /** The Login log's accepted logins that got exactly this row: its group and its reply ("-": none of either). */
         public String loginsQuery(String virtualServer) {
             return "vs=" + enc(virtualServer) + "&result=accepted&window=7d&ingroup="
-                    + enc(groups.isEmpty() ? LoginLog.Filter.NONE : groups) + "&gave="
-                    + enc(reply.isEmpty() ? LoginLog.Filter.NONE : reply) + (user.isEmpty() ? "" : "&user=" + enc(user));
+                    + enc(groups.isEmpty() ? LoginFilter.NONE : groups) + "&gave="
+                    + enc(reply.isEmpty() ? LoginFilter.NONE : reply) + (user.isEmpty() ? "" : "&user=" + enc(user));
         }
 
         /** One person's row: named, so four rows "in no group" can be told apart. */
@@ -306,8 +306,8 @@ public class VirtualServerAccounting {
             Facts sessions = TacacsLog.exists(c, "accounting_session")
                     ? sessions(c, virtualServer, midnight)
                     : new Facts(null, 0, 0, 0, 0, 0, null, false, null);
-            LoginLog.Counts logins = TacacsLog.exists(c, "auth_log")
-                    ? LoginLog.counts(c, LoginLog.columns(c), now, virtualServer)
+            LoginStatistics.Counts logins = TacacsLog.exists(c, "auth_log")
+                    ? LoginStatistics.counts(c, LoginColumns.of(c), now, virtualServer)
                     : null;
             return new Facts(sessions.newest(), sessions.active(), sessions.endedToday(), sessions.byStop(),
                     sessions.byIdle(), sessions.byRestart(), logins, false, null);
