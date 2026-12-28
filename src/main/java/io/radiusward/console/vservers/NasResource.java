@@ -96,6 +96,15 @@ public class NasResource {
             });
             return out.toString();
         }
+
+        /** The list with these filters. */
+        public String list() {
+            return list(query());
+        }
+
+        static String list(String query) {
+            return query.isEmpty() ? "/nas" : "/nas?" + (query.startsWith("&") ? query.substring(1) : query);
+        }
     }
 
     /** What the cards at the top count. */
@@ -166,6 +175,8 @@ public class NasResource {
                 .data("problem", all.ok() ? null : all.problem())
                 .data("unknowns", unknowns)
                 .data("entries", shown)
+                .data("most", SelectedNasResource.MOST)
+                .data("picks", identity.hasRole(Roles.ADMIN) && shown.stream().anyMatch(NasClients.Entry::editable))
                 .data("total", entries.size())
                 .data("chosen", chosen)
                 .data("counts", counts)

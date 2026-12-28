@@ -34,11 +34,14 @@
       </details>
       <button type="submit" class="btn small">Filter</button>{#if filter.any} <a class="btn small" href="/nas">Clear</a>{/if}
     </form>
+    {#if picks}<form method="post" action="/nas-selected/vendor" class="u-contents" data-picks data-most="{most}">{#csrf /}<input type="hidden" name="back" value="{filter.query}">
+    <div class="picked-bar" data-picked hidden><b data-picked-count></b><span class="spacer"></span><button type="submit" class="btn small">Change vendor…</button><button type="submit" class="btn small danger" formaction="/nas-selected/delete">Delete…</button></div>{/if}
     <div class="nas-scroll"><table class="nas-table list-wraps">
-      <thead><tr><th>Name</th><th>Address</th><th>Last request</th></tr></thead>
+      <thead><tr>{#if picks}<th class="pick"><input type="checkbox" data-pick-all aria-label="Select every NAS client listed that is kept in the database"></th>{/if}<th>Name</th><th>Address</th><th>Last request</th></tr></thead>
       <tbody>
       {#for e in entries}
         <tr{#if chosen && chosen.name == e.name} class="selected"{/if}>
+          {#if picks}<td class="pick">{#if e.editable}<input type="checkbox" name="nas" value="{e.name}" aria-label="Select {e.name}">{/if}</td>{/if}
           <td><a href="/nas?selected={e.name}{filter.query}">{e.name}</a>{#if !e.fromDatabase} <span class="badge">{e.keptIn}</span>{/if}{#if !e.applied} <span class="badge bad" title="{e.refused}">not applied</span>{/if}<div class="muted sub"><a href="/vservers/{e.virtualServer}/nas">{e.virtualServer}</a> · {e.vendorText} · {#for t in e.transportList}{t}{#if t_hasNext}, {/if}{/for}</div></td>
           <td class="mono wrap">{#if e.address}{e.address}{#else}<span class="muted">{#if e.recognised}{e.recognised}{#else}any address{/if}</span>{/if}</td>
           <td{#if e.activity.rejectedShare} title="{e.activity.rejectedShare} of its logins rejected"{/if}>{#if !e.activity.known}<span class="muted">not counted</span>{#else if e.activity.never}<span class="badge warn">never</span>{#else if e.activity.silent}<span class="badge bad" title="silent for over an hour">{e.activity.lastSeenText}</span>{#else}{e.activity.lastSeenText}{/if}{#if e.activity.known && !e.activity.never}<div class="muted sub">{e.activity.requests.grouped} requests</div>{/if}</td>
@@ -46,13 +49,13 @@
       {/for}
       {#if entries.isEmpty}<tr><td colspan="3" class="muted">{#if filter.any}No NAS client matches these filters. <a href="/nas">Show them all</a>.{#else}No NAS clients yet.{/if}</td></tr>{/if}
       </tbody>
-    </table></div>
+    </table></div>{#if picks}</form>{/if}
     {#if filter.any && !entries.isEmpty}<p class="note u-pad-x16-b12">{entries.size} of {total}.</p>{/if}
   </section>
 
   {#if chosen}
   <aside class="card">
-    <header><h2>{chosen.name}</h2><span class="badge">{chosen.keptIn}</span><a href="/nas?{filter.query}" class="close-x" aria-label="Close">✕</a></header>
+    <header><h2>{chosen.name}</h2><span class="badge">{chosen.keptIn}</span><a href="{filter.list}" class="close-x" aria-label="Close">✕</a></header>
     <div class="body">
       {#if !chosen.applied}<p class="notice bad">Stored, but the RADIUS servers did not apply it: {chosen.refused}</p>{/if}
       <dl class="facts">

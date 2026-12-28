@@ -1,0 +1,38 @@
+{#include layout}
+{#title}{#if action == 'delete'}Delete NAS clients{#else}Change vendor{/if} · NAS clients{/title}
+<span data-nav-section="/nas" hidden></span>
+<div class="page-head">
+  <div><h1>{#if action == 'delete'}Delete NAS clients{#else}Change vendor{/if}</h1><p>{#if done.isEmpty}{chosen.size} NAS client{#if chosen.size != 1}s{/if} selected.{#else}Each NAS client was {#if action == 'delete'}deleted{#else}changed{/if} on its own.{/if}</p></div>
+  <div class="actions"><a class="btn" href="{list}">{#if done.isEmpty}Cancel{#else}Done{/if}</a></div>
+</div>
+{#if problem}<p class="notice bad" role="alert">{problem}</p>{/if}
+{#if !done.isEmpty}
+<p class="notice {#if refused == 0}ok{#else}warn{/if}" role="status"><b>{changed}</b> {#if action == 'delete'}deleted: the servers stop answering {#if changed == 1}it{#else}them{/if} within seconds{#else}changed to {#if vendor == 'default'}the default vendor{#else}{vendor}{/if}: applied within seconds, without a restart{/if}{#if unchanged > 0} · {unchanged} had it already{/if}{#if refused > 0} · <b>{refused} not {#if action == 'delete'}deleted{#else}changed{/if}</b>{/if}.</p>
+<section class="card"><div class="nas-scroll"><table>
+  <thead><tr><th>Name</th><th>Result</th></tr></thead>
+  <tbody>{#for d in done}<tr><td class="cert-wrap">{#if action == 'delete' && d.result == 'changed'}{d.name}{#else}<a href="/nas?selected={d.name}{back}">{d.name}</a>{/if}</td><td class="cert-wrap"><span class="badge{#if d.result == 'changed'} ok{#else if d.result == 'refused'} bad{/if}">{#if d.result == 'unchanged'}not changed{#else if d.result == 'refused'}not {#if action == 'delete'}deleted{#else}changed{/if}{#else if action == 'delete'}deleted{#else}changed{/if}</span> {d.note}</td></tr>{/for}</tbody>
+</table></div></section>
+{#else if !chosen.isEmpty}
+<section class="card{#if action == 'delete'} vs-danger{/if} narrow-card"><form class="body vs-form" method="post" action="/nas-selected/{action}/run">
+  {#csrf /}
+  <input type="hidden" name="back" value="{back}">
+  <div class="nas-scroll"><table>
+    <thead><tr><th>Name</th><th>Address</th><th>Vendor</th><th>Last request</th></tr></thead>
+    <tbody>{#for e in chosen}<tr><td class="cert-wrap"><input type="hidden" name="nas" value="{e.name}"><input type="hidden" name="version.{e.name}" value="{e.version}">{e.name}<div class="muted cert-sub">{e.virtualServer}</div></td><td class="mono cert-wrap">{#if e.address}{e.address}{#else}<span class="muted">{e.recognised}</span>{/if}</td><td class="cert-wrap">{e.vendorText}</td><td class="u-nowrap">{#if e.activity.known}{e.activity.lastSeenText}{#else}<span class="muted">not counted</span>{/if}</td></tr>{/for}</tbody>
+  </table></div>
+  {#if !gone.isEmpty}<p class="notice warn">Left out, not in the database: {#for n in gone}{n}{#if n_hasNext}, {/if}{/for}.</p>{/if}
+  {#if action == 'delete'}
+  {#if active > 0}<p class="notice warn">{active} of them sent a request within the last hour: {#if active == 1}it is{#else}they are{/if} in use.</p>{/if}
+  <ul><li>the servers stop answering them within seconds: their logins and accounting get no answer</li><li>their secrets are gone for good</li><li>their sessions and records stay</li></ul>
+  {#else}
+  <label>Vendor<select name="vendor" required><option value="">choose one</option><option value="default"{#if vendor == 'default'} selected{/if}>default (standard attributes)</option>{#for v in vendors}<option value="{v}"{#if vendor == v} selected{/if}>{v}</option>{/for}</select>
+    <span class="note">decides which vendor attributes replies carry, from the next login; addresses and secrets stay</span></label>
+  {/if}
+  {#if ask}<label>Your password<input name="confirmPassword" type="password" autocomplete="current-password" required>{#if action == 'vendor'}
+    <span class="note">you won't be asked again for 5 minutes</span>{/if}</label>
+  {#if needsCode}<label>Code from your app<input name="code" inputmode="numeric" autocomplete="one-time-code" required maxlength="11" spellcheck="false"></label>{/if}{/if}
+  <div class="vs-buttons"><button type="submit" class="btn {#if action == 'delete'}danger{#else}primary{/if}">{#if action == 'delete'}Delete{#else}Change the vendor of{/if} {chosen.size} NAS client{#if chosen.size != 1}s{/if}</button><a class="btn" href="{list}">Cancel</a></div>
+  <p class="note">Each NAS client gets an entry of its own in the audit log.</p>
+</form></section>
+{/if}
+{/include}

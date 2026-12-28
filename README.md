@@ -308,6 +308,13 @@ audit entry of its own, and an address whose session has started meanwhile stays
 Accounting-Stop: Disconnect ends the session. Releasing several asks for your password when it was not typed in the last
 five minutes.
 
+## NAS clients
+
+**NAS clients** lists the devices of every virtual server that may send requests. An admin ticks some of those kept in the
+database and gives them a vendor or deletes them, at most 100 at once; those of the servers' configuration file and the
+catch-alls are changed there. Deleting asks for your password every time and says how many sent a request within the last
+hour. One that someone changed meanwhile is left as it is, and each has an entry of its own in the audit log.
+
 ## Users
 
 People, devices and groups of the RADIUS servers' SQL identity store, through their `/users` API (radiusward's
