@@ -17,6 +17,7 @@ import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.FormParam;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.NotFoundException;
+import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
@@ -69,7 +70,11 @@ public class CertificatesResource {
     /** The page with the virtual servers that use default's certificates among their users. */
     private Certificates.Page page() {
         VirtualServers.Reading all = servers.all();
-        return certificates.page(all.ok() ? all.servers() : List.of());
+        if (all.ok()) {
+            return certificates.page(all.servers());
+        }
+        Certificates.Page p = certificates.page(List.of()); // those that use default's are not known
+        return p.usesProblem() == null ? p.usesUnknown(all.problem()) : p;
     }
 
     @Inject
@@ -302,7 +307,7 @@ public class CertificatesResource {
             return Response.seeOther(URI.create("/certs?done=deleted&gone=" + URLEncoder.encode(name,
                     StandardCharsets.UTF_8) + (s.ca() ? "&ca=true" : ""))).build();
         }
-        String why = o.message() != null ? o.message() : o.problems().isEmpty() ? "Refused."
+        String why = o.conflict() ? VirtualServerWrites.Outcome.CHANGED : o.message() != null ? o.message() : o.problems().isEmpty() ? "Refused."
                 : o.problems().getFirst().message();
         return Response.seeOther(URI.create("/certs?selected=" + URLEncoder.encode("db:" + name, StandardCharsets.UTF_8)
                 + "&problem=" + URLEncoder.encode(why, StandardCharsets.UTF_8))).build();
@@ -357,7 +362,10 @@ public class CertificatesResource {
                 return r.stored();
             }
         }
-        throw new NotFoundException();
+        if (p.ok()) {
+            throw new NotFoundException();
+        }
+        throw new WebApplicationException(Response.seeOther(URI.create("/certs")).build()); // it says why
     }
 
     private static String kindOf(String kind) {

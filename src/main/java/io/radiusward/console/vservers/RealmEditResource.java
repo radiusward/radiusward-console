@@ -58,8 +58,8 @@ public class RealmEditResource {
         VirtualServers.VirtualServer v = pages.one(vs);
         RealmForm before = v == null || id == null ? null : RealmForm.of(v.name(), id, v.settings());
         if (before == null) {
-            return RealmsPages.problem("This realm is not one the console made on " + vs + ": delete it through the servers'"
-                    + " write API (PUT /virtual-servers/" + vs + ")");
+            return RealmsPages.problem(pages.why(vs, "This realm is not one the console made on " + vs + ": delete it through the servers'"
+                    + " write API (PUT /virtual-servers/" + vs + ")"));
         }
         return deleteRealmPage(v, id, before, back, null);
     }
@@ -149,7 +149,7 @@ public class RealmEditResource {
         VirtualServers.VirtualServer v = pages.one(vs);
         RealmForm form = v == null || id == null ? null : RealmForm.of(v.name(), id, v.settings());
         if (form == null) {
-            return RealmsPages.problem("This realm is not one the console made on " + vs + ": change it through the servers' write API (PUT /virtual-servers/" + vs + ")");
+            return RealmsPages.problem(pages.why(vs, "This realm is not one the console made on " + vs + ": change it through the servers' write API (PUT /virtual-servers/" + vs + ")"));
         }
         return realmForm(back, form, id, java.util.Map.of(), null, false);
     }
@@ -183,13 +183,14 @@ public class RealmEditResource {
                     java.util.Set.of()));
             all.addAll(unresolved(form));
             if (!form.virtualServer().isEmpty()) {
-                all.add(0, new VirtualServerForm.Problem("virtualServer", "not a virtual server of the database"));
+                all.add(0, new VirtualServerForm.Problem("virtualServer",
+                        pages.why(form.virtualServer(), "not a virtual server of the database")));
             }
             return realmForm(back, form, replacing, RealmsPages.byField(all), null, false);
         }
         RealmForm before = replacing == null ? null : RealmForm.of(v.name(), replacing, v.settings());
         if (replacing != null && before == null) {
-            return RealmsPages.problem("This realm is not one the console made on " + v.name() + " any more");
+            return RealmsPages.problem(pages.why(v.name(), "This realm is not one the console made on " + v.name() + " any more"));
         }
         java.util.Set<String> taken = realmNames(v);
         if (before != null) {
@@ -225,10 +226,9 @@ public class RealmEditResource {
         if (o.ok()) {
             return RealmsPages.done(o, before == null ? "realm-added" : "realm-changed", "realm:" + form.name(), back);
         }
-        List<VirtualServerForm.Problem> refused = o.bySetting().stream()
-                .map(x -> new VirtualServerForm.Problem(RealmForm.fieldOf(x.field()), x.message()))
-                .toList();
-        return realmForm(back, form, replacing, RealmsPages.byField(refused), RealmsPages.refusal(o, v.name()), false);
+        java.util.Map<String, String> refused = RealmsPages.refused(o, RealmForm::fieldOf);
+        return realmForm(back, form, replacing, refused, o.conflict() || refused.isEmpty()
+                ? RealmsPages.refusal(o, v.name()) : refused.get(""), false);
     }
 
     @jakarta.ws.rs.POST
@@ -241,7 +241,7 @@ public class RealmEditResource {
         VirtualServers.VirtualServer v = pages.one(vs);
         RealmForm before = v == null || id == null ? null : RealmForm.of(v.name(), id, v.settings());
         if (before == null) {
-            return RealmsPages.problem("This realm is not one the console made on " + vs + ": delete it through the servers' write API (PUT /virtual-servers/" + vs + ")");
+            return RealmsPages.problem(pages.why(vs, "This realm is not one the console made on " + vs + ": delete it through the servers' write API (PUT /virtual-servers/" + vs + ")"));
         }
         Acting.Confirmation you = acting.confirm(password, code, "delete realm " + before.name() + " of virtual server "
                 + v.name());

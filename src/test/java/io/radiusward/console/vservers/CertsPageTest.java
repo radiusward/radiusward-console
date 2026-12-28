@@ -31,8 +31,8 @@ import org.junit.jupiter.api.Test;
 @QuarkusTestResource(value = FakeServerApi.class, restrictToAnnotatedClass = true)
 class CertsPageTest {
 
-    private static final String PEM = "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n";
-    private static final String KEY = "-----BEGIN PRIVATE KEY-----\nMIGHAgEA-the-key\n-----END PRIVATE KEY-----\n";
+    static final String PEM = "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n";
+    static final String KEY = "-----BEGIN PRIVATE KEY-----\nMIGHAgEA-the-key\n-----END PRIVATE KEY-----\n";
 
     @Inject
     AuditLog audit;

@@ -53,7 +53,7 @@ class VirtualServersTest {
         assertTrue(problem("t", () -> {
             throw new ProcessingException("refused");
         }).contains("http://radius-1:9190 does not answer"));
-        assertTrue(problem("t", () -> "not json").contains("could not be read"));
+        assertTrue(problem("t", () -> "not json").contains("is not their management API"));
     }
 
     @Test

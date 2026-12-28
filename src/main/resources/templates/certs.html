@@ -6,13 +6,13 @@
 </div>
 {#if done}<p class="notice ok" role="status">{done}{#if justAdded} <a href="/vservers">Virtual servers →</a>{/if}</p>{/if}
 {#if problem}<p class="notice bad" role="alert">{problem}</p>{/if}
-{#if !p.ok}<p class="notice bad" role="alert">{p.problem}</p>{/if}
+{#if !p.ok}<p class="notice bad" role="alert">{p.problem}</p>{#else if p.usesProblem}<p class="notice warn" role="alert">Which certificates are in use is not fully known: {p.usesProblem}</p>{/if}
 {#for s in p.staleServers}<p class="notice warn" role="status">{s.name} has not reported what it loaded since {s.updatedAt}: it may be down, and what it serves may have changed since.</p>{/for}
 
 {#if p.ok}
 <p class="status-strip"><b>{rows.size}</b>&nbsp;server certificate{#if rows.size != 1}s{/if}
   · {#if soon > 0}<span class="badge bad">{soon} expire{#if soon == 1}s{/if} within 30 days</span>{#else}<span class="muted">none expires within 30 days{#if soonest}; the first in {soonest}{/if}</span>{/if}
-  · {unused} not in use · <b>{cas.size}</b>&nbsp;trusted CA{#if cas.size != 1}s{/if}{#if casSoon > 0} · <span class="badge bad">{casSoon} CA{#if casSoon != 1}s{/if} within 30 days</span>{/if}</p>
+  · {#if !p.usesProblem}{unused} not in use · {/if}<b>{cas.size}</b>&nbsp;trusted CA{#if cas.size != 1}s{/if}{#if casSoon > 0} · <span class="badge bad">{casSoon} CA{#if casSoon != 1}s{/if} within 30 days</span>{/if}</p>
 <form class="filters cert-filters" method="get" action="/certs">
   <select name="vs" aria-label="Virtual server"><option value="">Every virtual server</option>{#for v in virtualServers}<option value="{v}"{#if vs == v} selected{/if}>{v}</option>{/for}</select>
   <button type="submit" class="btn small">Filter</button>{#if vs} <a class="btn small" href="/certs">Clear</a>{/if}
@@ -35,9 +35,9 @@
           <tr{#if chosen && chosen.key == r.key} class="selected"{/if}>
             <td><a href="/certs?selected={r.selectKey}{vsQuery}">{#if r.leaf}{r.leaf.cn}{#else}{r.name}{/if}</a> {#if r.stored}<span class="badge accent">console</span>{#else}<span class="badge">file</span>{/if}{#if !r.sameAs.isEmpty} <span class="badge warn">same as {#for o in r.sameAs}{o}{#if o_hasNext}, {/if}{/for}</span>{/if}
               <div class="mono muted cert-sub">{#if r.leaf}{r.leaf.namesText}{/if}{#if r.storedName} · {r.storedName}{/if}</div>
-              <div class="muted cert-sub usedby-under">{#if r.namedBy.isEmpty && !r.inheritedText}not in use{#else}used by {#for v in r.namedBy}{v}{#if v_hasNext}, {/if}{/for}{#if r.moreNamedBy > 0} + {r.moreNamedBy}{/if}{#if r.inheritedText}{#if !r.namedBy.isEmpty}; {/if}as default's: {r.inheritedText}{/if}{/if}</div>
+              <div class="muted cert-sub usedby-under">{#if r.namedBy.isEmpty && !r.inheritedText}{#if p.usesProblem}use not known{#else}not in use{/if}{#else}used by {#for v in r.namedBy}{v}{#if v_hasNext}, {/if}{/for}{#if r.moreNamedBy > 0} + {r.moreNamedBy}{/if}{#if r.inheritedText}{#if !r.namedBy.isEmpty}; {/if}as default's: {r.inheritedText}{/if}{/if}</div>
               <div class="muted cert-sub">{#if r.usedFor}{r.usedFor} · {/if}{#if r.state.tone}<span class="badge {r.state.tone}">{r.state.text}</span>{#else if !r.namedBy.isEmpty || r.inheritedText}{r.state.text}{/if}{#if r.state.tone == 'bad' || r.state.tone == 'warn'} · {r.state.detail}{/if}</div></td>
-            <td class="cert-wrap cert-usedby">{#for v in r.namedBy}<span class="badge">{v}</span> {/for}{#if r.moreNamedBy > 0}<span class="muted">+ {r.moreNamedBy}</span>{/if}{#if r.namedBy.isEmpty && !r.inheritedText}<span class="muted">not in use</span>{/if}{#if r.inheritedText}<div class="muted cert-sub">as default's: {r.inheritedText}</div>{/if}</td>
+            <td class="cert-wrap cert-usedby">{#for v in r.namedBy}<span class="badge">{v}</span> {/for}{#if r.moreNamedBy > 0}<span class="muted">+ {r.moreNamedBy}</span>{/if}{#if r.namedBy.isEmpty && !r.inheritedText}<span class="muted">{#if p.usesProblem}use not known{#else}{#if p.usesProblem}use not known{#else}not in use{/if}{/if}</span>{/if}{#if r.inheritedText}<div class="muted cert-sub">as default's: {r.inheritedText}</div>{/if}</td>
             <td class="u-nowrap">{#if r.leaf}<span class="badge {r.leaf.tone}">{r.leaf.validText}</span><div class="muted cert-sub">{r.leaf.until}</div>{/if}</td>
           </tr>
         {/for}
@@ -54,7 +54,7 @@
           <tr{#if chosenCa && chosenCa.key == c.key} class="selected"{/if}>
             <td class="cert-wrap"><a href="/certs?selected={c.selectKey}{vsQuery}">{c.title}</a> {#if c.stored}<span class="badge accent">console</span>{#else}<span class="badge">file</span>{/if}{#if !c.sameAs.isEmpty} <span class="badge warn">same as {#for o in c.sameAs}{o}{#if o_hasNext}, {/if}{/for}</span>{/if}
               <div class="muted cert-sub">{c.issuer}{#if c.trustedFor} · for {c.trustedFor}{/if}{#if c.revocationText} · revocation: {#if c.revocationTone}<span class="badge {c.revocationTone}">{c.revocationText}</span>{#else}{c.revocationText}{/if}{#if c.failText} · {c.failText}{/if}{/if}</div></td>
-            <td class="cert-wrap">{#for v in c.namedBy}<span class="badge">{v}</span> {/for}{#if c.moreNamedBy > 0}<span class="muted">+ {c.moreNamedBy}</span>{/if}{#if c.namedBy.isEmpty && !c.inheritedText}<span class="muted">not in use</span>{/if}{#if c.inheritedText}<div class="muted cert-sub">as default's: {c.inheritedText}</div>{/if}</td>
+            <td class="cert-wrap">{#for v in c.namedBy}<span class="badge">{v}</span> {/for}{#if c.moreNamedBy > 0}<span class="muted">+ {c.moreNamedBy}</span>{/if}{#if c.namedBy.isEmpty && !c.inheritedText}<span class="muted">{#if p.usesProblem}use not known{#else}{#if p.usesProblem}use not known{#else}not in use{/if}{/if}</span>{/if}{#if c.inheritedText}<div class="muted cert-sub">as default's: {c.inheritedText}</div>{/if}</td>
             <td class="u-nowrap">{#if c.first}<span class="badge {c.first.tone}">{c.first.validText}</span><div class="muted cert-sub">{c.first.until}</div>{/if}</td>
           </tr>
         {/for}

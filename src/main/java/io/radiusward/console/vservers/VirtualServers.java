@@ -532,6 +532,9 @@ public class VirtualServers {
         return read(() -> new JsonArray().add(new JsonObject(api.virtualServer(name))));
     }
 
+    static final String NONE_SUCH = "No such virtual server, or a RADIUS server from before virtual servers"
+            + " (they need radiusward with ADR 0074, V1).";
+
     private Reading read(java.util.function.Supplier<JsonArray> fetch) {
         if (token.isEmpty() || token.get().isBlank()) {
             return new Reading(List.of(), Answer.NO_CONFIG_TOKEN);
@@ -548,15 +551,14 @@ public class VirtualServers {
             int status = e.getResponse().getStatus();
             return new Reading(List.of(), switch (status) {
                 case 401 -> Answer.WRONG_CONFIG_TOKEN;
-                case 404 -> "No such virtual server, or a RADIUS server from before virtual servers"
-                        + " (they need radiusward with ADR 0074, V1).";
+                case 404 -> NONE_SUCH;
                 default -> "The RADIUS server answered " + status + ".";
             });
         } catch (ProcessingException e) {
             return new Reading(List.of(), "The RADIUS server's management API at " + serverUrl()
                     + " does not answer.");
         } catch (RuntimeException e) {
-            return new Reading(List.of(), "The RADIUS server's answer could not be read: " + e.getMessage());
+            return new Reading(List.of(), Answer.NOT_THEIRS);
         }
     }
 

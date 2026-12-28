@@ -77,7 +77,7 @@ public class VirtualServerSecretsResource {
         Operators.Actor actor = you.actor();
         VirtualServerWrites.Outcome o = writes.rotate(actor, name, chosen);
         if (!o.ok()) {
-            return secretPage(v, "rotate", o.message());
+            return secretPage(v, "rotate", o.why());
         }
         Map<String, String> kept = new java.util.HashMap<>();
         kept.put("secret", o.written().secret());
@@ -123,7 +123,7 @@ public class VirtualServerSecretsResource {
         Operators.Actor actor = you.actor();
         VirtualServerWrites.Outcome o = writes.endOverlap(actor, name);
         if (!o.ok()) {
-            return secretPage(v, "end", o.message());
+            return secretPage(v, "end", o.why());
         }
         return Response.seeOther(URI.create("/vservers/" + name + "?done=overlap")).build();
     }
@@ -160,7 +160,7 @@ public class VirtualServerSecretsResource {
         Operators.Actor actor = you.actor();
         VirtualServerWrites.Outcome o = writes.rotateToken(actor, name, chosen);
         if (!o.ok()) {
-            return tokenPage(v, "rotate", o.message());
+            return tokenPage(v, "rotate", o.why());
         }
         Map<String, String> kept = new java.util.HashMap<>();
         kept.put("token", o.written().secret());
@@ -206,7 +206,7 @@ public class VirtualServerSecretsResource {
         Operators.Actor actor = you.actor();
         VirtualServerWrites.Outcome o = writes.endTokenOverlap(actor, name);
         if (!o.ok()) {
-            return tokenPage(v, "end", o.message());
+            return tokenPage(v, "end", o.why());
         }
         return Response.seeOther(URI.create("/vservers/" + name + "/acct?done=token-overlap")).build();
     }

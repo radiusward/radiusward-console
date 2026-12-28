@@ -70,7 +70,7 @@ public class PoolsResource {
             @QueryParam("back") String back) {
         VirtualServers.VirtualServer v = pages.one(vs);
         if (v == null || !PoolForm.named(v.settings(), name)) {
-            return RealmsPages.problem("Pool " + name + " is not one of " + vs + "'s settings: delete it where it is defined");
+            return RealmsPages.problem(pages.why(vs, "Pool " + name + " is not one of " + vs + "'s settings: delete it where it is defined"));
         }
         return deletePoolPage(v, name, back, null);
     }
@@ -179,12 +179,10 @@ public class PoolsResource {
             return RealmsPages.notApplied(o) != null ? RealmsPages.problem(RealmsPages.notApplied(o))
                     : RealmsPages.to("pool-added", "pool:" + form.name(), back);
         }
-        List<VirtualServerForm.Problem> refused = o.bySetting().stream()
-                .map(x -> new VirtualServerForm.Problem(PoolForm.fieldOf(x.field()), x.message()))
-                .toList();
-        return poolForm(back, form, RealmsPages.byField(refused), o.conflict()
+        java.util.Map<String, String> refused = RealmsPages.refused(o, PoolForm::fieldOf);
+        return poolForm(back, form, refused, o.conflict()
                 ? v.name() + " was changed meanwhile: look again, then add the pool"
-                : o.message());
+                : refused.isEmpty() ? o.message() : refused.get(""));
     }
 
     /**
@@ -364,7 +362,7 @@ public class PoolsResource {
             @QueryParam("back") String back) {
         VirtualServers.VirtualServer v = pages.one(vs);
         if (v == null || !PoolForm.named(v.settings(), name)) {
-            return RealmsPages.problem("Pool " + name + " is not one of " + vs + "'s settings: change it where it is defined");
+            return RealmsPages.problem(pages.why(vs, "Pool " + name + " is not one of " + vs + "'s settings: change it where it is defined"));
         }
         PoolForm form = PoolForm.of(v.name(), name, v.settings());
         return poolForm(back, form, java.util.Map.of(), null).data("editing", name).data("w", preview(form, name));
@@ -383,7 +381,7 @@ public class PoolsResource {
         PoolForm form = new PoolForm(virtualServer, name, kind, addresses, prefix, length, attribute, lease, whenEmpty);
         VirtualServers.VirtualServer v = pages.one(form.virtualServer());
         if (v == null || !PoolForm.named(v.settings(), name)) {
-            return RealmsPages.problem("Pool " + name + " is not one of " + virtualServer + "'s settings any more");
+            return RealmsPages.problem(pages.why(virtualServer, "Pool " + name + " is not one of " + virtualServer + "'s settings any more"));
         }
         List<VirtualServerForm.Problem> problems = new java.util.ArrayList<>(form.check(java.util.Set.of()).stream()
                 .filter(x -> !x.field().equals("name"))
@@ -408,10 +406,9 @@ public class PoolsResource {
         if (o.ok()) {
             return RealmsPages.done(o, "pool-changed", "pool:" + name, back);
         }
-        List<VirtualServerForm.Problem> refused = o.bySetting().stream()
-                .map(x -> new VirtualServerForm.Problem(PoolForm.fieldOf(x.field()), x.message()))
-                .toList();
-        return poolForm(back, form, RealmsPages.byField(refused), RealmsPages.refusal(o, v.name())).data("editing", name)
+        java.util.Map<String, String> refused = RealmsPages.refused(o, PoolForm::fieldOf);
+        return poolForm(back, form, refused, o.conflict() || refused.isEmpty() ? RealmsPages.refusal(o, v.name())
+                : refused.get("")).data("editing", name)
                 .data("w", preview(form, name));
     }
 
@@ -424,7 +421,7 @@ public class PoolsResource {
             @jakarta.ws.rs.FormParam("password") String password, @jakarta.ws.rs.FormParam("code") String code) {
         VirtualServers.VirtualServer v = pages.one(vs);
         if (v == null || !PoolForm.named(v.settings(), name)) {
-            return RealmsPages.problem("Pool " + name + " is not one of " + vs + "'s settings: delete it where it is defined");
+            return RealmsPages.problem(pages.why(vs, "Pool " + name + " is not one of " + vs + "'s settings: delete it where it is defined"));
         }
         Acting.Confirmation you = acting.confirm(password, code, "delete IP pool " + name + " of virtual server " + v.name());
         if (!you.ok()) {

@@ -56,6 +56,29 @@ public class FakeServerApi implements QuarkusTestResourceLifecycleManager {
         return m.find() ? m.group(1) : null;
     }
 
+    /**
+     * What requests are answered instead, {@code 503 {"error":…}}, or not at all when empty, by the start of their
+     * {@code GET /path}; none by default.
+     */
+    static final Map<String, String> BROKEN = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** A part of the API, behind {@link #BROKEN}. */
+    private void context(String path, com.sun.net.httpserver.HttpHandler handler) {
+        server.createContext(path, exchange -> {
+            String asked = exchange.getRequestMethod() + " " + exchange.getRequestURI().getPath();
+            String as = BROKEN.entrySet().stream().filter(e -> asked.startsWith(e.getKey())).map(Map.Entry::getValue)
+                    .findFirst().orElse(null);
+            if (as == null) {
+                handler.handle(exchange);
+            } else if (as.isEmpty()) {
+                exchange.close();
+            } else {
+                exchange.getRequestBody().readAllBytes();
+                respond(exchange, Integer.parseInt(as.substring(0, 3)), as.substring(3).strip());
+            }
+        });
+    }
+
     @Override
     public Map<String, String> start() {
         try {
@@ -65,35 +88,35 @@ public class FakeServerApi implements QuarkusTestResourceLifecycleManager {
         } catch (IOException e) {
             throw new IllegalStateException(e);
         }
-        server.createContext("/virtual-servers", exchange -> {
+        context("/virtual-servers", exchange -> {
             try {
                 FakeVirtualServers.handle(exchange);
             } catch (RuntimeException e) {
                 respond(exchange, 500, "{\"error\":\"" + e + "\"}");
             }
         });
-        server.createContext("/proxy", exchange -> {
+        context("/proxy", exchange -> {
             try {
                 FakeNetwork.network(exchange);
             } catch (RuntimeException e) {
                 respond(exchange, 500, "{\"error\":\"" + e + "\"}");
             }
         });
-        server.createContext("/pools", exchange -> {
+        context("/pools", exchange -> {
             try {
                 FakeNetwork.network(exchange);
             } catch (RuntimeException e) {
                 respond(exchange, 500, "{\"error\":\"" + e + "\"}");
             }
         });
-        server.createContext("/certificates", exchange -> {
+        context("/certificates", exchange -> {
             try {
                 FakeCertificates.certificates(exchange);
             } catch (RuntimeException e) {
                 respond(exchange, 500, "{\"error\":\"" + e + "\"}");
             }
         });
-        server.createContext("/tacacs/", exchange -> {
+        context("/tacacs/", exchange -> {
             if (!("Bearer " + TOKEN).equals(exchange.getRequestHeaders().getFirst("Authorization"))) {
                 respond(exchange, 401, "{\"error\":\"missing or wrong bearer token\"}");
                 return;
@@ -138,7 +161,7 @@ public class FakeServerApi implements QuarkusTestResourceLifecycleManager {
                         + "\"pattern\":\".*\"}");
             }
         });
-        server.createContext("/trace", exchange -> { // ADR 0052, amended
+        context("/trace", exchange -> { // ADR 0052, amended
             if (!("Bearer " + TRACE_TOKEN).equals(exchange.getRequestHeaders().getFirst("Authorization"))) {
                 respond(exchange, 401, "{\"error\":\"missing or wrong bearer token\"}");
                 return;
@@ -174,7 +197,7 @@ public class FakeServerApi implements QuarkusTestResourceLifecycleManager {
             respond(exchange, 200, "{\"maxPerSecond\":50,\"capped\":0,\"conditions\":[" + String.join(",", TRACES)
                     + "]}");
         });
-        server.createContext("/sinks", exchange -> {
+        context("/sinks", exchange -> {
             if (!("Bearer " + TOKEN).equals(exchange.getRequestHeaders().getFirst("Authorization"))) {
                 respond(exchange, 401, "{\"error\":\"missing or wrong bearer token\"}");
                 return;
@@ -182,14 +205,14 @@ public class FakeServerApi implements QuarkusTestResourceLifecycleManager {
             String sinks = SINKS.get();
             respond(exchange, sinks == null ? 404 : 200, sinks == null ? "{\"error\":\"not found\"}" : sinks);
         });
-        server.createContext("/loaded", exchange -> {
+        context("/loaded", exchange -> {
             if (!("Bearer " + TOKEN).equals(exchange.getRequestHeaders().getFirst("Authorization"))) {
                 respond(exchange, 401, "{\"error\":\"missing or wrong bearer token\"}");
                 return;
             }
             respond(exchange, 200, LOADED.get());
         });
-        server.createContext("/coa", exchange -> {
+        context("/coa", exchange -> {
             try {
                 if (!("Bearer " + COA_TOKEN).equals(exchange.getRequestHeaders().getFirst("Authorization"))) {
                     respond(exchange, 401, "{\"error\":\"missing or wrong bearer token\"}");
@@ -261,8 +284,8 @@ public class FakeServerApi implements QuarkusTestResourceLifecycleManager {
                 respond(exchange, 500, "{\"error\":\"" + e + "\"}");
             }
         });
-        server.createContext("/users", FakeUsers::users); // ADR 0083
-        server.createContext("/nas-clients", exchange -> {
+        context("/users", FakeUsers::users); // ADR 0083
+        context("/nas-clients", exchange -> {
             try {
                 FakeNasClients.nas(exchange);
             } catch (RuntimeException e) {

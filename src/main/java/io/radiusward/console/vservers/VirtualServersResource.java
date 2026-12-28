@@ -334,7 +334,7 @@ public class VirtualServersResource {
         }
         VirtualServerWrites.Outcome o = writes.delete(actor, name, version);
         if (!o.ok()) {
-            return deletePage(v, o.conflict() ? VirtualServerLookup.conflict(name) : o.message());
+            return deletePage(v, o.why());
         }
         return Response.seeOther(URI.create("/vservers?deleted=" + name)).build();
     }
