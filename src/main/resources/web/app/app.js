@@ -734,7 +734,12 @@ function countPicked() {
     const boxes = [...form.querySelectorAll('tbody .pick input[type=checkbox]')];
     const picked = boxes.filter((b) => b.checked).length;
     form.querySelector('[data-picked]').hidden = picked === 0;
-    form.querySelector('[data-picked-count]').textContent = picked + ' selected';
+    const most = Number(form.dataset.most) || Infinity; // data-most: more at once are not taken
+    form.querySelector('[data-picked-count]').textContent = picked + ' selected'
+      + (picked > most ? ': at most ' + most + ' at once, filter the list first' : '');
+    form.querySelectorAll('[data-picked] button').forEach((b) => {
+      b.disabled = picked > most;
+    });
     const all = form.querySelector('[data-pick-all]');
     all.checked = picked > 0 && picked === boxes.length;
     all.indeterminate = picked > 0 && picked < boxes.length;

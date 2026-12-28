@@ -577,6 +577,67 @@ class BrowserScriptTest {
     }
 
     @Test
+    void tickedNasClientsAreGivenAVendorAndTheListIsAsItWas() {
+        for (int i = 1; i <= 12; i++) {
+            FakeNasClients.NAS.put("tick-access-switch-building-" + i, new FakeNasClients.NasRow(
+                    java.util.Map.of("address", "10.199.0." + i, "virtual-server", "harbour"), java.util.Set.of("secret"), 1));
+        }
+        go("/nas?q=tick-access&selected=tick-access-switch-building-1");
+        assertFalse(page.isVisible(".picked-bar"));
+        page.check("[data-pick-all]");
+        assertEquals("12 selected", page.textContent("[data-picked-count]"));
+        for (int width : new int[] {1024, 1280, 1440}) {
+            page.setViewportSize(width, 900);
+            fits("NAS clients, ticked, at " + width);
+        }
+        page.setViewportSize(1280, 260); // a list longer than the window
+        page.evaluate("() => document.querySelector('tbody tr:last-child .pick input').scrollIntoView({block: 'end'})");
+        assertEquals(true, page.evaluate("() => { const b = document.querySelector('.picked-bar'), r = b.getBoundingClientRect(),"
+                + " d = [...b.querySelectorAll('button')].pop().getBoundingClientRect();"
+                + " return scrollY > r.height && r.top >= 0 && r.bottom <= innerHeight"
+                + " && b.contains(document.elementFromPoint(d.x + 3, d.y + 3)); }"), "the bar stays in reach");
+        page.evaluate("() => { document.querySelector('form[data-picks]').dataset.most = '11'; }");
+        page.uncheck("tbody .pick input >> nth=0");
+        assertTrue(page.isEnabled(".picked-bar button:has-text('Delete…')"), "as many as are taken at once");
+        page.check("tbody .pick input >> nth=0");
+        assertEquals("12 selected: at most 11 at once, filter the list first", page.textContent("[data-picked-count]"));
+        assertFalse(page.isEnabled(".picked-bar button:has-text('Delete…')")
+                || page.isEnabled(".picked-bar button:has-text('Change vendor…')"), "more are not sent");
+        for (int width : new int[] {1024, 1280, 1440}) {
+            page.setViewportSize(width, 900);
+            fits("Too many ticked at " + width);
+        }
+        page.evaluate("() => { document.querySelector('form[data-picks]').dataset.most = '100'; }");
+        page.uncheck("[data-pick-all]");
+        page.check("[data-pick-all]");
+        for (String action : new String[] {"Delete…", "Change vendor…"}) {
+            page.click(".picked-bar button:has-text('" + action + "')");
+            page.waitForSelector("button:has-text('12 NAS clients')");
+            for (int width : new int[] {1024, 1280, 1440}) {
+                page.setViewportSize(width, 900);
+                fits(action + " at " + width);
+            }
+            if (action.equals("Delete…")) {
+                page.click("form a:has-text('Cancel')");
+                page.waitForSelector("[data-pick-all]");
+                page.check("[data-pick-all]");
+            }
+        }
+        page.selectOption("select[name=vendor]", "cisco");
+        if (page.isVisible("input[name=confirmPassword]")) {
+            page.fill("input[name=confirmPassword]", "ada");
+        }
+        page.click("button:has-text('Change the vendor of 12 NAS clients')");
+        page.waitForSelector("p.notice.ok[role=status]");
+        fits("The vendor changed");
+        page.click(".actions a:has-text('Done')");
+        page.waitForSelector("[data-pick-all]");
+        assertEquals("tick-access", page.inputValue("input[name=q]"), "the filter is kept");
+        assertEquals(12, page.locator("tbody .pick input").count());
+        FakeNasClients.NAS.keySet().removeIf(n -> n.startsWith("tick-"));
+    }
+
+    @Test
     void tickedSessionsAreChangedAndTheListIsAsItWas() {
         go("/sessions?sort=traffic");
         int n = page.locator("tbody .pick input").count();

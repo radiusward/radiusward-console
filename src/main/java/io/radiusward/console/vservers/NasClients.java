@@ -35,6 +35,8 @@ public class NasClients {
 
     static final String AREA = "NAS clients";
 
+    static final String NO_ANSWER = "The RADIUS servers' management API does not answer. Nothing was changed.";
+
     /** One entry as the servers report it. {@code source}: file, database or catch-all. */
     public record Entry(String name, String source, String virtualServer, Map<String, String> settings,
             Set<String> secrets, long version, boolean applied, String refused, Activity activity) {
@@ -375,12 +377,33 @@ public class NasClients {
             Map<String, String> details = readableChanges(e.settings(), settings); // "RadSec added", not "none → true"
             generate.forEach(k -> details.put(VirtualServerForm.words(k), e.secrets().contains(k) ? "replaced" : "made"));
             drop.forEach(k -> details.put(VirtualServerForm.words(k), "removed"));
-            // from what to what, as a virtual server's change: "vendor default → aruba"
-            record(actor, AuditEntry.Kind.CHANGE, e.name(), e.virtualServer(), "Changed NAS client " + e.name()
-                    + (details.isEmpty() ? " (nothing)" : ": " + String.join("; ", details.entrySet().stream()
-                            .map(d -> d.getKey() + " " + d.getValue()).toList())), details);
+            changed(actor, e, details);
         }
         return o;
+    }
+
+    /** Gives entry {@code e}, read at its version, {@code vendor} (empty: the default); the rest and its secrets stay. */
+    public Outcome vendor(Operators.Actor actor, Entry e, String vendor) {
+        Map<String, String> settings = new TreeMap<>(e.settings());
+        if (vendor.isEmpty()) {
+            settings.remove("vendor");
+        } else {
+            settings.put("vendor", vendor);
+        }
+        JsonObject body = new JsonObject().put("settings", new JsonObject(new LinkedHashMap<>(settings)))
+                .put("secrets", new JsonObject()).put("generate", "");
+        Outcome o = written(send(() -> api.replace(e.name(), Long.toString(e.version()), body.encode())), e.name());
+        if (o.ok()) {
+            changed(actor, e, readableChanges(e.settings(), settings));
+        }
+        return o;
+    }
+
+    /** From what to what, as a virtual server's change: "vendor default → aruba". */
+    private void changed(Operators.Actor actor, Entry e, Map<String, String> details) {
+        record(actor, AuditEntry.Kind.CHANGE, e.name(), e.virtualServer(), "Changed NAS client " + e.name()
+                + (details.isEmpty() ? " (nothing)" : ": " + String.join("; ", details.entrySet().stream()
+                        .map(d -> d.getKey() + " " + d.getValue()).toList())), details);
     }
 
     /** What a setting is when it is not set: as the NAS client pages say it. */
@@ -488,7 +511,7 @@ public class NasClients {
         try (Response r = request.get()) {
             return new Answer(r.getStatus(), r.hasEntity() ? r.readEntity(String.class) : "", null);
         } catch (ProcessingException e) {
-            return new Answer(0, "", "The RADIUS servers' management API does not answer. Nothing was changed.");
+            return new Answer(0, "", NO_ANSWER);
         }
     }
 

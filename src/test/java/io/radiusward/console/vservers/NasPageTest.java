@@ -7,13 +7,20 @@ package io.radiusward.console.vservers;
 import static io.radiusward.console.TestForms.get;
 import static io.radiusward.console.TestForms.session;
 import static io.restassured.RestAssured.given;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.quarkus.test.common.QuarkusTestResource;
 import io.quarkus.test.junit.QuarkusTest;
+import io.radiusward.console.TestForms;
+import io.radiusward.console.audit.AuditLog;
 import io.radiusward.console.session.SessionTokens;
+import io.restassured.response.Response;
+import io.restassured.specification.RequestSpecification;
+import jakarta.inject.Inject;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -23,6 +30,27 @@ import org.junit.jupiter.api.Test;
 @QuarkusTest
 @QuarkusTestResource(value = FakeServerApi.class, restrictToAnnotatedClass = true)
 class NasPageTest {
+
+    private static final AtomicInteger NEXT = new AtomicInteger();
+
+    @Inject
+    AuditLog audit;
+
+    /** A form sent from an address of its own: wrong passwords from one make it wait. */
+    private static Response post(String cookie, String path, String... form) {
+        RequestSpecification f = TestForms.form().header("X-Forwarded-For", "198.51.113." + NEXT.incrementAndGet())
+                .cookie(SessionTokens.COOKIE, cookie);
+        for (int i = 0; i < form.length; i += 2) {
+            f = f.formParam(form[i], form[i + 1]);
+        }
+        return f.when().post(path);
+    }
+
+    private static String[] with(String[] form, String... more) {
+        String[] out = java.util.Arrays.copyOf(form, form.length + more.length);
+        System.arraycopy(more, 0, out, form.length, more.length);
+        return out;
+    }
 
     @Test
     void everyVirtualServersClientsAreListedWithTheirVirtualServer() {
@@ -62,12 +90,94 @@ class NasPageTest {
         assertTrue(shown.contains("NAS clients shown <span class=\"muted\">of "), "the status line follows the filter");
         assertTrue(shown.contains("optional on logins") && shown.contains("without Message-Authenticator</a>")
                 && shown.contains("BlastRADIUS (CVE-2024-3596)"), "the BlastRADIUS risk is named");
-        assertTrue(shown.contains("href=\"/nas?&amp;vs=harbour\"") || shown.contains("href=\"/nas?&vs=harbour\""),
+        assertTrue(shown.contains("href=\"/nas?vs=harbour\" class=\"close-x\""),
                 "closing keeps the filters");
 
         String file = get(ada, "/nas?selected=hotel");
         assertTrue(file.contains("nas.hotel.*") && !file.contains("/vservers/harbour/nas/hotel/edit"),
                 "the file's: changed there");
+    }
+
+    @Test
+    void theTickedAreGivenAVendorOrDeletedEachOnItsOwn() {
+        for (String n : new String[] {"bulk-a", "bulk-b", "bulk-c"}) {
+            FakeNasClients.NAS.put(n, new FakeNasClients.NasRow(n.equals("bulk-b")
+                    ? Map.of("address", "10.9.0.2", "vendor", "aruba", "idle.timeout", "2h")
+                    : Map.of("address", "10.9.0.1", "virtual-server", "harbour", "radsec", "true"),
+                    java.util.Set.of("secret"), 7));
+        }
+        String ada = session("ada");
+        String list = get(ada, "/nas?q=10.9.0");
+        assertTrue(list.contains("name=\"nas\" value=\"bulk-a\"") && list.contains("name=\"back\" value=\"&amp;q=10.9.0\""), list);
+        String all = get(ada, "/nas");
+        assertFalse(all.contains("name=\"nas\" value=\"hotel\"") || all.contains("name=\"nas\" value=\"core\""), "the file's");
+        assertFalse(get(session("otto"), "/nas").contains("data-picks"), "a viewer ticks nothing");
+        post(session("otto"), "/nas-selected/delete", "nas", "bulk-a").then().statusCode(403);
+        assertFalse(get(ada, "/nas?source=file").contains("data-picks"), "nothing to tick");
+
+        assertTrue(all.contains("data-most=\"100\""), "more than that turns the buttons off");
+        String[] three = {"nas", "bulk-a", "nas", "bulk-b", "nas", "bulk-c", "back", "&q=10.9.0"};
+        String ask = post(ada, "/nas-selected/vendor", with(three, "nas", "hotel")).asString();
+        assertTrue(ask.contains("Change the vendor of 3 NAS clients</button>") && ask.contains("not in the database: hotel.")
+                && ask.contains("name=\"version.bulk-a\" value=\"7\"") && ask.contains("href=\"/nas?q=10.9.0\""), ask);
+        String[] shown = with(three, "version.bulk-a", "7", "version.bulk-b", "7", "version.bulk-c", "6",
+                "confirmPassword", "ada");
+        int writes = FakeNasClients.NAS_WRITES.size();
+        assertTrue(post(ada, "/nas-selected/vendor/run", shown).asString().contains("Choose a vendor."));
+        assertEquals(writes, FakeNasClients.NAS_WRITES.size());
+        String done = post(ada, "/nas-selected/vendor/run", with(shown, "vendor", "aruba")).asString();
+        assertTrue(done.contains("<b>1</b> changed to aruba") && done.contains("1 had it already")
+                && done.contains("<b>1 not changed</b>") && done.contains("Someone changed it meanwhile"), done);
+        assertEquals(writes + 1, FakeNasClients.NAS_WRITES.size());
+        FakeNasClients.NasRow a = FakeNasClients.NAS.get("bulk-a");
+        assertEquals(Map.of("address", "10.9.0.1", "virtual-server", "harbour", "radsec", "true", "vendor", "aruba"), a.settings());
+        assertEquals(java.util.Set.of("secret"), a.secrets(), "its secret stays");
+        assertEquals(1, audit.recent(20).stream().filter(e -> e.sentence().equals("Changed NAS client bulk-a: vendor default → aruba")).count());
+        String back = post(ada, "/nas-selected/vendor/run", "nas", "bulk-b", "version.bulk-b", "7", "vendor", "default",
+                "confirmPassword", "ada").asString();
+        assertTrue(back.contains("changed to the default vendor"), back);
+        assertEquals(Map.of("address", "10.9.0.2", "idle.timeout", "2h"), FakeNasClients.NAS.get("bulk-b").settings());
+
+        String[] two = {"nas", "bulk-a", "nas", "bulk-c", "version.bulk-a", Long.toString(a.version()), "version.bulk-c", "7"};
+        String delete = post(ada, "/nas-selected/delete", two).asString();
+        assertTrue(delete.contains("Delete 2 NAS clients</button>") && delete.contains("name=\"confirmPassword\""), "every time: " + delete);
+        post(ada, "/nas-selected/delete/run", two);
+        post(ada, "/nas-selected/delete/run", with(two, "confirmPassword", "wrong"));
+        assertTrue(FakeNasClients.NAS.containsKey("bulk-a") && FakeNasClients.NAS.containsKey("bulk-c"), "not without the password");
+        String gone = post(ada, "/nas-selected/delete/run", with(two, "confirmPassword", "ada", "nas", "hotel")).asString();
+        assertTrue(gone.contains("<b>2</b> deleted: the servers stop answering them") && gone.contains("<b>1 not deleted</b>"), gone);
+        assertFalse(FakeNasClients.NAS.containsKey("bulk-a") || FakeNasClients.NAS.containsKey("bulk-c"));
+        assertTrue(audit.recent(20).stream().anyMatch(e -> e.sentence().equals("Deleted NAS client bulk-a of harbour")));
+    }
+
+    @Test
+    void afterServersThatDoNotAnswerTheOthersAreNotTried() {
+        for (String n : new String[] {"mute", "bulk-last"}) {
+            FakeNasClients.NAS.put(n, new FakeNasClients.NasRow(Map.of("address", "10.9.1.1"), java.util.Set.of("secret"), 1));
+        }
+        String done = post(session("ada"), "/nas-selected/delete/run", "nas", "mute", "nas", "bulk-last", "version.mute", "1",
+                "version.bulk-last", "1", "confirmPassword", "ada").asString();
+        FakeNasClients.NAS.remove("mute");
+        assertTrue(done.contains("management API does not answer") && done.contains("Not tried:")
+                && done.contains("<b>2 not deleted</b>"), done);
+        assertTrue(FakeNasClients.NAS.remove("bulk-last") != null, "left as it was");
+    }
+
+    @Test
+    void moreThanCanBeChangedAtOnceIsSaidAndNothingIsWritten() {
+        String[] many = new String[602];
+        for (int i = 0; i < 301; i++) {
+            many[2 * i] = "nas";
+            many[2 * i + 1] = "sw-" + i;
+        }
+        int writes = FakeNasClients.NAS_WRITES.size();
+        for (String step : new String[] {"delete", "delete/run"}) {
+            Response r = post(session("ada"), "/nas-selected/" + step, many);
+            assertEquals(200, r.statusCode());
+            assertTrue(r.asString().contains("301 NAS clients are selected, and 100 can be changed at once"), r.asString());
+        }
+        assertTrue(post(session("ada"), "/nas-selected/delete", "back", "&q=x").asString().contains("No NAS client is selected."));
+        assertEquals(writes, FakeNasClients.NAS_WRITES.size());
     }
 
     @Test

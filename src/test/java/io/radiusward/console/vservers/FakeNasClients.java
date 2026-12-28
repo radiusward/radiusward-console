@@ -168,6 +168,10 @@ final class FakeNasClients {
         String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
         String ifMatch = exchange.getRequestHeaders().getFirst("If-Match");
         NAS_WRITES.add(method + " " + path + " " + ifMatch + " " + body);
+        if ("mute".equals(name)) { // the servers stop answering
+            exchange.close();
+            return;
+        }
         Map<String, String> settings = FakeServerApi.settings(body);
         String generate = FakeServerApi.field(body, "generate");
         java.util.Set<String> made = new java.util.TreeSet<>();
