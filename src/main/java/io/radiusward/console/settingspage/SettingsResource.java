@@ -225,7 +225,10 @@ public class SettingsResource {
             result = "No address to send it to: you have none in My account; type one next to the button.";
         } else {
             MailServer server = typedServer(typed);
-            result = mail.test(server, new MailMessage(to.strip(), "radiusward console: test mail",
+            result = !server.username().isBlank() && server.password().isEmpty()
+                    && settings.secret(SettingsRegistry.MAIL_PASSWORD).isPresent()
+                    ? "not sent: type the mail password too, the saved one goes only to the saved mail server"
+                    : mail.test(server, new MailMessage(to.strip(), "radiusward console: test mail",
                     "This is a test from the radiusward console's Settings, sent by " + actor.name() + ".",
                     "<p>This is a test from the radiusward console's Settings, sent by " + actor.name() + ".</p>"));
             result = "To " + to.strip() + ": " + result;
@@ -242,10 +245,13 @@ public class SettingsResource {
         } catch (NumberFormatException e) {
             port = saved.port();
         }
-        return new MailServer(typed.getOrDefault(SettingsRegistry.MAIL_HOST, saved.host()), port,
-                typed.getOrDefault(SettingsRegistry.MAIL_SECURITY, saved.security()),
-                typed.getOrDefault(SettingsRegistry.MAIL_USER, saved.username()),
-                password.isEmpty() ? saved.password() : password, typed.getOrDefault(SettingsRegistry.MAIL_FROM, saved.from()));
+        String host = typed.getOrDefault(SettingsRegistry.MAIL_HOST, saved.host());
+        String security = typed.getOrDefault(SettingsRegistry.MAIL_SECURITY, saved.security());
+        // the saved password goes only where it goes already: not to another server, nor unencrypted, by a mere test
+        boolean savedServer = host.strip().equalsIgnoreCase(saved.host().strip()) && port == saved.port()
+                && security.equals(saved.security());
+        return new MailServer(host, port, security, typed.getOrDefault(SettingsRegistry.MAIL_USER, saved.username()),
+                password.isEmpty() && savedServer ? saved.password() : password, typed.getOrDefault(SettingsRegistry.MAIL_FROM, saved.from()));
     }
 
     /** The registered settings in the form: role lists from their checkboxes (none ticked: none), switches on/off. */

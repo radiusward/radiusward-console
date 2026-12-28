@@ -292,10 +292,17 @@ public final class AdminTool {
     private void temporary(PrintStream out, String name, String password, String done) {
         out.println(done);
         out.println("Temporary password for " + name + " (shown only now; works for one login within "
-                + temporaryValid.toDays() + " days, which sets a new one):");
+                + span(temporaryValid) + ", which sets a new one):");
         out.println();
         out.println("    " + password);
         out.println();
+    }
+
+    /** {@code 7 days}, or {@code 12 hours} when not whole days. */
+    static String span(Duration d) {
+        boolean days = d.toHours() >= 24 && d.toHours() % 24 == 0;
+        long n = days ? d.toDays() : d.toHours();
+        return n == 0 ? d.toMinutes() + " minutes" : n + (days ? " day" : " hour") + (n == 1 ? "" : "s");
     }
 
     private void record(Instant now, AuditEntry.Kind kind, String name, String sentence) {
@@ -327,7 +334,11 @@ public final class AdminTool {
     public static void main(String[] args) throws Exception {
         // the libraries log through JBoss LogManager, as in the console; set before anything logs
         System.setProperty("java.util.logging.manager", "org.jboss.logmanager.LogManager");
-        SmallRyeConfig c = config();
+        System.exit(start(config(), List.of(args), System.out, System.err));
+    }
+
+    /** Runs {@code args} on the database and with the settings of {@code c}; the exit code as of {@link #run}. */
+    static int start(SmallRyeConfig c, List<String> args, PrintStream out, PrintStream err) {
         PGSimpleDataSource db = new PGSimpleDataSource();
         db.setUrl(c.getValue("quarkus.datasource.jdbc.url", String.class));
         c.getOptionalValue("quarkus.datasource.username", String.class).ifPresent(db::setUser);
@@ -353,6 +364,6 @@ public final class AdminTool {
         String who = "host " + FirstAdmin.localHost() + " as " + System.getProperty("user.name");
         AdminTool tool = new AdminTool(new JdbcConsoleUsers(db, new PasswordHashes(cost, min)), new JdbcSessionStore(db, idle, maxAge),
                 new JdbcAuditLog(db), new PasswordHashes(cost, min), valid, who, new io.radiusward.console.codes.JdbcOneTimeCodes(db));
-        System.exit(tool.run(List.of(args), System.out, System.err, Instant.now()));
+        return tool.run(args, out, err, Instant.now());
     }
 }

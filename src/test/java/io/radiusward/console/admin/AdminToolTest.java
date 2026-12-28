@@ -174,4 +174,61 @@ class AdminToolTest {
         assertEquals(0, run("remove-email", "otto"));
         assertTrue(printed().contains("has no e-mail address"));
     }
+
+    @Test
+    void wrongUseShowsTheUsageAndChangesNothing() {
+        String[][] wrong = {{"create", "kim", "--role"}, {"create", "kim", "lee", "--role", "viewer"}, {"create", "--role", "viewer"},
+            {"create", "kim", "--rank", "viewer"}, {"unlock"}, {"unlock", "ada", "otto"}, {"set-email", "ada"}, {"enable"}};
+        for (String[] args : wrong) {
+            assertEquals(2, run(args), String.join(" ", args));
+            assertTrue(err.toString(StandardCharsets.UTF_8).contains("Usage: AdminTool") && printed().isEmpty());
+        }
+        for (String help : List.of("help", "--help", "-h")) {
+            assertEquals(0, run(help));
+            assertTrue(printed().contains("Usage: AdminTool"));
+        }
+        assertEquals(2, users.list().size());
+        assertTrue(audit.recent(5).isEmpty(), "nothing was changed: " + audit.recent(5));
+    }
+
+    @Test
+    void whatIsSoAlreadyIsSaidAndNotRecorded() {
+        assertEquals(0, run("enable", "ada"));
+        assertEquals("ada is already active.", printed().strip());
+        assertEquals(0, run("remove-email", "ada"));
+        assertEquals("ada has no e-mail address.", printed().strip());
+        users.setEmail("ada", "ada@example.org");
+        assertEquals(0, run("set-email", "ada", "ada@example.org"));
+        assertEquals("ada already has the e-mail address ada@example.org.", printed().strip());
+        assertTrue(audit.recent(5).isEmpty());
+        assertEquals(1, run("set-email", "ada", " "));
+        assertEquals("Give an address, or use remove-email.", err.toString(StandardCharsets.UTF_8).strip());
+        assertEquals(1, run("set-email", "ada", "not-an-address"));
+        assertEquals(1, run("create", "kim", "--role", "viewer", "--email", "not-an-address"));
+        assertFalse(users.find("kim").isPresent());
+    }
+
+    @Test
+    void theListNotesLocksAndTemporaryPasswords() {
+        Instant now = Instant.now();
+        users.setPassword("ada", hashes.hashNew("a-long-enough-one"), true, now.minusSeconds(60), now.minusSeconds(90));
+        users.setPassword("otto", hashes.hashNew("a-long-enough-one"), true, now.plusSeconds(3600), now);
+        for (int i = 0; i < 5; i++) {
+            users.recordFailure("otto", now, 5, Duration.ofMinutes(15));
+        }
+        assertEquals(0, run("list"));
+        String ada = printed().lines().filter(l -> l.startsWith("ada")).findFirst().orElseThrow();
+        String otto = printed().lines().filter(l -> l.startsWith("otto")).findFirst().orElseThrow();
+        assertTrue(ada.contains("temporary password expired") && ada.contains("never"), ada);
+        assertTrue(otto.contains("locked until ") && otto.contains(" · temporary password") && !otto.contains("expired"), otto);
+    }
+
+    @Test
+    void howLongATemporaryPasswordWorks() {
+        assertEquals("7 days", AdminTool.span(Duration.ofDays(7)));
+        assertEquals("1 day", AdminTool.span(Duration.ofHours(24)));
+        assertEquals("36 hours", AdminTool.span(Duration.ofHours(36)));
+        assertEquals("1 hour", AdminTool.span(Duration.ofMinutes(60)));
+        assertEquals("30 minutes", AdminTool.span(Duration.ofMinutes(30)));
+    }
 }
