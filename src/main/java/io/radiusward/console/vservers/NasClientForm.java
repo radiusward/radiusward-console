@@ -114,6 +114,21 @@ public record NasClientForm(
     public record Offer(boolean udp, boolean radsec, boolean dtls, boolean tcp, boolean tacacsTls,
             boolean tacacsPlain) {
 
+        /** The transports on which a device's certificate can say which one it is. */
+        List<String> byCertificate() {
+            List<String> out = new ArrayList<>();
+            if (radsec) {
+                out.add("RadSec");
+            }
+            if (dtls) {
+                out.add("DTLS");
+            }
+            if (tacacsTls) {
+                out.add("TACACS+ over TLS");
+            }
+            return out;
+        }
+
         static Offer of(VirtualServers.VirtualServer v) {
             return new Offer(v.accountingPort() >= 0, v.port("radsec").isPresent(), v.port("dtls").isPresent(),
                     v.port("tcp-auth").isPresent(), v.port("tacacs-tls").isPresent(),
@@ -204,49 +219,52 @@ public record NasClientForm(
     /** What the form can say is wrong before asking a server. */
     List<VirtualServerForm.Problem> check(boolean creating, Offer offer) {
         List<VirtualServerForm.Problem> problems = new ArrayList<>();
-        if (radsec && !offer.radsec() || dtls && !offer.dtls() || tcp && !offer.tcp()
-                || TLS.equals(tacacs) && !offer.tacacsTls() || PLAIN.equals(tacacs) && !offer.tacacsPlain()) {
-            problems.add(new VirtualServerForm.Problem("transports", "a transport its virtual server does not listen on"));
-        }
-        if ((!offer.udp() || !udp) && !radsec && !dtls && !tcp && OFF.equals(tacacs)) {
-            problems.add(new VirtualServerForm.Problem("transports", offer.udp()
-                    ? "without RADIUS over UDP: tick another transport it uses"
-                    : "its virtual server has no UDP: tick a transport it listens on"));
-        }
+        checkTransports(problems, offer);
         if (creating && !NAME.matcher(name).matches()) {
             problems.add(new VirtualServerForm.Problem("name",
                     "letters, digits, - and _, at most 63, starting with a letter or digit"));
         }
-        if (address.isEmpty() && offer.udp() && udp && certificateOnly()) {
-            problems.add(new VirtualServerForm.Problem("transports", "RADIUS over UDP comes from an address: enter its"
-                    + " address, or untick RADIUS over UDP for a device known by its certificate alone"));
-        }
-        if (address.isEmpty() && !certificateOnly()) {
-            List<String> byCertificate = new ArrayList<>();
-            if (offer.radsec()) {
-                byCertificate.add("RadSec");
-            }
-            if (offer.dtls()) {
-                byCertificate.add("DTLS");
-            }
-            if (offer.tacacsTls()) {
-                byCertificate.add("TACACS+ over TLS");
-            }
-            problems.add(new VirtualServerForm.Problem("address", byCertificate.isEmpty()
-                    ? "required: every transport of its virtual server comes from an address"
-                    : "required, unless it is known by its certificate alone (" + or(byCertificate)
-                            + " with a certificate name)"));
-        }
-        if (address.equals("0.0.0.0/0") || address.equals("::/0")) {
-            if (identity.isEmpty() || identity.equals("source-ip")) {
-                problems.add(new VirtualServerForm.Problem("address",
-                        "every address: choose below how each device behind it is recognised"));
-            }
-        }
+        checkAddress(problems, offer);
         if (!idleTimeout.isEmpty() && !idleTimeout.matches("[0-9]+[mh]")) {
             problems.add(new VirtualServerForm.Problem("idleTimeout", "whole minutes or hours, such as 15m"));
         }
         return problems;
+    }
+
+    /** At least one transport, and each one its virtual server listens on. */
+    private void checkTransports(List<VirtualServerForm.Problem> problems, Offer offer) {
+        if (radsec && !offer.radsec() || dtls && !offer.dtls() || tcp && !offer.tcp()
+                || TLS.equals(tacacs) && !offer.tacacsTls() || PLAIN.equals(tacacs) && !offer.tacacsPlain()) {
+            problems.add(new VirtualServerForm.Problem("transports", "a transport its virtual server does not listen on"));
+        }
+        boolean another = radsec || dtls || tcp || !OFF.equals(tacacs);
+        if (!another && !offer.udp()) {
+            problems.add(new VirtualServerForm.Problem("transports",
+                    "its virtual server has no UDP: tick a transport it listens on"));
+        } else if (!another && !udp) {
+            problems.add(new VirtualServerForm.Problem("transports",
+                    "without RADIUS over UDP: tick another transport it uses"));
+        }
+    }
+
+    /** An address, unless a certificate says which device it is; for every address, how each is told apart. */
+    private void checkAddress(List<VirtualServerForm.Problem> problems, Offer offer) {
+        if (address.isEmpty() && certificateOnly()) {
+            if (offer.udp() && udp) {
+                problems.add(new VirtualServerForm.Problem("transports", "RADIUS over UDP comes from an address: enter its"
+                        + " address, or untick RADIUS over UDP for a device known by its certificate alone"));
+            }
+        } else if (address.isEmpty()) {
+            List<String> byCertificate = offer.byCertificate();
+            problems.add(new VirtualServerForm.Problem("address", byCertificate.isEmpty()
+                    ? "required: every transport of its virtual server comes from an address"
+                    : "required, unless it is known by its certificate alone (" + or(byCertificate)
+                            + " with a certificate name)"));
+        } else if ((address.equals("0.0.0.0/0") || address.equals("::/0"))
+                && (identity.isEmpty() || identity.equals("source-ip"))) {
+            problems.add(new VirtualServerForm.Problem("address",
+                    "every address: choose below how each device behind it is recognised"));
+        }
     }
 
     private static String or(List<String> words) {

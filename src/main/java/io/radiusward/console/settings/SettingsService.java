@@ -82,97 +82,112 @@ public class SettingsService {
                 return new Outcome.Conflict();
             }
         }
-        Map<String, String> problems = new LinkedHashMap<>();
-        Map<String, String> next = new HashMap<>(); // the effective values after this save, for the checks across settings
-        for (SettingDef def : settings.defs().values()) {
-            next.put(def.key(), settings.text(def.key()));
+        Typed t = read(typed, now);
+        across(t.next(), t.problems());
+        if ("true".equals(t.next().get(SettingsRegistry.SSO)) && !settings.bool(SettingsRegistry.SSO)) {
+            checkSignOn(t);
         }
-        Map<String, String> changedValues = new LinkedHashMap<>();
-        List<Change> changes = new ArrayList<>();
-        for (Map.Entry<String, String> t : typed.entrySet()) {
-            SettingDef def = settings.def(t.getKey()).orElse(null);
-            if (def == null) {
-                continue;
-            }
-            Settings.Effective now0 = settings.effective(def.key());
-            if (now0.layer() == Settings.Layer.FIXED) {
-                continue; // the configuration decides; the page shows it read-only
-            }
-            String value = normalize(def, t.getValue());
-            if (def.kind() == SettingDef.Kind.SECRET && value.isEmpty()) {
-                continue; // not replaced
-            }
-            String problem = def.problemWith(value);
-            if (problem != null) {
-                problems.put(def.key(), problem);
-                continue;
-            }
-            if (def.kind() != SettingDef.Kind.SECRET && same(def, value, now0.value())) {
-                continue;
-            }
-            if (def.kind() == SettingDef.Kind.SECRET && value.equals(settings.secret(def.key()).orElse(""))) {
-                continue;
-            }
-            changedValues.put(def.key(), value);
-            next.put(def.key(), def.kind() == SettingDef.Kind.SECRET ? "set" : value);
-            boolean weakens = def.kind() != SettingDef.Kind.SECRET && def.weakens().test(normalize(def, now0.value()), value);
-            changes.add(new Change(def.key(), SettingsLabels.label(def.key()),
-                    def.kind() == SettingDef.Kind.SECRET ? (now0.value().isEmpty() ? "not set" : "set") : shown(def, now0.value()),
-                    def.kind() == SettingDef.Kind.SECRET ? "changed" : shown(def, value), weakens, consequence(def, value, now)));
+        if (!t.problems().isEmpty()) {
+            return new Outcome.Invalid(t.problems());
         }
-        across(next, problems);
-        if ("true".equals(next.get(SettingsRegistry.SSO)) && !settings.bool(SettingsRegistry.SSO)) {
-            // turning sign-on on: only with settings a test sign-in worked with, so nobody is locked out by a typo
-            String secret = changedValues.getOrDefault(SettingsRegistry.SSO_SECRET, settings.secret(SettingsRegistry.SSO_SECRET).orElse(""));
-            Map<String, String> fp = new HashMap<>(next);
-            fp.put(SettingsRegistry.SSO_SECRET, secret);
-            String issuer = next.getOrDefault(SettingsRegistry.SSO_ISSUER, "");
-            if (!httpsOrLocal(issuer)) {
-                problems.putIfAbsent(SettingsRegistry.SSO_ISSUER, "the provider's address, https://… (http only for localhost)");
-            } else if (next.getOrDefault(SettingsRegistry.SSO_CLIENT, "").isBlank()) {
-                problems.putIfAbsent(SettingsRegistry.SSO_CLIENT, "the client the console is in the provider");
-            } else if (!io.radiusward.console.sso.SsoConfig.fingerprint(fp).equals(next.get(SettingsRegistry.SSO_TESTED))) {
-                problems.putIfAbsent(SettingsRegistry.SSO, "turning it on needs a test sign-in that worked with these settings:"
-                        + " save them first, then use Test sign-in");
-            }
-        }
-        if (!problems.isEmpty()) {
-            return new Outcome.Invalid(problems);
-        }
-        if (changes.isEmpty()) {
+        if (t.changes().isEmpty()) {
             return new Outcome.Unchanged();
         }
-        List<Change> weakening = changes.stream().filter(Change::weakens).toList();
+        List<Change> weakening = t.changes().stream().filter(Change::weakens).toList();
         if (!weakening.isEmpty() && !confirmed) {
             return new Outcome.ConfirmFirst(weakening);
         }
-        Map<String, SettingsStore.Row> upserts = new LinkedHashMap<>();
-        Set<String> removals = new HashSet<>();
-        for (Map.Entry<String, String> c : changedValues.entrySet()) {
-            SettingDef def = settings.def(c.getKey()).orElseThrow();
-            Settings.Effective e = settings.effective(def.key());
-            if (def.kind() == SettingDef.Kind.SECRET) {
-                upserts.put(def.key(), new SettingsStore.Row(def.key(), null, box.seal(c.getValue().getBytes(StandardCharsets.UTF_8)),
-                        box.keyId(), now, actor));
-            } else if (same(def, c.getValue(), e.defaultValue())) {
-                removals.add(def.key()); // back to the default: no row
-            } else {
-                upserts.put(def.key(), new SettingsStore.Row(def.key(), c.getValue(), null, null, now, actor));
-            }
-        }
         try {
-            store.save(pageVersion, upserts, removals, now);
+            store(t.values(), pageVersion, actor, now);
         } catch (SettingsStore.Conflict e) {
             settings.reload();
             return new Outcome.Conflict();
         }
-        for (Change c : changes) {
+        for (Change c : t.changes()) {
             audit.record(new AuditEntry(now, actor, address, c.weakens() ? AuditEntry.Kind.SECURITY : AuditEntry.Kind.CHANGE, AREA,
                     "setting", c.key(), null, "Changed " + c.label() + ": " + c.before() + " → " + c.after(),
                     Map.of("settingBefore", c.before(), "settingAfter", c.after())));
         }
         settings.reload();
-        return new Outcome.Saved(changes);
+        return new Outcome.Saved(t.changes());
+    }
+
+    /**
+     * What was typed, read: {@code values} the changed ones as they are kept, {@code changes} the same in words,
+     * {@code next} every setting's value after this save (a secret only as "set"), and what is wrong by setting.
+     */
+    private record Typed(Map<String, String> values, List<Change> changes, Map<String, String> next,
+            Map<String, String> problems) {}
+
+    private Typed read(Map<String, String> typed, Instant now) {
+        Typed out = new Typed(new LinkedHashMap<>(), new ArrayList<>(), new HashMap<>(), new LinkedHashMap<>());
+        for (SettingDef def : settings.defs().values()) {
+            out.next().put(def.key(), settings.text(def.key()));
+        }
+        for (Map.Entry<String, String> t : typed.entrySet()) {
+            SettingDef def = settings.def(t.getKey()).orElse(null);
+            // one the configuration fixes: the page shows it read-only
+            if (def != null && settings.effective(def.key()).layer() != Settings.Layer.FIXED) {
+                read(def, normalize(def, t.getValue()), out, now);
+            }
+        }
+        return out;
+    }
+
+    private void read(SettingDef def, String value, Typed out, Instant now) {
+        boolean secret = def.kind() == SettingDef.Kind.SECRET;
+        if (secret && value.isEmpty()) {
+            return; // not replaced
+        }
+        String problem = def.problemWith(value);
+        if (problem != null) {
+            out.problems().put(def.key(), problem);
+            return;
+        }
+        String before = settings.effective(def.key()).value();
+        if (secret ? value.equals(settings.secret(def.key()).orElse("")) : same(def, value, before)) {
+            return;
+        }
+        out.values().put(def.key(), value);
+        out.next().put(def.key(), secret ? "set" : value);
+        String label = SettingsLabels.label(def.key());
+        out.changes().add(secret
+                ? new Change(def.key(), label, before.isEmpty() ? "not set" : "set", "changed", false, consequence(def, value, now))
+                : new Change(def.key(), label, shown(def, before), shown(def, value),
+                        def.weakens().test(normalize(def, before), value), consequence(def, value, now)));
+    }
+
+    /** Turning sign-on on: only with settings a test sign-in worked with, so nobody is locked out by a typo. */
+    private void checkSignOn(Typed t) {
+        Map<String, String> with = new HashMap<>(t.next());
+        with.put(SettingsRegistry.SSO_SECRET, t.values().getOrDefault(SettingsRegistry.SSO_SECRET,
+                settings.secret(SettingsRegistry.SSO_SECRET).orElse("")));
+        if (!httpsOrLocal(with.getOrDefault(SettingsRegistry.SSO_ISSUER, ""))) {
+            t.problems().putIfAbsent(SettingsRegistry.SSO_ISSUER, "the provider's address, https://… (http only for localhost)");
+        } else if (with.getOrDefault(SettingsRegistry.SSO_CLIENT, "").isBlank()) {
+            t.problems().putIfAbsent(SettingsRegistry.SSO_CLIENT, "the client the console is in the provider");
+        } else if (!io.radiusward.console.sso.SsoConfig.fingerprint(with).equals(with.get(SettingsRegistry.SSO_TESTED))) {
+            t.problems().putIfAbsent(SettingsRegistry.SSO, "turning it on needs a test sign-in that worked with these settings:"
+                    + " save them first, then use Test sign-in");
+        }
+    }
+
+    /** Keeps the changed values: a secret sealed, and no row for one that is back to its default. */
+    private void store(Map<String, String> values, long pageVersion, String actor, Instant now) {
+        Map<String, SettingsStore.Row> upserts = new LinkedHashMap<>();
+        Set<String> removals = new HashSet<>();
+        for (Map.Entry<String, String> c : values.entrySet()) {
+            SettingDef def = settings.def(c.getKey()).orElseThrow();
+            if (def.kind() == SettingDef.Kind.SECRET) {
+                upserts.put(def.key(), new SettingsStore.Row(def.key(), null, box.seal(c.getValue().getBytes(StandardCharsets.UTF_8)),
+                        box.keyId(), now, actor));
+            } else if (same(def, c.getValue(), settings.effective(def.key()).defaultValue())) {
+                removals.add(def.key());
+            } else {
+                upserts.put(def.key(), new SettingsStore.Row(def.key(), c.getValue(), null, null, now, actor));
+            }
+        }
+        store.save(pageVersion, upserts, removals, now);
     }
 
     /** What a change leads to beyond itself: a shorter audit retention removes entries at the next clean-up. */

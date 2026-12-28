@@ -4,6 +4,8 @@
  */
 package io.radiusward.console.vservers;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -113,7 +115,7 @@ public final class DeviceSnippet {
                     .append(" port ").append(port(v, plain ? "tacacs-plain" : "tacacs-tls")).append('\n')
                     .append(plain ? " key " + key + "\n" : " tls  ! the device's certificate, signed by "
                             + cas(v, "tacacs-tls")
-                            + (form.tacacsIdentity().isEmpty() ? "" : ", carrying " + form.tacacsIdentity()) + "\n");
+                            + carrying(form.tacacsIdentity()) + "\n");
         }
         return out.toString().strip();
     }
@@ -123,52 +125,56 @@ public final class DeviceSnippet {
         // TACACS+ only when it is chosen and no RADIUS transport is: a form not filled in yet is still RADIUS
         boolean radius = udp || form.radsec() || form.dtls() || form.tcp() || NasClientForm.OFF.equals(form.tacacs());
         String host = radius ? server(v) : server(v).replace("<radius server>", "<tacacs server>");
-        StringBuilder out = new StringBuilder((radius ? "RADIUS server:       " : "TACACS+ server:      ") + host
-                + (host.startsWith("<") ? " (each of them)" : "") + "\n");
-        if (udp) {
-            if (v.authPort() >= 0) {
-                out.append("authentication port: ").append(v.authPort()).append('\n');
-            }
-            out.append("accounting port:     ").append(v.accountingPort()).append('\n');
-        }
-        if (form.radsec()) {
-            out.append("RadSec:              port ").append(port(v, "radsec")).append(", TLS, shared secret radsec")
-                    .append(" (RFC 6614)\n");
-        }
-        if (form.dtls()) {
-            out.append("RADIUS over DTLS:    port ").append(port(v, "dtls")).append(", shared secret radius/dtls")
-                    .append(" (RFC 7360)\n");
-        }
-        if (form.radsec() || form.dtls()) {
-            String identity = form.radsec() ? form.radsecIdentity() : form.dtlsIdentity();
-            out.append("device certificate:  signed by ").append(cas(v, "radsec"))
-                    .append(identity.isEmpty() ? "" : ", carrying " + identity).append('\n');
-        }
-        if (form.tcp()) {
-            out.append("RADIUS over TCP:     ports ").append(port(v, "tcp-auth")).append('/')
-                    .append(port(v, "tcp-accounting")).append(" (not encrypted)\n");
-        }
+        List<String> lines = new ArrayList<>();
+        lines.add((radius ? "RADIUS server:       " : "TACACS+ server:      ") + host
+                + (host.startsWith("<") ? " (each of them)" : ""));
+        radiusLines(lines, v, form, udp);
         if (udp || form.tcp() && !form.address().isEmpty()) {
-            out.append("shared secret:       ").append(secret).append('\n');
+            lines.add("shared secret:       " + secret);
         } else if (form.certificateOnly()) {
-            out.append("shared secret:       none of its own: known by its certificate alone\n");
+            lines.add("shared secret:       none of its own: known by its certificate alone");
         }
         if (messageAuthenticator && (udp || form.tcp())) {
-            out.append("Message-Authenticator: send it on every Access-Request\n");
+            lines.add("Message-Authenticator: send it on every Access-Request");
         }
         if (NasClientForm.TLS.equals(form.tacacs())) {
-            out.append("TACACS+:             port ").append(port(v, "tacacs-tls"))
-                    .append(", TLS; device certificate signed by ").append(cas(v, "tacacs-tls"))
-                    .append(form.tacacsIdentity().isEmpty() ? "" : ", carrying " + form.tacacsIdentity()).append('\n');
+            lines.add("TACACS+:             port " + port(v, "tacacs-tls") + ", TLS; device certificate signed by "
+                    + cas(v, "tacacs-tls") + carrying(form.tacacsIdentity()));
         } else if (NasClientForm.PLAIN.equals(form.tacacs())) {
-            out.append("TACACS+:             port ").append(port(v, "tacacs-plain")).append(", key ").append(key)
-                    .append(" (not encrypted)\n");
+            lines.add("TACACS+:             port " + port(v, "tacacs-plain") + ", key " + key + " (not encrypted)");
         }
-        if (!radius) {
-            return out.toString().stripTrailing(); // TACACS+ alone: no RADIUS accounting, no interim updates
+        if (radius) { // TACACS+ alone: no RADIUS accounting, no interim updates
+            lines.add("interim updates:     every 5 minutes"
+                    + (form.idleTimeout().isEmpty() ? "" : " (sessions silent " + form.idleTimeout() + " are closed)"));
         }
-        return out.append("interim updates:     every 5 minutes")
-                .append(form.idleTimeout().isEmpty() ? "" : " (sessions silent " + form.idleTimeout() + " are closed)")
-                .toString();
+        return String.join("\n", lines);
+    }
+
+    /** The ports of each RADIUS transport it uses, and the certificate it shows on RadSec and DTLS. */
+    private static void radiusLines(List<String> lines, VirtualServers.VirtualServer v, NasClientForm form, boolean udp) {
+        if (udp && v.authPort() >= 0) {
+            lines.add("authentication port: " + v.authPort());
+        }
+        if (udp) {
+            lines.add("accounting port:     " + v.accountingPort());
+        }
+        if (form.radsec()) {
+            lines.add("RadSec:              port " + port(v, "radsec") + ", TLS, shared secret radsec (RFC 6614)");
+        }
+        if (form.dtls()) {
+            lines.add("RADIUS over DTLS:    port " + port(v, "dtls") + ", shared secret radius/dtls (RFC 7360)");
+        }
+        if (form.radsec() || form.dtls()) {
+            lines.add("device certificate:  signed by " + cas(v, "radsec")
+                    + carrying(form.radsec() ? form.radsecIdentity() : form.dtlsIdentity()));
+        }
+        if (form.tcp()) {
+            lines.add("RADIUS over TCP:     ports " + port(v, "tcp-auth") + "/" + port(v, "tcp-accounting")
+                    + " (not encrypted)");
+        }
+    }
+
+    private static String carrying(String identity) {
+        return identity.isEmpty() ? "" : ", carrying " + identity;
     }
 }

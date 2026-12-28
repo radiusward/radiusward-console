@@ -32,7 +32,7 @@
         <jacoco.version>0.8.16</jacoco.version>
         <!-- the least the tests must cover with -Pcoverage: raise it when they cover more, never lower it -->
         <coverage.lines>0.93</coverage.lines>
-        <coverage.branches>0.82</coverage.branches>
+        <coverage.branches>0.83</coverage.branches>
         <tests.excluded>layout</tests.excluded>
         <tests.groups></tests.groups>
     </properties>

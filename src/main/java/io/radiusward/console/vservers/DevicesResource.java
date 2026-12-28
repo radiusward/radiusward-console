@@ -112,17 +112,9 @@ public class DevicesResource {
         String find = Texts.strip(q);
         String from = Texts.strip(after).isEmpty() ? null : Texts.strip(after);
         ListPlace place = new ListPlace(find, "", "", "", Texts.strip(after));
-        Users.Everyone known = store == null || from == null ? Users.Everyone.NONE
-                : users.everyone(store.id(), find, "", "devices"); // to say which rows a later page shows
-        Users.Listing listing = store == null ? new Users.Listing(List.of(), 0, null, null)
-                : from == null ? users.list(store.id(), find, "", "devices", UsersResource.PAGE, null)
-                : users.uncounted(store.id(), find, "", "devices", UsersResource.PAGE, from);
-        long total = from == null ? listing.total() : known.total();
-        // not when the store did not answer: then every one looks unregistered
-        Unregistered refused = store == null || !find.isEmpty() || listing.problem() != null || known.problem() != null
-                ? new Unregistered(List.of(), false)
-                : from == null ? unregistered(store, listing.users(), listing.next() == null)
-                : unregistered(store, known.users(), !known.more());
+        Listed listed = listed(store, find, from);
+        Users.Listing listing = listed.listing();
+        Unregistered refused = listed.refused();
         Users.User chosen = store == null || selected == null ? null : users.one(store.id(), selected).orElse(null);
         Set<String> names = new java.util.LinkedHashSet<>();
         listing.users().forEach(u -> names.add(u.name()));
@@ -130,29 +122,61 @@ public class DevicesResource {
             names.add(chosen.name()); // its panel is open though it is on another page
         }
         Map<String, DeviceLog.Seen> seen = log.lastSeen(List.copyOf(names));
-        return page.data("ask", false).data("fresh", acting.actor().stepUpFresh(Instant.now()))
-                .data("needsCode", chosen != null && acting.needsCode())
-                .data("typedName", chosen == null ? "" : chosen.fullName())
-                .data("typedGroup", chosen == null || chosen.groups().isEmpty() ? "" : chosen.groups().getFirst())
-                .data("tabs", storeTabs.of(all, store, "devices",
-                        store != null && listing.problem() == null && find.isEmpty() ? total : -1))
+        TemplateInstance shown = page.data("tabs", storeTabs.of(all, store, "devices",
+                        store != null && listing.problem() == null && find.isEmpty() ? listed.total() : -1))
                 .data("all", all).data("store", store).data("listing", listing)
                 .data("refused", from == null ? refused.list() : List.of()).data("refusedCount", refused.list().size())
                 .data("moreRefused", refused.more())
-                .data("seen", seen).data("chosen", chosen)
+                .data("seen", seen)
                 .data("refusedBefore", store == null ? Map.of() : log.lastRefused(store.virtualServers(), names.stream()
                         .filter(n -> !seen.containsKey(n)).toList()))
-                .data("gets", chosen == null ? null : UserGets.of(chosen, users.groupList(store.id()).groups()))
-                .data("online", chosen == null ? List.of() : people.online(chosen.name()))
                 .data("groups", store == null ? List.of() : users.groups(store.id()))
                 .data("q", q == null ? "" : q).data("keep", find.isEmpty() ? "" : "&q=" + Texts.enc(find))
                 .data("after", Texts.strip(after)).data("back", place.query()).data("backParam", place.param())
-                .data("total", total).data("pages", ListPlace.Pages.of(known.users().stream().map(Users.User::name).toList(),
-                        from, listing.users().size(), total, UsersResource.PAGE))
-                .data("done", done == null || !DONE.containsKey(done) ? null
-                        : DONE.get(done).replace("{n}", name == null ? "" : DeviceLog.shown(name)) + (note == null ? "" : " " + note))
+                .data("total", listed.total()).data("pages", ListPlace.Pages.of(listed.known().users().stream()
+                        .map(Users.User::name).toList(), from, listing.users().size(), listed.total(), UsersResource.PAGE))
+                .data("done", doneText(done, name, note))
                 .data("problem", problem == null || problem.isBlank() ? null : problem).data("admin", identity.hasRole(Roles.ADMIN))
                 .data("operator", identity.hasRole(Roles.OPERATOR));
+        return panel(shown, store, chosen);
+    }
+
+    /** One page of the devices, those before it ({@code known}), how many in all, and the refused MACs beside them. */
+    private record Listed(Users.Listing listing, Users.Everyone known, long total, Unregistered refused) {}
+
+    private Listed listed(Users.Store store, String find, String from) {
+        if (store == null) {
+            return new Listed(new Users.Listing(List.of(), 0, null, null), Users.Everyone.NONE, 0,
+                    new Unregistered(List.of(), false));
+        }
+        boolean first = from == null;
+        Users.Everyone known = first ? Users.Everyone.NONE
+                : users.everyone(store.id(), find, "", "devices"); // to say which rows a later page shows
+        Users.Listing listing = first ? users.list(store.id(), find, "", "devices", UsersResource.PAGE, null)
+                : users.uncounted(store.id(), find, "", "devices", UsersResource.PAGE, from);
+        // not when the store did not answer: then every one looks unregistered
+        Unregistered refused = !find.isEmpty() || listing.problem() != null || known.problem() != null
+                ? new Unregistered(List.of(), false)
+                : first ? unregistered(store, listing.users(), listing.next() == null)
+                : unregistered(store, known.users(), !known.more());
+        return new Listed(listing, known, first ? listing.total() : known.total(), refused);
+    }
+
+    /** What the panel beside the list shows of {@code chosen}; nothing for null. */
+    private TemplateInstance panel(TemplateInstance page, Users.Store store, Users.User chosen) {
+        return page.data("chosen", chosen)
+                .data("ask", false).data("fresh", acting.actor().stepUpFresh(Instant.now()))
+                .data("needsCode", chosen != null && acting.needsCode())
+                .data("typedName", chosen == null ? "" : chosen.fullName())
+                .data("typedGroup", chosen == null || chosen.groups().isEmpty() ? "" : chosen.groups().getFirst())
+                .data("gets", chosen == null ? null : UserGets.of(chosen, users.groupList(store.id()).groups()))
+                .data("online", chosen == null ? List.of() : people.online(chosen.name()));
+    }
+
+    /** What the page says after a change of {@code name}; null for none. */
+    private static String doneText(String done, String name, String note) {
+        return done == null || !DONE.containsKey(done) ? null
+                : DONE.get(done).replace("{n}", name == null ? "" : DeviceLog.shown(name)) + (note == null ? "" : " " + note);
     }
 
     @GET

@@ -464,83 +464,98 @@ public class AuditResource {
      * minutes), and a line above each day's first row with that day's count.
      */
     private List<Row> rows(List<AuditLog.Stored> shown, Long selected, AuditLog.Query q) {
-        // a filtered view (one object's history, one area) leaves out the confirmations, which are about the person:
-        // fetch those of the same people around the rows shown, to fold them in without showing them
-        List<AuditLog.Stored> all = new ArrayList<>(shown);
-        java.util.Set<Long> extra = new java.util.HashSet<>();
-        if (!shown.isEmpty() && (q.object() != null && !q.object().isEmpty() || q.area() != null && !q.area().isEmpty()
-                || q.text() != null && !q.text().isEmpty() || !q.kinds().isEmpty()
-            || q.vserver() != null && !q.vserver().isEmpty())) {
-            java.util.Set<Long> ids = new java.util.HashSet<>();
-            shown.forEach(s -> ids.add(s.id()));
-            for (String who : shown.stream().map(s -> s.entry().actor()).filter(java.util.Objects::nonNull)
-                    .collect(java.util.stream.Collectors.toSet())) {
-                for (AuditLog.Stored c : audit.search(new AuditLog.Query(EnumSet.of(AuditEntry.Kind.SECURITY), who, null,
-                        null, null, "Confirmed the password", shown.getLast().entry().at().minusSeconds(120),
-                        shown.getFirst().entry().at().plusSeconds(1), null, 500))) {
-                    if (ids.add(c.id()) && isConfirmation(c.entry())) {
-                        all.add(c);
-                        extra.add(c.id());
-                    }
-                }
-            }
-            all.sort(java.util.Comparator.comparingLong(AuditLog.Stored::id).reversed());
-        }
-        List<AuditLog.Stored> kept = new ArrayList<>();
-        java.util.Set<Long> confirmed = new java.util.HashSet<>();
-        for (AuditLog.Stored s : all) { // newest first: the action comes before the confirmation that allowed it
-            AuditEntry e = s.entry();
-            if (isConfirmation(e)) {
-                // the action right after it (the nearest newer row of the same person, within two minutes), and about
-                // what it names when it names something ("to delete virtual server rv-save-vs")
-                AuditLog.Stored guarded = null;
-                for (int i = kept.size() - 1; i >= 0; i--) {
-                    AuditEntry k = kept.get(i).entry();
-                    if (java.time.Duration.between(e.at(), k.at()).toSeconds() > 120) {
-                        break;
-                    }
-                    if (!java.util.Objects.equals(k.actor(), e.actor()) || confirmed.contains(kept.get(i).id())) {
-                        continue;
-                    }
-                    if (guards(e, k)) {
-                        guarded = kept.get(i);
-                    }
-                    break; // only the very next action of that person: never one further on
-                }
-                if (guarded != null) {
-                    confirmed.add(guarded.id());
-                    continue;
-                }
-                if (extra.contains(s.id())) {
-                    continue; // fetched only to fold; not one of the filter's rows
-                }
-            }
-            kept.add(s);
-        }
+        Folded folded = fold(shown, filtered(q) ? confirmationsAround(shown) : List.of());
         List<Row> out = new ArrayList<>();
         Existing existing = new Existing();
         LocalDate previous = null;
-        LocalDate today = LocalDate.now(viewer.zone());
-        for (AuditLog.Stored s : kept) {
+        for (AuditLog.Stored s : folded.rows()) {
             LocalDate day = s.entry().at().atZone(viewer.zone()).toLocalDate();
-            String header = null;
-            if (!day.equals(previous)) {
-                Instant start = day.atStartOfDay(viewer.zone()).toInstant();
-                Instant end = day.plusDays(1).atStartOfDay(viewer.zone()).toInstant();
-                Instant from = q.from() != null && q.from().isAfter(start) ? q.from() : start;
-                Instant to = q.to() != null && q.to().isBefore(end) ? q.to() : end;
-                long n = audit.count(new AuditLog.Query(q.kinds(), q.who(), q.area(), q.object(), q.address(), q.text(),
-                        from, to, null, 0, q.vserver()), COUNT_CAP + 1);
-                String name = day.equals(today) ? "Today, " : day.equals(today.minusDays(1)) ? "Yesterday, " : "";
-                header = name + day.format(java.time.format.DateTimeFormatter.ofPattern(
-                        name.isEmpty() ? "EEEE, d MMM" : "d MMM", java.util.Locale.ENGLISH)) + " · " + totalLabel(n) + " "
-                        + entries(totalLabel(n));
-                previous = day;
-            }
-            out.add(row(s, selected, header, confirmed.contains(s.id()), existing));
+            String header = day.equals(previous) ? null : dayHeader(day, q);
+            previous = day;
+            out.add(row(s, selected, header, folded.confirmed().contains(s.id()), existing));
         }
         return out;
     }
+
+    /** Whether the view leaves out rows by what they are about, and so the password confirmations. */
+    private static boolean filtered(AuditLog.Query q) {
+        return !q.kinds().isEmpty() || java.util.stream.Stream.of(q.object(), q.area(), q.text(), q.vserver())
+                .anyMatch(v -> v != null && !v.isEmpty());
+    }
+
+    /**
+     * The confirmations of the same people around the rows shown: a filtered view (one object's history, one area)
+     * leaves them out, as they are about the person. They are folded in without being shown.
+     */
+    private List<AuditLog.Stored> confirmationsAround(List<AuditLog.Stored> shown) {
+        if (shown.isEmpty()) {
+            return List.of();
+        }
+        Instant from = shown.getLast().entry().at().minusSeconds(CONFIRMS_WITHIN);
+        Instant to = shown.getFirst().entry().at().plusSeconds(1);
+        List<Long> ids = shown.stream().map(AuditLog.Stored::id).toList();
+        return shown.stream().map(s -> s.entry().actor()).filter(java.util.Objects::nonNull).distinct()
+                .flatMap(who -> audit.search(new AuditLog.Query(EnumSet.of(AuditEntry.Kind.SECURITY), who, null, null, null,
+                        "Confirmed the password", from, to, null, 500)).stream())
+                .filter(c -> !ids.contains(c.id()) && isConfirmation(c.entry())).toList();
+    }
+
+    /** The rows left once each confirmation is folded into the row it guarded, and the ids of those rows. */
+    record Folded(List<AuditLog.Stored> rows, Set<Long> confirmed) {}
+
+    /** {@code shown} with its confirmations folded; {@code around}: more of them, which are never rows themselves. */
+    static Folded fold(List<AuditLog.Stored> shown, List<AuditLog.Stored> around) {
+        List<AuditLog.Stored> all = new ArrayList<>(shown);
+        all.addAll(around);
+        if (!around.isEmpty()) {
+            all.sort(java.util.Comparator.comparingLong(AuditLog.Stored::id).reversed());
+        }
+        List<AuditLog.Stored> kept = new ArrayList<>();
+        Set<Long> confirmed = new java.util.HashSet<>();
+        for (AuditLog.Stored s : all) { // newest first: the action comes before the confirmation that allowed it
+            AuditLog.Stored guarded = isConfirmation(s.entry()) ? guarded(s.entry(), kept, confirmed) : null;
+            if (guarded != null) {
+                confirmed.add(guarded.id());
+            } else if (!around.contains(s)) {
+                kept.add(s);
+            }
+        }
+        return new Folded(kept, confirmed);
+    }
+
+    /**
+     * The row confirmation {@code c} allowed: the very next action of the same person, within two minutes, and about
+     * what it names when it names something ("to delete virtual server rv-save-vs"); never one further on.
+     */
+    private static AuditLog.Stored guarded(AuditEntry c, List<AuditLog.Stored> newer, Set<Long> confirmed) {
+        for (AuditLog.Stored next : newer.reversed()) {
+            AuditEntry action = next.entry();
+            if (Duration.between(c.at(), action.at()).toSeconds() > CONFIRMS_WITHIN) {
+                return null;
+            }
+            if (java.util.Objects.equals(action.actor(), c.actor()) && !confirmed.contains(next.id())) {
+                return guards(c, action) ? next : null;
+            }
+        }
+        return null;
+    }
+
+    /** The line above a day's first row: the day, and how many entries of the view it has. */
+    private String dayHeader(LocalDate day, AuditLog.Query q) {
+        Instant start = day.atStartOfDay(viewer.zone()).toInstant();
+        Instant end = day.plusDays(1).atStartOfDay(viewer.zone()).toInstant();
+        Instant from = q.from() != null && q.from().isAfter(start) ? q.from() : start;
+        Instant to = q.to() != null && q.to().isBefore(end) ? q.to() : end;
+        long n = audit.count(new AuditLog.Query(q.kinds(), q.who(), q.area(), q.object(), q.address(), q.text(),
+                from, to, null, 0, q.vserver()), COUNT_CAP + 1);
+        LocalDate today = LocalDate.now(viewer.zone());
+        String name = day.equals(today) ? "Today, " : day.equals(today.minusDays(1)) ? "Yesterday, " : "";
+        return name + day.format(java.time.format.DateTimeFormatter.ofPattern(name.isEmpty() ? "EEEE, d MMM" : "d MMM",
+                java.util.Locale.ENGLISH)) + " · " + totalLabel(n) + " " + entries(totalLabel(n));
+    }
+
+    /** A password confirmation allows what the same person does within this many seconds. */
+    private static final long CONFIRMS_WITHIN = 120;
 
     private Row row(AuditLog.Stored s, Long selected) {
         return row(s, selected, null, false, null);
@@ -583,47 +598,68 @@ public class AuditResource {
 
     private Panel panel(AuditLog.Stored s) {
         AuditEntry e = s.entry();
-        boolean actorIsOperator = e.actor() != null && !AuditLog.Query.SYSTEM.equals(e.actor());
-        boolean actorExists = actorIsOperator && users.find(e.actor()).isPresent();
-        boolean objectIsOperator = "operator".equals(e.objectType()) && e.objectId() != null;
-        boolean objectExists = objectIsOperator && users.find(e.objectId()).isPresent();
-        String object = e.objectId() == null ? "—"
-                : (e.objectType() == null ? "" : (objectIsOperator || "operator".equals(e.objectType()) ? "member" : e.objectType()) + " ") + e.objectId() + (objectIsOperator ? state(e.objectId()) : "");
-        List<Detail> details = new ArrayList<>();
-        boolean diff = false;
-        Map<String, String> d = new LinkedHashMap<>(e.details());
-        for (String key : List.copyOf(d.keySet())) {
-            if (key.endsWith("Before") && d.containsKey(key.substring(0, key.length() - 6) + "After")) {
-                String base = key.substring(0, key.length() - 6);
-                details.add(new Detail(base, null, d.remove(key), d.remove(base + "After")));
-                diff = true;
-            }
-        }
-        d.forEach((k, v) -> details.add(new Detail(words(k), v, null, null)));
         String esc = java.net.URLEncoder.encode(e.objectId() == null ? "" : e.objectId(), StandardCharsets.UTF_8);
-        AuditLog.Stored undone = null; // the first later entry that puts every value back
-        if (e.objectId() != null && !e.details().isEmpty()) {
-            List<AuditLog.Stored> later = audit.search(new AuditLog.Query(Set.of(), null, null, e.objectId(), null, null,
-                    e.at(), null, null, 200));
-            for (int i = later.size() - 1; i >= 0; i--) { // oldest first
-                if (later.get(i).id() > s.id() && undoes(e, later.get(i).entry())) {
-                    undone = later.get(i);
-                    break;
-                }
-            }
-        }
+        AuditLog.Stored undone = undoneBy(s);
+        List<Detail> details = details(e.details());
         return new Panel(s.id(), e.sentence(), e.kind().column(), kindClass(e.kind()),
-                e.actor() == null ? "— failed sign-in" : e.actor(), actorExists ? "/team?selected=" + e.actor() : null,
-                e.actorAddress(), e.at().atZone(viewer.zone()).format(FULL), object,
-                objectExists ? "/team?selected=" + e.objectId() : objectLink(e) == null ? null
-                        : new Existing().exists(e) ? objectLink(e) : "/audit?object=" + esc, e.area(), details, diff,
-                e.actor() == null ? "/audit?who=" + AuditLog.Query.FAILED : "/audit?who=" + e.actor(),
+                e.actor() == null ? "— failed sign-in" : e.actor(), member(e.actor()), e.actorAddress(), full(e), named(e),
+                opened(e, esc), e.area(), details, details.stream().anyMatch(d -> d.before() != null),
+                "/audit?who=" + (e.actor() == null ? AuditLog.Query.FAILED : e.actor()),
                 e.actorAddress() == null ? null : "/audit?address=" + e.actorAddress(),
                 e.objectId() == null ? null : "virtual server".equals(e.objectType()) ? "/audit?vs=" + esc // its NAS clients too
                         : "/audit?object=" + esc,
                 e.objectType() == null || e.objectType().isBlank() ? "object" : e.objectType(),
-                undone == null ? null : undone.id(),
-                undone == null ? null : undone.entry().at().atZone(viewer.zone()).format(FULL));
+                undone == null ? null : undone.id(), undone == null ? null : full(undone.entry()));
+    }
+
+    private String full(AuditEntry e) {
+        return e.at().atZone(viewer.zone()).format(FULL);
+    }
+
+    /** The page of team member {@code name}; null when there is none, as for the system or a failed sign-in. */
+    private String member(String name) {
+        return name == null || users.find(name).isEmpty() ? null : "/team?selected=" + name;
+    }
+
+    /** What the entry is about, in words: its type and name, a member's state after it. */
+    private String named(AuditEntry e) {
+        if (e.objectId() == null) {
+            return "—";
+        }
+        return "operator".equals(e.objectType()) ? "member " + e.objectId() + state(e.objectId())
+                : (e.objectType() == null ? "" : e.objectType() + " ") + e.objectId();
+    }
+
+    /** Where what it is about is opened: its page, or its history when it is gone; null when it has none. */
+    private String opened(AuditEntry e, String esc) {
+        String member = "operator".equals(e.objectType()) ? member(e.objectId()) : null;
+        String link = member == null ? objectLink(e) : member;
+        return link == null || member != null || new Existing().exists(e) ? link : "/audit?object=" + esc;
+    }
+
+    /** The values an entry changed: {@code xBefore} and {@code xAfter} side by side first, then the others. */
+    static List<Detail> details(Map<String, String> of) {
+        List<Detail> out = new ArrayList<>();
+        Map<String, String> rest = new LinkedHashMap<>(of);
+        for (String key : of.keySet()) {
+            String base = key.endsWith("Before") ? key.substring(0, key.length() - "Before".length()) : "";
+            if (!base.isEmpty() && rest.containsKey(base + "After")) {
+                out.add(new Detail(base, null, rest.remove(key), rest.remove(base + "After")));
+            }
+        }
+        rest.forEach((k, v) -> out.add(new Detail(words(k), v, null, null)));
+        return out;
+    }
+
+    /** The first later entry that puts every value back; null for none. */
+    private AuditLog.Stored undoneBy(AuditLog.Stored s) {
+        AuditEntry e = s.entry();
+        if (e.objectId() == null || e.details().isEmpty()) {
+            return null;
+        }
+        List<AuditLog.Stored> later = audit.search(new AuditLog.Query(Set.of(), null, null, e.objectId(), null, null,
+                e.at(), null, null, 200));
+        return later.reversed().stream().filter(l -> l.id() > s.id() && undoes(e, l.entry())).findFirst().orElse(null);
     }
 
     /**

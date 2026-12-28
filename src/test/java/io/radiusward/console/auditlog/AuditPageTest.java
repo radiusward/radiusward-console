@@ -8,6 +8,7 @@ import static io.radiusward.console.TestForms.session;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.quarkus.test.junit.QuarkusTest;
@@ -329,5 +330,51 @@ class AuditPageTest {
         String server = page(admin(), "?vs=rv-e2e");
         assertTrue(server.contains("Deleted NAS client " + nas) && server.contains("virtual server rv-e2e and its NAS clients ✕"),
                 "a virtual server's history has its NAS clients: " + server);
+    }
+
+    /** The panel of an entry of {@code type} {@code id} by {@code who}, as the page shows it. */
+    private String panel(String who, AuditEntry.Kind kind, String type, String id, Map<String, String> details) {
+        String said = "panel" + NEXT.incrementAndGet();
+        audit.record(new AuditEntry(Instant.now(), who, null, kind, "Area", type, id, null, said, details));
+        long entry = audit.search(new AuditLog.Query(java.util.Set.of(), null, null, null, null, said, null, null, null, 1))
+                .getFirst().id();
+        return page(admin(), "?entry=" + entry);
+    }
+
+    @Test
+    void theEntryOpensWhoDidItAndWhatItIsAbout() {
+        String member = panel("ada", AuditEntry.Kind.CHANGE, "operator", "otto", Map.of());
+        assertTrue(member.contains("<dt>By</dt><dd><a href=\"/team?selected=ada\">ada</a>"), member);
+        assertTrue(member.contains("<dt>Object</dt><dd><a href=\"/team?selected=otto\">member otto"), member);
+        String gone = panel("nobody-here", AuditEntry.Kind.CHANGE, "operator", "left-long-ago", Map.of());
+        assertTrue(gone.contains("<dt>By</dt><dd>nobody-here"), gone);
+        assertTrue(gone.contains("<dt>Object</dt><dd>member left-long-ago"), gone);
+        String nothing = panel(null, AuditEntry.Kind.SECURITY, null, null, Map.of("try", "1"));
+        assertTrue(nothing.contains("<dt>By</dt><dd>— failed sign-in"), nothing);
+        assertTrue(nothing.contains("<dt>Object</dt><dd>—"), nothing);
+        String system = panel(AuditLog.Query.SYSTEM, AuditEntry.Kind.ACTION, null, "a b", Map.of());
+        assertTrue(system.contains("<dt>By</dt><dd>system"), system);
+        assertTrue(system.contains("<dt>Object</dt><dd>a b"), system);
+    }
+
+    @Test
+    void anEntryPutBackLaterSaysWhen() {
+        String id = "back" + NEXT.incrementAndGet();
+        audit.record(new AuditEntry(Instant.now().minusSeconds(60), "ada", null, AuditEntry.Kind.CHANGE, "Area", "realm", id,
+                null, "First " + id, Map.of("port", "1 → 2")));
+        long first = audit.search(new AuditLog.Query(java.util.Set.of(), null, null, id, null, null, null, null, null, 1))
+                .getFirst().id();
+        assertFalse(page(admin(), "?entry=" + first).contains("<dt>Undone</dt>"));
+        audit.record(new AuditEntry(Instant.now(), "ada", null, AuditEntry.Kind.CHANGE, "Area", "realm", id, null,
+                "Back " + id, Map.of("port", "2 → 1")));
+        assertTrue(page(admin(), "?entry=" + first).contains("<dt>Undone</dt>"));
+    }
+
+    @Test
+    void everyPeriodOpensAndAWrongDateIsLeftOut() {
+        for (String period : java.util.List.of("today", "7d", "30d", "90d", "400d")) {
+            page(admin(), "?period=" + period);
+        }
+        page(admin(), "?period=custom&from=nonsense&to=");
     }
 }
