@@ -193,6 +193,9 @@ public class BulkCoa {
                 }
                 return new Outcome("refused", "the RADIUS servers refused it: " + why);
             }
+            if (r.getStatus() == 401 || r.getStatus() == 404) { // no NAS was asked, and none would be for the others
+                return new Outcome("refused", r.getStatus() == 401 ? Answer.WRONG_COA_TOKEN : SessionCoa.NO_COA_API);
+            }
             if (r.getStatus() != 200) {
                 return new Outcome("no-answer", null);
             }

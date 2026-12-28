@@ -159,7 +159,7 @@ public class GroupsResource {
         Users.Store store = users.stores().chosen(f.getFirst("store"));
         Users.Group before = store == null ? null : users.group(store.id(), name).orElse(null);
         if (before == null) {
-            return back(store, null, "problem=" + Texts.enc("No group " + name + " any more."));
+            return back(store, null, "problem=" + Texts.enc(users.missing(store, "group", name)));
         }
         GroupForm was = GroupForm.of(before);
         GroupForm form = form(f, name);
@@ -196,7 +196,7 @@ public class GroupsResource {
         Users.Store store = users.stores().chosen(storeId);
         Users.Group g = store == null ? null : users.group(store.id(), name).orElse(null);
         if (g == null) {
-            return back(store, null, "problem=" + Texts.enc("No group " + name + " any more."));
+            return back(store, null, "problem=" + Texts.enc(users.missing(store, "group", name)));
         }
         return deleteForm(store, g, null);
     }
@@ -214,7 +214,7 @@ public class GroupsResource {
         Users.Store store = users.stores().chosen(f.getFirst("store"));
         Users.Group g = store == null ? null : users.group(store.id(), name).orElse(null);
         if (g == null) {
-            return back(store, null, "problem=" + Texts.enc("No group " + name + " any more."));
+            return back(store, null, "problem=" + Texts.enc(users.missing(store, "group", name)));
         }
         Acting.Confirmation you = acting.confirm(f.getFirst("confirmPassword"), f.getFirst("code"), "delete group " + name);
         if (!you.ok()) {

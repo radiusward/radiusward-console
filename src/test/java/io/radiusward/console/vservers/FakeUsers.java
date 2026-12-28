@@ -35,9 +35,22 @@ final class FakeUsers {
 
     static final java.util.concurrent.atomic.AtomicReference<String> STORE_DOWN = new java.util.concurrent.atomic.AtomicReference<>();
 
+    /** Paths (with {@code ?after}: their later pages) answered as given, {@code 503 {"error":…}}, or not at all when empty; none by default. */
+    static final Map<String, String> BROKEN = new java.util.concurrent.ConcurrentHashMap<>();
+
     static void users(HttpExchange exchange) throws IOException {
         String path = exchange.getRequestURI().getPath();
         String method = exchange.getRequestMethod();
+        String broken = BROKEN.get(path + (String.valueOf(exchange.getRequestURI().getQuery()).contains("after=")
+                ? "?after" : ""));
+        if (broken != null) { // "503 {…}": that answer; empty: none
+            if (broken.isEmpty()) {
+                exchange.close();
+            } else {
+                FakeServerApi.respond(exchange, Integer.parseInt(broken.substring(0, 3)), broken.substring(3).strip());
+            }
+            return;
+        }
         if (path.equals("/users/stores")) {
             FakeServerApi.respond(exchange, 200, "{\"stores\":[{\"id\":\"staff\",\"name\":\"staff\",\"writable\":true,"
                     + "\"directory\":false,\"virtualServers\":[\"default\",\"harbour\"]}"

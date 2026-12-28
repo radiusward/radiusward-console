@@ -144,7 +144,7 @@ public class UsersResource {
         List<Quick> quick = quick(everyone, last, nz(show));
         List<Users.User> known = everyone.users();
         Sort by = Sort.of(sort, last.known());
-        if (quick.stream().anyMatch(Quick::on) || by != Sort.NAME) {
+        if (listing.problem() == null && (quick.stream().anyMatch(Quick::on) || by != Sort.NAME)) {
             List<Users.User> held = everyone.users().stream().filter(u -> holds(u, last, nz(show))).sorted(by.order(last))
                     .toList();
             listing = only(held, from);
@@ -442,7 +442,7 @@ public class UsersResource {
         ListPlace place = ListPlace.of(f.getFirst("back"));
         Users.User before = store == null ? null : users.one(store.id(), name).orElse(null);
         if (before == null) {
-            return back(store, null, "problem=" + Texts.enc("No user " + name + " any more."), place);
+            return back(store, null, "problem=" + Texts.enc(users.missing(store, "user", name)), place);
         }
         UserForm was = UserForm.of(before);
         UserForm form = edited(was, f);
@@ -640,7 +640,7 @@ public class UsersResource {
         Users.Store store = users.stores().chosen(storeId);
         Users.User u = store == null ? null : users.one(store.id(), name).orElse(null);
         if (u == null) {
-            return back(store, null, "problem=" + Texts.enc("No user " + name + " any more."), place);
+            return back(store, null, "problem=" + Texts.enc(users.missing(store, "user", name)), place);
         }
         return resetForm(store, u, null, place);
     }
@@ -661,7 +661,7 @@ public class UsersResource {
         ListPlace place = ListPlace.of(f.getFirst("back"));
         Users.User u = store == null ? null : users.one(store.id(), name).orElse(null);
         if (u == null) {
-            return back(store, null, "problem=" + Texts.enc("No user " + name + " any more."), place);
+            return back(store, null, "problem=" + Texts.enc(users.missing(store, "user", name)), place);
         }
         Acting.Confirmation you = acting.confirm(f.getFirst("confirmPassword"), f.getFirst("code"),
                 "reset the password of user " + name);
@@ -699,7 +699,7 @@ public class UsersResource {
         Users.Store store = users.stores().chosen(storeId);
         Users.User u = store == null ? null : users.one(store.id(), name).orElse(null);
         if (u == null) {
-            return back(store, null, "problem=" + Texts.enc("No user " + name + " any more."), place);
+            return back(store, null, "problem=" + Texts.enc(users.missing(store, "user", name)), place);
         }
         return confirmPage(store, u, action, null, place);
     }
@@ -741,7 +741,7 @@ public class UsersResource {
         ListPlace place = ListPlace.of(f.getFirst("back"));
         Users.User u = store == null ? null : users.one(store.id(), name).orElse(null);
         if (u == null) {
-            return back(store, null, "problem=" + Texts.enc("No user " + name + " any more."), place);
+            return back(store, null, "problem=" + Texts.enc(users.missing(store, "user", name)), place);
         }
         Acting.Confirmation you = acting.confirm(f.getFirst("confirmPassword"), f.getFirst("code"), action + " user " + name);
         if (!you.ok()) {

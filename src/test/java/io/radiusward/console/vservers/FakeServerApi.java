@@ -199,6 +199,15 @@ public class FakeServerApi implements QuarkusTestResourceLifecycleManager {
                 COA_CALLS.add(exchange.getRequestMethod() + " " + exchange.getRequestURI().getPath() + "?" + query);
                 String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
                 COA_BODIES.add(body);
+                String as = COA_ANSWER.get();
+                if (as != null) { // "409 {…}": that answer; empty: none
+                    if (as.isEmpty()) {
+                        exchange.close();
+                    } else {
+                        respond(exchange, Integer.parseInt(as.substring(0, 3)), as.substring(3).strip());
+                    }
+                    return;
+                }
                 if (body.contains("Unanswered") && query.endsWith("00000000-0000-0000-0000-000000000000")) {
                     exchange.close(); // the check of an attribute, not answered
                     return;
@@ -300,6 +309,10 @@ public class FakeServerApi implements QuarkusTestResourceLifecycleManager {
                     + "\"owner\":2}]}");
 
     static final List<String> COA_CALLS = new CopyOnWriteArrayList<>();
+
+    /** What every CoA request is answered, {@code 409 {"error":…}}, or not at all when empty; {@code null}: by its key. */
+    static final java.util.concurrent.atomic.AtomicReference<String> COA_ANSWER =
+            new java.util.concurrent.atomic.AtomicReference<>();
 
     static final List<String> COA_BODIES = new CopyOnWriteArrayList<>();
 

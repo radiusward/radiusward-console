@@ -203,21 +203,25 @@ public class Users {
                 : day;
     }
 
+    /** The names of a list that a store has; {@code problem} when it could not be read: then nobody knows. */
+    public record Existing(java.util.Set<String> names, String problem) {}
+
     /**
      * Which of {@code names} the store has: asked one by one, or the store read whole, whichever is fewer requests.
      * Devices are compared by their MAC address, as 12 hex digits, whatever notation the store keeps.
      */
-    public java.util.Set<String> existing(String store, List<String> names, boolean devices) {
+    public Existing existing(String store, List<String> names, boolean devices) {
         java.util.Set<String> out = new java.util.HashSet<>();
         Listing l = list(store, "", "", devices ? "devices" : "people", 500, null);
         if (!devices && l.total() / 500 > names.size()) {
-            names.stream().filter(n -> one(store, n).isPresent()).forEach(out::add);
-            return out;
+            Picked p = picked(store, names, false);
+            p.users().forEach(u -> out.add(u.name()));
+            return new Existing(out, p.problem());
         }
         while (true) {
             l.users().forEach(u -> out.add(devices && DeviceLog.hex(u.name()) != null ? DeviceLog.hex(u.name()) : u.name()));
             if (l.problem() != null || l.next() == null || l.users().isEmpty()) {
-                return out;
+                return new Existing(out, l.problem());
             }
             l = list(store, "", "", devices ? "devices" : "people", 500, l.next());
         }
@@ -543,10 +547,27 @@ public class Users {
         String after = first.next();
         while (after != null && out.size() < MOST) {
             Listing l = uncounted(store, q, group, kind, 500, after);
+            if (l.problem() != null) { // a part of them would look like all of them
+                return new Everyone(List.of(), false, 0, l.problem());
+            }
             out.addAll(l.users());
-            after = l.problem() != null || l.users().isEmpty() ? null : l.next();
+            after = l.users().isEmpty() ? null : l.next();
         }
         return new Everyone(List.copyOf(out), after != null, first.total(), first.problem());
+    }
+
+    /**
+     * Why {@code name} was not found, for the page that was to change it: gone, or nobody could say, as the servers or
+     * the store do not answer. {@code what}: user, device or group; {@code store} {@code null}: none was found either.
+     */
+    String missing(Store store, String what, String name) {
+        String gone = "No " + what + " " + name + " any more.";
+        if (store == null) {
+            String problem = stores().problem();
+            return problem != null ? problem : gone;
+        }
+        Answer a = send(() -> what.equals("group") ? api.group(store.id(), name) : api.get(store.id(), name));
+        return a.problem() != null ? a.problem() : a.status() == 404 || a.status() == 200 ? gone : written(a, name).message();
     }
 
     public Optional<User> one(String store, String name) {

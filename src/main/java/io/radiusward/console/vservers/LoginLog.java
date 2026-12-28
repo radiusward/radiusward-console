@@ -459,6 +459,9 @@ public class LoginLog {
     /** Counted up to this many, so a wide window stays quick. */
     static final int COUNT_MAX = 10_000;
 
+    private static final String NO_TABLE = "No logins yet: the RADIUS servers create the authentication log's table"
+            + " (auth_log) when they first write to it. They write to PostgreSQL with auth.log.sql.url.";
+
     public Page read(Filter f, ZoneId zone) {
         if (!db.available()) {
             return new Page(List.of(), false, null, List.of(), List.of(), true, null);
@@ -466,9 +469,7 @@ public class LoginLog {
         Instant now = Instant.now();
         try (Connection c = db.connection()) {
             if (!TacacsLog.exists(c, "auth_log")) {
-                return new Page(List.of(), false, null, List.of(), List.of(), false, "No logins yet: the RADIUS"
-                        + " servers create the authentication log's table (auth_log) when they first write to it."
-                        + " They write to PostgreSQL with auth.log.sql.url.");
+                return new Page(List.of(), false, null, List.of(), List.of(), false, NO_TABLE);
             }
             Columns cols = columns(c);
             Instant since = f.since(now, zone);
@@ -504,7 +505,7 @@ public class LoginLog {
         Instant now = Instant.now();
         try (Connection c = db.connection()) {
             if (!TacacsLog.exists(c, "auth_log")) {
-                return new Export(List.of(), false, null);
+                return new Export(List.of(), false, NO_TABLE);
             }
             return new Export(logins(c, columns(c), f, f.since(now, zone), f.until(now), limit), false, null);
         } catch (SQLException e) {

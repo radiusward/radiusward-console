@@ -108,24 +108,40 @@ public class ImportResource {
         boolean devices = "devices".equals(f.getFirst("kind"));
         String csv = f.getFirst("csv") == null ? "" : f.getFirst("csv");
         if (csv.length() > MAX) {
-            return base(store, devices, "form").data("problem", "At most 1 MiB a file.");
+            return base(store, devices, "form").data("problem", TOO_LONG);
         }
         UserImport.Checked checked = UserImport.check(csv, devices);
         if (checked.problem() != null) {
             return base(store, devices, "form").data("csv", csv).data("problem", "Not read: " + checked.problem() + ".");
         }
         checked = against(store, checked, devices);
+        if (checked.problem() != null) {
+            return base(store, devices, "form").data("csv", csv).data("problem", checked.problem());
+        }
         Operators.Actor actor = acting.actor();
         return base(store, devices, "check").data("csv", csv).data("checked", checked)
                 .data("stepUp", !actor.stepUpFresh(Instant.now()))
                 .data("needsCode", acting.needsCode());
     }
 
+    /** The rows against what the store holds; with a problem when it could not be read, so nobody knows. */
     private UserImport.Checked against(Users.Store store, UserImport.Checked checked, boolean devices) {
-        return store == null ? checked : UserImport.against(checked, users.existing(store.id(), checked.rows().stream()
-                .filter(UserImport.Row::ok).map(UserImport.Row::name).toList(), devices), users.groupList(store.id()).groups().stream()
-                .filter(g -> !g.undefined()).map(Users.Group::name).toList());
+        if (store == null) {
+            return checked;
+        }
+        Users.Existing there = users.existing(store.id(), checked.rows().stream().filter(UserImport.Row::ok)
+                .map(UserImport.Row::name).toList(), devices);
+        Users.Groups groups = users.groupList(store.id());
+        if (there.problem() != null || groups.problem() != null) {
+            return new UserImport.Checked(List.of(), there.problem() != null ? there.problem() : groups.problem());
+        }
+        return UserImport.against(checked, there.names(), groups.groups().stream().filter(g -> !g.undefined())
+                .map(Users.Group::name).toList());
     }
+
+    private static final String TOO_LONG = "At most 1 MiB a file.";
+
+    private static final String NOT_TRIED = "not tried: the RADIUS servers or the store do not answer";
 
     @POST
     @Path("run")
@@ -137,9 +153,12 @@ public class ImportResource {
         UserImport.Checked checked = UserImport.check(csv, devices);
         if (store == null || checked.problem() != null || csv.length() > MAX) {
             return base(store, devices, "form").data("csv", csv).data("problem", store == null
-                    ? "No store the console may change." : "Not read: " + checked.problem() + ".");
+                    ? "No store the console may change." : csv.length() > MAX ? TOO_LONG : "Not read: " + checked.problem() + ".");
         }
         checked = against(store, checked, devices);
+        if (checked.problem() != null) {
+            return base(store, devices, "form").data("csv", csv).data("problem", checked.problem());
+        }
         Acting.Confirmation you = acting.confirmUnlessRecent(f.getFirst("confirmPassword"), f.getFirst("code"), "import "
                 + StoreTabs.count(checked.good(), devices ? "device" : "user") + " into store " + store.name());
         if (!you.ok()) {
@@ -153,13 +172,20 @@ public class ImportResource {
         int added = 0;
         int skipped = 0;
         int refused = 0;
+        boolean silent = false;
         for (UserImport.Row r : checked.rows()) {
             if (!r.ok()) {
                 done.add(new Done(r.line(), r.name(), "refused", r.problem()));
                 refused++;
                 continue;
             }
+            if (silent) { // each would wait for its timeout
+                done.add(new Done(r.line(), r.name(), "refused", NOT_TRIED));
+                refused++;
+                continue;
+            }
             Users.Outcome o = users.create(actor, store, r.form());
+            silent = Users.silent(o);
             String kept = o.name() != null ? o.name() : r.name();
             if (o.ok()) {
                 added++;
