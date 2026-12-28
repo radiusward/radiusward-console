@@ -134,7 +134,7 @@ public class SelectedNasResource {
             return Done.changed(name, o.applied() ? "" : "Stored, but the RADIUS servers did not apply it: "
                     + o.refused());
         }
-        if (NasClients.NO_ANSWER.equals(o.message())) {
+        if (Answer.silent(o.message())) {
             return Done.silent(name, o.message());
         }
         return Done.refused(name, o.conflict() ? CHANGED : o.message() != null ? o.message()

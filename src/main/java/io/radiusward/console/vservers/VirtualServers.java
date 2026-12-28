@@ -538,8 +538,7 @@ public class VirtualServers {
 
     private Reading read(java.util.function.Supplier<JsonArray> fetch) {
         if (token.isEmpty() || token.get().isBlank()) {
-            return new Reading(List.of(), "The console has no token for the servers' configuration API: set"
-                    + " RADIUSWARD_CONFIG_API_TOKEN to their config.api.token.");
+            return new Reading(List.of(), Answer.NO_CONFIG_TOKEN);
         }
         try {
             JsonArray array = fetch.get();
@@ -552,8 +551,7 @@ public class VirtualServers {
         } catch (WebApplicationException e) {
             int status = e.getResponse().getStatus();
             return new Reading(List.of(), switch (status) {
-                case 401 -> "The RADIUS server refused the token: RADIUSWARD_CONFIG_API_TOKEN must be the servers'"
-                        + " config.api.token.";
+                case 401 -> Answer.WRONG_CONFIG_TOKEN;
                 case 404 -> "No such virtual server, or a RADIUS server from before virtual servers"
                         + " (they need radiusward with ADR 0074, V1).";
                 default -> "The RADIUS server answered " + status + ".";

@@ -124,7 +124,7 @@ public class SinkHealth {
                 }
             }
         } catch (RuntimeException e) { // no answer (ProcessingException), or one that is not JSON
-            problem = "The RADIUS servers' management API does not answer.";
+            problem = Answer.NO_ANSWER;
         }
         List<Kept> kept = new ArrayList<>();
         String keptProblem = null;

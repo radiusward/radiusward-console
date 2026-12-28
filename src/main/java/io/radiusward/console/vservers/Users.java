@@ -11,7 +11,6 @@ import io.vertx.core.json.JsonArray;
 import io.vertx.core.json.JsonObject;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
-import jakarta.ws.rs.ProcessingException;
 import jakarta.ws.rs.core.Response;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -74,8 +73,8 @@ public class Users {
             return new Found(List.of(), false, a.problem());
         }
         if (a.status() != 200) {
-            return new Found(List.of(), false, a.status() == 503 ? "The directory does not answer: " + error(a)
-                    : "The RADIUS server answered " + a.status() + ": " + error(a));
+            return new Found(List.of(), false, a.status() == 503 ? "The directory does not answer: " + a.error()
+                    : "The RADIUS server answered " + a.status() + ": " + a.error());
         }
         JsonObject o = new JsonObject(a.body());
         List<DirectoryUser> out = new ArrayList<>();
@@ -357,7 +356,7 @@ public class Users {
             return new Groups(List.of(), a.problem());
         }
         if (a.status() != 200) {
-            return new Groups(List.of(), "The RADIUS server answered " + a.status() + ": " + error(a));
+            return new Groups(List.of(), "The RADIUS server answered " + a.status() + ": " + a.error());
         }
         List<Group> out = new ArrayList<>();
         JsonArray list = new JsonObject(a.body()).getJsonArray("groups", new JsonArray());
@@ -439,27 +438,15 @@ public class Users {
     @ConfigProperty(name = "radiusward.config.token")
     Optional<String> token;
 
-    private static final String NO_ANSWER = "The RADIUS servers' management API does not answer.";
-
     private static final String STORE_SILENT = "The store does not answer: ";
 
     /** Whether a write failed as the servers or the store did not answer: the next one would wait as long. */
     static boolean silent(Outcome o) {
-        return o.message() != null && (o.message().equals(NO_ANSWER) || o.message().startsWith(STORE_SILENT));
+        return Answer.silent(o.message()) || o.message() != null && o.message().startsWith(STORE_SILENT);
     }
 
-    private record Answer(int status, String body, String problem) {}
-
     private Answer send(java.util.function.Supplier<Response> request) {
-        if (token.isEmpty() || token.get().isBlank()) {
-            return new Answer(0, "", "The console has no token for the servers' configuration API: set"
-                    + " RADIUSWARD_CONFIG_API_TOKEN to their config.api.token.");
-        }
-        try (Response r = request.get()) {
-            return new Answer(r.getStatus(), r.hasEntity() ? r.readEntity(String.class) : "", null);
-        } catch (ProcessingException e) {
-            return new Answer(0, "", NO_ANSWER);
-        }
+        return Answer.of(token, Answer.NO_CONFIG_TOKEN, request);
     }
 
     /** The writable stores; empty when none is, or they cannot be read ({@code problem} then says why). */
@@ -523,10 +510,10 @@ public class Users {
             return new Listing(List.of(), 0, null, a.problem());
         }
         if (a.status() == 503) {
-            return new Listing(List.of(), 0, null, "The store " + store + " does not answer: " + error(a));
+            return new Listing(List.of(), 0, null, "The store " + store + " does not answer: " + a.error());
         }
         if (a.status() != 200) {
-            return new Listing(List.of(), 0, null, "The RADIUS server answered " + a.status() + ": " + error(a));
+            return new Listing(List.of(), 0, null, "The RADIUS server answered " + a.status() + ": " + a.error());
         }
         JsonObject o = new JsonObject(a.body());
         List<User> out = new ArrayList<>();
@@ -684,17 +671,9 @@ public class Users {
                 store.virtualServers().isEmpty() ? null : store.virtualServers().getFirst(), sentence, details));
     }
 
-    private static String error(Answer a) {
-        try {
-            return new JsonObject(a.body()).getString("error", "");
-        } catch (RuntimeException e) {
-            return "";
-        }
-    }
-
     private static Outcome written(Answer a, String name) {
         if (a.problem() != null) {
-            return Outcome.failed(a.problem());
+            return Outcome.failed(a.problemOfChange());
         }
         int status = a.status();
         if (status >= 200 && status < 300) {
@@ -719,7 +698,7 @@ public class Users {
             }
             return new Outcome(-1, null, List.copyOf(out), false, null);
         }
-        String error = error(a);
+        String error = a.error();
         return switch (status) {
             case 412 -> new Outcome(-1, null, List.of(), true, "Someone changed " + name + " while you were editing it."
                     + " Your changes were not saved: open it again to see theirs.");

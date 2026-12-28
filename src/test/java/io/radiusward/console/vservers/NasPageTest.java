@@ -158,7 +158,8 @@ class NasPageTest {
         String done = post(session("ada"), "/nas-selected/delete/run", "nas", "mute", "nas", "bulk-last", "version.mute", "1",
                 "version.bulk-last", "1", "confirmPassword", "ada").asString();
         FakeNasClients.NAS.remove("mute");
-        assertTrue(done.contains("management API does not answer") && done.contains("Not tried:")
+        assertTrue(done.contains("management API does not answer") && done.contains("The change may have been made all the same")
+                && done.contains("Not tried:")
                 && done.contains("<b>2 not deleted</b>"), done);
         assertTrue(FakeNasClients.NAS.remove("bulk-last") != null, "left as it was");
     }

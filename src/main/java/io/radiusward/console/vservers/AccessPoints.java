@@ -11,7 +11,6 @@ import io.vertx.core.json.JsonArray;
 import io.vertx.core.json.JsonObject;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
-import jakarta.ws.rs.ProcessingException;
 import jakarta.ws.rs.core.Response;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -275,7 +274,7 @@ public class AccessPoints {
 
     private static Result result(Answer a) {
         if (a.problem() != null) {
-            return Result.refused(a.problem());
+            return Result.refused(a.problemOfChange());
         }
         if (a.status() >= 200 && a.status() < 300) {
             return Result.done();
@@ -345,17 +344,7 @@ public class AccessPoints {
         return s == null || s.isBlank() ? null : s.strip();
     }
 
-    private record Answer(int status, String body, String problem) {}
-
     private Answer send(java.util.function.Supplier<Response> request) {
-        if (token.isEmpty() || token.get().isBlank()) {
-            return new Answer(0, "", "The console has no token for the servers' configuration API: set"
-                    + " RADIUSWARD_CONFIG_API_TOKEN to their config.api.token.");
-        }
-        try (Response r = request.get()) {
-            return new Answer(r.getStatus(), r.hasEntity() ? r.readEntity(String.class) : "", null);
-        } catch (ProcessingException e) {
-            return new Answer(0, "", "The RADIUS servers' management API does not answer. Nothing was changed.");
-        }
+        return Answer.of(token, Answer.NO_CONFIG_TOKEN, request);
     }
 }
