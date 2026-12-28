@@ -412,9 +412,9 @@ class LoginsPagesDatabaseTest {
                 .queryParam("from", "2026-12-01T00:00").queryParam("to", "2026-12-02T00:00").queryParam("was", "7d")
                 .when().get("/logins").then().statusCode(200).extract().asString();
         assertTrue(slice.contains(">← 7 days</a>"), "and leads back out: " + slice);
-        assertEquals("was 25 % the 7 days before", new LoginLog.Counts(4, 2, 1, "", 0, 4).wasText("the 7 days before"));
-        assertEquals("", new LoginLog.Counts(4, 2, 0, "", 0, 0).wasText("the 7 days before"), "nothing to compare");
-        LoginLog.Strip strip = new LoginLog.Strip(List.of(), 1000);
+        assertEquals("was 25 % the 7 days before", new LoginStatistics.Counts(4, 2, 1, "", 0, 4).wasText("the 7 days before"));
+        assertEquals("", new LoginStatistics.Counts(4, 2, 0, "", 0, 0).wasText("the 7 days before"), "nothing to compare");
+        LoginStatistics.Strip strip = new LoginStatistics.Strip(List.of(), 1000);
         assertEquals(4, strip.height(2), "a few rejects are still seen");
         assertEquals(30, strip.height(1000));
         assertEquals(0, strip.height(0));
@@ -521,21 +521,21 @@ class LoginsPagesDatabaseTest {
 
     @Test
     void textsReadAsTheReviewAsked() {
-        LoginLog.Login login = new LoginLog.Login(1, java.time.Instant.parse("2026-12-21T16:59:40Z"), "u", "d", "n",
+        Login login = new Login(1, java.time.Instant.parse("2026-12-21T16:59:40Z"), "u", "d", "n",
                 "default", "radius", true, null, 1, null, null, null, null, "VLAN 130 · Session-Timeout 28800 s", true,
                 null, null, null);
         assertEquals("VLAN 130 · Session-Timeout 8 h", login.replySummaryText());
-        LoginLog.Login five = new LoginLog.Login(1, java.time.Instant.parse("2026-12-21T16:59:40Z"), "u", "d", "n",
+        Login five = new Login(1, java.time.Instant.parse("2026-12-21T16:59:40Z"), "u", "d", "n",
                 "default", "radius", true, null, 1, null, null, null, null, "Session-Timeout 300 s · Idle 45 s", true,
                 null, null, null);
         assertEquals("Session-Timeout 5 min · Idle 45 s", five.replySummaryText());
-        LoginLog.Group g = new LoginLog.Group(login, 4, java.time.Instant.parse("2026-12-21T15:13:00Z"));
+        LoginQueries.Group g = new LoginQueries.Group(login, 4, java.time.Instant.parse("2026-12-21T15:13:00Z"));
         assertTrue(g.rangeText().matches("21 Dec \\d\\d:13:00 – \\d\\d:59:40"), "the date once: " + g.rangeText());
-        assertTrue(new LoginLog.Bar(java.time.Instant.now().minusSeconds(3600), java.time.Instant.now(), 1200, 5)
+        assertTrue(new LoginStatistics.Bar(java.time.Instant.now().minusSeconds(3600), java.time.Instant.now(), 1200, 5)
                 .label().endsWith("5 rejected · 1,200 accepted"), "counts with separators");
         java.time.Instant now = java.time.Instant.now();
-        LoginLog.Strip strip = new LoginLog.Strip(List.of(new LoginLog.Bar(now.minusSeconds(7200), now.minusSeconds(3600), 7, 2),
-                new LoginLog.Bar(now.minusSeconds(3600), now, 0, 0)), 9);
+        LoginStatistics.Strip strip = new LoginStatistics.Strip(List.of(new LoginStatistics.Bar(now.minusSeconds(7200), now.minusSeconds(3600), 7, 2),
+                new LoginStatistics.Bar(now.minusSeconds(3600), now, 0, 0)), 9);
         assertTrue(LoginsResource.lastWithLogins(strip).endsWith("2 rejected · 7 accepted"),
                 "the newest slice with logins, not an empty one after it");
     }

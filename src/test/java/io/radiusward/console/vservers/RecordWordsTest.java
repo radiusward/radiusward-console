@@ -107,8 +107,8 @@ class RecordWordsTest {
         assertNull(AccountingRecords.ipv6Prefix(new io.vertx.core.json.JsonObject().put("base64", "AIE=")), "129 bits");
     }
 
-    private static LoginLog.Filter window(String window, Instant from, Instant to) {
-        return new LoginLog.Filter("", "", "", "", "", "", window, from, to, null);
+    private static LoginFilter window(String window, Instant from, Instant to) {
+        return new LoginFilter("", "", "", "", "", "", window, from, to, null);
     }
 
     @Test
@@ -117,11 +117,11 @@ class RecordWordsTest {
         assertEquals(Instant.parse("2026-12-28T00:00:00Z"), window("today", null, null).since(now, ZoneOffset.UTC));
         assertEquals(Instant.parse("2026-12-27T05:00:00Z"), window("today", null, null).since(now, ZoneOffset.ofHours(-5)),
                 "the viewer's day, not the server's");
-        LoginLog.Filter undated = window("custom", null, null);
+        LoginFilter undated = window("custom", null, null);
         assertTrue(undated.customWithoutDates());
         assertEquals(now.minusSeconds(3600), undated.since(now, ZoneOffset.UTC));
         assertEquals(now, undated.until(now));
-        LoginLog.Filter dated = window("custom", AT, AT.plusSeconds(60));
+        LoginFilter dated = window("custom", AT, AT.plusSeconds(60));
         assertEquals(AT, dated.since(now, ZoneOffset.UTC));
         assertEquals(AT.plusSeconds(60), dated.until(now));
         assertEquals("in the chosen time", dated.windowText());
@@ -132,16 +132,16 @@ class RecordWordsTest {
 
     @Test
     void theLoginCountsAgainstTheWindowBefore() {
-        LoginLog.Counts none = new LoginLog.Counts(0, 0, 0, null, 0);
+        LoginStatistics.Counts none = new LoginStatistics.Counts(0, 0, 0, null, 0);
         assertEquals(List.of("", "", "", ""), List.of(none.rejectedShare(), none.acceptedShare(), none.trend(),
                 none.wasText("before")));
         assertEquals(0, none.rejectedPercent());
-        LoginLog.Counts up = new LoginLog.Counts(100, 30, 20, "x", 3, 80);
+        LoginStatistics.Counts up = new LoginStatistics.Counts(100, 30, 20, "x", 3, 80);
         assertEquals("▲ 50 % on the hour before", up.trend());
         assertEquals("was 25 % before", up.wasText("before"));
         assertEquals("70.0 %", up.acceptedShare());
-        assertEquals("▼ 50 % on the hour before", new LoginLog.Counts(100, 10, 20, "x", 3).trend());
-        assertEquals("as the hour before", new LoginLog.Counts(100, 20, 20, "x", 3).trend());
+        assertEquals("▼ 50 % on the hour before", new LoginStatistics.Counts(100, 10, 20, "x", 3).trend());
+        assertEquals("as the hour before", new LoginStatistics.Counts(100, 20, 20, "x", 3).trend());
         assertEquals("", new LoginLog.Before(0, null).lastAcceptText());
     }
 
@@ -149,7 +149,7 @@ class RecordWordsTest {
     void theOtherRejectsHints() {
         for (String reason : List.of("expired", "Auth-Type := Reject", "rejected by a rule", "realm not known here: x",
                 "EAP method failed: tls")) {
-            assertNotNull(LoginLog.hintFor(reason), reason);
+            assertNotNull(LoginHints.hintFor(reason), reason);
         }
     }
 

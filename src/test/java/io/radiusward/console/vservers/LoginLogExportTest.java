@@ -34,8 +34,8 @@ class LoginLogExportTest {
         return log;
     }
 
-    private static final LoginLog.Filter ALL =
-            new LoginLog.Filter("", "", "", "", "", "", "7d", null, null, null, "", "", "", false);
+    private static final LoginFilter ALL =
+            new LoginFilter("", "", "", "", "", "", "7d", null, null, null, "", "", "", false);
 
     @Test
     void aFailedReadIsSaidAndNotAnEmptyList() {

@@ -109,7 +109,7 @@ class SessionsTest {
                 assertEquals("3.6 GB", alice.downText(), "output octets: to the user");
                 assertEquals("352 MB", alice.upText());
 
-                Sessions.LastLogin last = Sessions.lastLogin(c, LoginLog.columns(c), alice); // as the table has them
+                Sessions.LastLogin last = Sessions.lastLogin(c, LoginColumns.of(c), alice); // as the table has them
                 assertEquals("PEAP", last.method(), "the latest accept of that user and device, not a reject or another"
                         + " device's");
                 assertEquals("sql", last.store());
@@ -117,8 +117,8 @@ class SessionsTest {
                 Sessions.Session unnamed = ids(c, filter("", "harbour", "", ""), names).isEmpty() ? null
                         : Sessions.sessions(c, " WHERE session_key = ?", List.of(java.util.UUID.fromString(
                                 "00000000-0000-0000-0000-000000000003")), names, 1, 0).getFirst();
-                assertNull(Sessions.lastLogin(c, LoginLog.columns(c), unnamed), "no accept of c.dupont");
-                assertNull(Sessions.lastLogin(c, new LoginLog.Columns(false, false, false, false, false, false, false), unnamed),
+                assertNull(Sessions.lastLogin(c, LoginColumns.of(c), unnamed), "no accept of c.dupont");
+                assertNull(Sessions.lastLogin(c, new LoginColumns(false, false, false, false, false, false, false), unnamed),
                         "an older log still answers");
 
                 String csv = Sessions.csv(List.of(alice));

@@ -210,7 +210,7 @@ public class TacacsLog {
         long denied = 0;
         Long withoutCode = null;
         if (authLog) {
-        boolean codes = LoginLog.columns(c).oneTimeCode();
+        boolean codes = LoginColumns.of(c).oneTimeCode();
         try (PreparedStatement st = c.prepareStatement("SELECT count(*) FILTER (WHERE command IS NULL),"
                 + " count(*) FILTER (WHERE command IS NULL AND reply = 'Access-Reject'),"
                 + " count(*) FILTER (WHERE command IS NOT NULL AND command <> 'shell' AND reply = 'Access-Reject'),"

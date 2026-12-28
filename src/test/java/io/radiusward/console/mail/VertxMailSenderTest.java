@@ -29,7 +29,7 @@ class VertxMailSenderTest {
     private static final MailMessage HELLO = new MailMessage("jade@example.org", "Your link", "in text", "<p>in html</p>");
 
     private final AtomicReference<MailServer> settings = new AtomicReference<>();
-    private final VertxMailSender mail = new VertxMailSender(VERTX, settings::get, Duration.ofSeconds(2));
+    private final VertxMailSender mail = new VertxMailSender(VERTX, settings::get);
 
     @AfterAll
     static void stop() {
@@ -139,7 +139,8 @@ class VertxMailSenderTest {
         assertTrue(refused.startsWith("not sent: ") && refused.toLowerCase().contains("refused"), refused);
         try (FakeSmtp smtp = new FakeSmtp(FakeSmtp.Mood.SILENT)) {
             assertEquals("not sent: 127.0.0.1 did not answer within 2 seconds",
-                    mail.test(at(smtp.port(), "none", "", ""), HELLO));
+                    // a short wait only here: a busy machine may need longer to be refused
+                    new VertxMailSender(VERTX, settings::get, Duration.ofSeconds(2)).test(at(smtp.port(), "none", "", ""), HELLO));
         }
     }
 

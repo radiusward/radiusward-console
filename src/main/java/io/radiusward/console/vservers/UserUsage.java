@@ -190,7 +190,7 @@ public class UserUsage {
                 return new UsagePage(List.of(), false, false, "No sessions yet: the PostgreSQL sink creates"
                         + " accounting_session when the cluster first exports accounting.");
             }
-            boolean groups = TacacsLog.exists(c, "auth_log") && LoginLog.columns(c).decided();
+            boolean groups = TacacsLog.exists(c, "auth_log") && LoginColumns.of(c).decided();
             if (!groups && !f.group().isEmpty()) {
                 return new UsagePage(List.of(), false, false, "Groups come from the authentication log in PostgreSQL"
                         + " (auth.log.sql.url on the RADIUS servers), from RADIUS servers that record them.");
