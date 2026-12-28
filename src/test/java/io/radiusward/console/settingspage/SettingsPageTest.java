@@ -164,6 +164,38 @@ class SettingsPageTest {
     }
 
     @Test
+    void aTestMailTakesTheSavedPasswordOnlyToTheSavedServer() {
+        String ada = session("ada");
+        save(ada, version(page(ada)), SettingsRegistry.MAIL_PASSWORD, "saved-mail-pw", SettingsRegistry.MAIL_USER, "relay")
+                .then().statusCode(303);
+        MemoryMailSender memory = (MemoryMailSender) ClientProxy.unwrap(mail);
+        assertTrue(mailTest(ada).contains("kept in memory"));
+        assertEquals("saved-mail-pw", memory.tests().getLast().password(), "the saved server");
+        int tests = memory.tests().size();
+        String port = String.valueOf(settings.integer(SettingsRegistry.MAIL_PORT) + 1);
+        String security = settings.text(SettingsRegistry.MAIL_SECURITY).equals("none") ? "tls" : "none";
+        for (String[] typed : new String[][] {{SettingsRegistry.MAIL_HOST, "smtp.other.example"},
+            {SettingsRegistry.MAIL_PORT, port}, {SettingsRegistry.MAIL_SECURITY, security}}) {
+            String html = mailTest(ada, typed);
+            assertTrue(html.contains("not sent: type the mail password too"), typed[0] + ": " + html);
+        }
+        assertEquals(tests, memory.tests().size(), "nothing went out");
+        mailTest(ada, SettingsRegistry.MAIL_HOST, "smtp.other.example", SettingsRegistry.MAIL_PASSWORD, "typed-pw");
+        assertEquals("typed-pw", memory.tests().getLast().password());
+        mailTest(ada, SettingsRegistry.MAIL_HOST, "smtp.other.example", SettingsRegistry.MAIL_USER, "");
+        assertEquals("", memory.tests().getLast().password(), "no login: tried without the password");
+    }
+
+    private static String mailTest(String session, String... typed) {
+        var form = TestForms.form().cookie(SessionTokens.COOKIE, session).formParam("version", version(page(session)))
+                .formParam("testTo", "ada@example.org");
+        for (int i = 0; i < typed.length; i += 2) {
+            form.formParam(typed[i], typed[i + 1]);
+        }
+        return form.when().post("/settings/mail-test").then().statusCode(200).extract().asString();
+    }
+
+    @Test
     void keepingDataAndModulesWithAModuleSwitchedOffOnlyAfterARestart() {
         String ada = session("ada");
         String html = page(ada);

@@ -26,6 +26,7 @@ public final class VertxMailSender implements MailSender {
 
     private final Vertx vertx;
     private final Supplier<MailServer> current;
+    private final Duration testWait;
     private MailServer built;
     private MailClient client;
     private volatile Status last;
@@ -36,8 +37,13 @@ public final class VertxMailSender implements MailSender {
     }
 
     public VertxMailSender(Vertx vertx, Supplier<MailServer> current) {
+        this(vertx, current, TEST_WAIT);
+    }
+
+    VertxMailSender(Vertx vertx, Supplier<MailServer> current, Duration testWait) {
         this.vertx = vertx;
         this.current = current;
+        this.testWait = testWait;
     }
 
     @Override
@@ -65,11 +71,13 @@ public final class VertxMailSender implements MailSender {
         }
         MailClient once = MailClient.create(vertx, config(server));
         try {
-            once.sendMail(mail(server, message)).await().atMost(TEST_WAIT);
+            once.sendMail(mail(server, message)).await().atMost(testWait);
             last = new Status(java.time.Instant.now(), true, "test accepted by " + server.host());
             return "accepted by " + server.host() + ":" + server.port();
         } catch (RuntimeException e) {
-            String why = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+            String why = e instanceof io.smallrye.mutiny.TimeoutException
+                    ? server.host() + " did not answer within " + testWait.toSeconds() + " seconds"
+                    : e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
             last = new Status(java.time.Instant.now(), false, "test not sent: " + why);
             return "not sent: " + why;
         } finally {
