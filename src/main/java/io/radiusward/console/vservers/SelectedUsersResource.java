@@ -10,6 +10,7 @@ import io.quarkus.qute.TemplateInstance;
 import io.radiusward.console.common.Roles;
 import io.radiusward.console.operator.Acting;
 import io.radiusward.console.operator.Operators;
+import io.radiusward.console.vservers.Bulk.Done;
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.Consumes;
@@ -19,10 +20,7 @@ import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.MultivaluedMap;
-import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
 
 /**
  * Several users of the list changed at once: added to a group, given an expiry, disabled or enabled. Each is written, and
@@ -49,15 +47,6 @@ public class SelectedUsersResource {
     @Location("users-selected")
     Template page;
 
-    /** What became of one: changed, unchanged or refused, and why. */
-    public record Done(String name, String result, String note) {
-
-        /** A device's name as the list shows it: {@code aa:bb:cc:dd:ee:ff}. */
-        public String macText() {
-            return DeviceLog.shown(name);
-        }
-    }
-
     @POST
     @Path("{action:group|expiry|disable|enable}")
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
@@ -67,13 +56,17 @@ public class SelectedUsersResource {
 
     private TemplateInstance form(String action, MultivaluedMap<String, String> f, String problem, boolean ask) {
         Users.Store store = store(f);
-        List<Users.User> chosen = store == null ? List.of() : chosen(store, f);
-        boolean confirm = ask || everyTime(action) || !acting.actor().stepUpFresh(Instant.now());
-        return base(store, action, f).data("chosen", chosen).data("done", List.of())
+        Users.Picked picked = picked(store, f);
+        List<Users.User> chosen = picked.users();
+        return base(store, action, f, List.of()).data("chosen", chosen)
+                .data("gone", chosen.isEmpty() ? List.of() : picked.gone())
                 .data("groups", store == null ? List.of() : users.groupList(store.id()).groups().stream()
                         .filter(g -> !g.undefined()).map(Users.Group::name).toList())
-                .data("group", nz(f.getFirst("group"))).data("expiration", nz(f.getFirst("expiration")))
-                .data("problem", chosen.isEmpty() ? "No user is selected." : problem).data("ask", confirm)
+                .data("group", Bulk.text(f, "group")).data("expiration", Bulk.text(f, "expiration"))
+                .data("problem", picked.problem() != null ? picked.problem()
+                        : !chosen.isEmpty() ? problem : picked.gone().isEmpty() ? "No user is selected."
+                        : "None of the selected users is in the store any more.")
+                .data("ask", Bulk.asks(acting, ask || everyTime(action)))
                 .data("needsCode", acting.needsCode()).data("canDisconnect", realms.canDisconnect());
     }
 
@@ -81,13 +74,12 @@ public class SelectedUsersResource {
     private static final java.util.regex.Pattern KEEP =
             java.util.regex.Pattern.compile("(?:&(?:q|group|show|sort)=[A-Za-z0-9%+._*-]*)*");
 
-    private TemplateInstance base(Users.Store store, String action, MultivaluedMap<String, String> f) {
-        String keep = nz(f.getFirst("keep"));
-        String after = nz(f.getFirst("after"));
-        return page.data("keep", KEEP.matcher(keep).matches() ? keep : "").data("after", after)
-                .data("back", (KEEP.matcher(keep).matches() ? keep : "") + (after.isEmpty() ? ""
+    private TemplateInstance base(Users.Store store, String action, MultivaluedMap<String, String> f, List<Done> done) {
+        String keep = Bulk.kept(f, "keep", KEEP);
+        String after = Bulk.text(f, "after");
+        return Bulk.results(page.data("keep", keep).data("after", after).data("back", keep + (after.isEmpty() ? ""
                         : "&after=" + java.net.URLEncoder.encode(after, java.nio.charset.StandardCharsets.UTF_8)))
-                .data("store", store).data("action", action).data("changed", 0L).data("unchanged", 0L).data("refused", 0L);
+                .data("store", store).data("action", action), done);
     }
 
     @POST
@@ -95,9 +87,10 @@ public class SelectedUsersResource {
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     public TemplateInstance run(@PathParam("action") String action, MultivaluedMap<String, String> f) {
         Users.Store store = store(f);
-        List<Users.User> chosen = store == null ? List.of() : chosen(store, f);
-        String group = nz(f.getFirst("group"));
-        String day = nz(f.getFirst("expiration"));
+        Users.Picked picked = picked(store, f);
+        List<Users.User> chosen = picked.users();
+        String group = Bulk.text(f, "group");
+        String day = Bulk.text(f, "expiration");
         if (chosen.isEmpty()) {
             return form(action, f, null, false);
         }
@@ -114,24 +107,21 @@ public class SelectedUsersResource {
             case "expiry" -> "set the expiry of " + people + " to " + day;
             default -> action + " " + people;
         };
-        Acting.Confirmation you = everyTime(action)
-                ? acting.confirm(f.getFirst("confirmPassword"), f.getFirst("code"), what)
-                : acting.confirmUnlessRecent(f.getFirst("confirmPassword"), f.getFirst("code"), what);
+        Acting.Confirmation you = Bulk.confirm(acting, f, everyTime(action), what);
         if (!you.ok()) {
             return form(action, f, you.problemOr(Acting.TYPE_IT), true);
         }
         Operators.Actor actor = you.actor();
         boolean disconnect = action.equals("disable") && "on".equals(f.getFirst("disconnect"));
-        List<Done> done = new ArrayList<>();
-        for (Users.User u : chosen) {
+        List<Done> done = Bulk.each(chosen, Users.User::name, u -> {
             Done d = change(actor, store, u, action, group, day);
-            done.add(!disconnect || !d.result().equals("changed") ? d
-                    : new Done(d.name(), d.result(), realms.disconnectOn(actor, u.name(), store.virtualServers(), Users.AREA)));
-        }
-        return base(store, action, f).data("chosen", List.of()).data("done", done).data("groups", List.of())
+            return !disconnect || !d.changed() ? d : Done.changed(d.name(),
+                    realms.disconnectOn(actor, u.name(), store.virtualServers(), Users.AREA));
+        });
+        picked.gone().forEach(n -> done.add(Done.refused(n, "Not in the store any more.")));
+        return base(store, action, f, done).data("chosen", List.of()).data("gone", List.of()).data("groups", List.of())
                 .data("group", group).data("expiration", Users.dayText(day)).data("problem", null).data("ask", false)
-                .data("needsCode", false).data("canDisconnect", false).data("changed", count(done, "changed"))
-                .data("unchanged", count(done, "unchanged")).data("refused", count(done, "refused"));
+                .data("needsCode", false).data("canDisconnect", false);
     }
 
     /** Disable and Enable ask for the password every time, as for one user; the others when it was not typed lately. */
@@ -148,7 +138,7 @@ public class SelectedUsersResource {
             default -> !u.disabled();
         };
         if (there) {
-            return new Done(u.name(), "unchanged", switch (action) {
+            return Done.unchanged(u.name(), switch (action) {
                 case "group" -> "already in it";
                 case "expiry" -> "expires that day already";
                 case "disable" -> "disabled already";
@@ -162,26 +152,26 @@ public class SelectedUsersResource {
                 was.simultaneousUse(), was.poolName(), was.replies());
         Users.Outcome o = users.replace(actor, store, was, form, u.version(), false,
                 (action.equals("disable") ? "Disabled user " : action.equals("enable") ? "Enabled user " : "Changed user ") + u.name());
-        return o.ok() ? new Done(u.name(), "changed", "")
-                : new Done(u.name(), "refused", o.message() != null ? o.message() : Users.said(o));
+        return written(u.name(), "", o);
     }
 
-    private static long count(List<Done> done, String result) {
-        return done.stream().filter(d -> d.result().equals(result)).count();
+    /** What the store made of a write, for the result's row. */
+    static Done written(String name, String note, Users.Outcome o) {
+        String why = o.message() != null ? o.message() : Users.said(o);
+        return o.ok() ? Done.changed(name, note) : Users.silent(o) ? Done.silent(name, why) : Done.refused(name, why);
     }
 
     private Users.Store store(MultivaluedMap<String, String> f) {
         return users.stores().writable().stream().filter(s -> s.id().equals(f.getFirst("store"))).findFirst().orElse(null);
     }
 
-    /** Those selected that the store still has, people only, as they are now. */
-    private List<Users.User> chosen(Users.Store store, MultivaluedMap<String, String> f) {
-        Set<String> names = new java.util.LinkedHashSet<>(f.getOrDefault("name", List.of()));
-        return names.stream().limit(MOST).map(n -> users.one(store.id(), n).orElse(null))
-                .filter(u -> u != null && !u.device()).toList();
+    /** Those selected, people only, as they are now. */
+    private Users.Picked picked(Users.Store store, MultivaluedMap<String, String> f) {
+        return store == null ? new Users.Picked(List.of(), List.of(), users.stores().problem())
+                : users.picked(store.id(), names(f), false);
     }
 
-    private static String nz(String s) {
-        return s == null ? "" : s.strip();
+    static List<String> names(MultivaluedMap<String, String> f) {
+        return f.getOrDefault("name", List.of()).stream().distinct().limit(MOST).toList();
     }
 }

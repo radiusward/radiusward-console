@@ -51,6 +51,17 @@ class UserImportTest {
     }
 
     @Test
+    void oneThatExpiredAndADeviceOfTwoGroupsAreSaid() {
+        UserImport.Checked c = UserImport.against(UserImport.check("name,expires\nl.holm,2020-01-01\nr.sand,2099-01-01\n", false),
+                java.util.Set.of(), List.of());
+        assertTrue(c.rows().getFirst().ok(), "imported all the same");
+        assertEquals("already expired: refused at every login", c.rows().getFirst().warning());
+        assertNull(c.rows().get(1).warning());
+        assertEquals("group: one group for a device", UserImport.check("mac,group\n001ba944207f,\"printers,cameras\"\n", true)
+                .rows().getFirst().problem());
+    }
+
+    @Test
     void devicesTakeAnyNotationOnceEach() {
         UserImport.Checked c = UserImport.check("mac,name,group\n00-1B-A9-44-20-7F,printer-2f,printers\n"
                 + "001b.a944.207f,again,printers\nnot-a-mac,x,\n", true);

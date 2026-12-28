@@ -19,7 +19,6 @@ import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.MultivaluedMap;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -95,7 +94,7 @@ public class SelectedSessionsResource {
         if (chosen.isEmpty() || a.problem() != null || !coa.available()) {
             return page(action, f, chosen, a.problem(), null, null);
         }
-        Acting.Confirmation you = acting.confirmUnlessRecent(f.getFirst("confirmPassword"), f.getFirst("code"),
+        Acting.Confirmation you = Bulk.confirm(acting, f, false,
                 action + " " + StoreTabs.count(chosen.size(), "session"));
         if (!you.ok()) {
             return page(action, f, chosen, null, a.text(), you.problemOr("Your password, to send it"));
@@ -157,16 +156,15 @@ public class SelectedSessionsResource {
                 .data("done", 0).data("ended", 0).data("failed", 0).data("preview", preview).data("problem",
                         chosen.isEmpty() ? asked == 0 ? "No session is selected."
                                 : "The selected sessions have ended: there is nothing to " + action + "." : problem)
-                .data("passwordProblem", passwordProblem).data("stepUp", !acting.actor().stepUpFresh(Instant.now()))
+                .data("passwordProblem", passwordProblem).data("stepUp", Bulk.asks(acting, false))
                 .data("needsCode", acting.needsCode()).data("canSend", coa.available()).data("vendor", vendor)
                 .data("speedVendor", SessionCoa.speedVendor(vendor));
     }
 
     private TemplateInstance base(String action, MultivaluedMap<String, String> f) {
-        String back = nz(f.getFirst("back"));
-        return page.data("action", action).data("back", BACK.matcher(back).matches() ? back : "")
-                .data("kind", nz(f.getFirst("kind"))).data("value", nz(value(f))).data("down", nz(f.getFirst("down")))
-                .data("up", nz(f.getFirst("up"))).data("custom", nz(f.getFirst("custom")));
+        return page.data("action", action).data("back", Bulk.kept(f, "back", BACK))
+                .data("kind", Bulk.text(f, "kind")).data("value", value(f) == null ? "" : value(f).strip()).data("down", Bulk.text(f, "down"))
+                .data("up", Bulk.text(f, "up")).data("custom", Bulk.text(f, "custom"));
     }
 
     private SessionCoa.Attributes attributes(MultivaluedMap<String, String> f, List<Sessions.Session> chosen) {
@@ -202,9 +200,5 @@ public class SelectedSessionsResource {
     /** Those selected that are still open, as they are now. */
     private List<Sessions.Session> chosen(MultivaluedMap<String, String> f) {
         return sessions.open(keys(f), list.nasNames());
-    }
-
-    private static String nz(String s) {
-        return s == null ? "" : s.strip();
     }
 }

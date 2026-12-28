@@ -439,6 +439,15 @@ public class Users {
     @ConfigProperty(name = "radiusward.config.token")
     Optional<String> token;
 
+    private static final String NO_ANSWER = "The RADIUS servers' management API does not answer.";
+
+    private static final String STORE_SILENT = "The store does not answer: ";
+
+    /** Whether a write failed as the servers or the store did not answer: the next one would wait as long. */
+    static boolean silent(Outcome o) {
+        return o.message() != null && (o.message().equals(NO_ANSWER) || o.message().startsWith(STORE_SILENT));
+    }
+
     private record Answer(int status, String body, String problem) {}
 
     private Answer send(java.util.function.Supplier<Response> request) {
@@ -449,7 +458,7 @@ public class Users {
         try (Response r = request.get()) {
             return new Answer(r.getStatus(), r.hasEntity() ? r.readEntity(String.class) : "", null);
         } catch (ProcessingException e) {
-            return new Answer(0, "", "The RADIUS servers' management API does not answer.");
+            return new Answer(0, "", NO_ANSWER);
         }
     }
 
@@ -565,6 +574,28 @@ public class Users {
     public Optional<User> one(String store, String name) {
         Answer a = send(() -> api.get(store, name));
         return a.problem() == null && a.status() == 200 ? Optional.of(user(new JsonObject(a.body()))) : Optional.empty();
+    }
+
+    /** Those ticked in a list as they are now, the names no longer there, or why they cannot be read. */
+    record Picked(List<User> users, List<String> gone, String problem) {}
+
+    /** {@code names} in {@code store}: its devices or its people, never the other kind. */
+    Picked picked(String store, java.util.Collection<String> names, boolean devices) {
+        List<User> found = new ArrayList<>();
+        List<String> gone = new ArrayList<>();
+        for (String n : names) {
+            Answer a = send(() -> api.get(store, n));
+            if (a.problem() != null || a.status() != 200 && a.status() != 404) {
+                return new Picked(List.of(), List.of(), a.problem() != null ? a.problem() : written(a, n).message());
+            }
+            User u = a.status() == 200 ? user(new JsonObject(a.body())) : null;
+            if (u != null && u.device() == devices) {
+                found.add(u);
+            } else {
+                gone.add(n);
+            }
+        }
+        return new Picked(List.copyOf(found), List.copyOf(gone), null);
     }
 
     public List<String> groups(String store) {
@@ -694,7 +725,7 @@ public class Users {
                     + " Your changes were not saved: open it again to see theirs.");
             case 409 -> Outcome.failed("A user " + name + " exists already.");
             case 404 -> Outcome.failed("No user " + name + " any more.");
-            case 503 -> Outcome.failed("The store does not answer: " + error);
+            case 503 -> Outcome.failed(STORE_SILENT + error);
             default -> Outcome.failed("The RADIUS server answered " + status + (error.isEmpty() ? "." : ": " + error));
         };
     }

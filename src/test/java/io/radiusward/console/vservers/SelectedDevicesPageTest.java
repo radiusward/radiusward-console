@@ -92,11 +92,35 @@ class SelectedDevicesPageTest {
     }
 
     @Test
+    void afterServersThatDoNotAnswerTheOthersAreNotTriedAndARefusalStopsNoOne() {
+        String ada = session("ada");
+        RequestSpecification all = post(ada).formParam("store", "staff").formParam("name", ONE, TWO, OTHER)
+                .formParam("confirmPassword", "ada");
+        try {
+            FakeUsers.REFUSED.set(ONE);
+            String refused = sent(all, "block/run");
+            assertTrue(refused.contains("<b>2</b> blocked") && refused.contains("<b>1 refused</b>")
+                    && refused.contains("refused by the store"), refused);
+            FakeUsers.REFUSED.set(null);
+            FakeUsers.SILENT.set(TWO);
+            String silent = sent(post(ada).formParam("store", "staff").formParam("name", ONE, TWO, OTHER)
+                    .formParam("confirmPassword", "ada"), "delete/run");
+            assertTrue(silent.contains("<b>1</b> deleted") && silent.contains("<b>2 refused</b>")
+                    && silent.contains("does not answer") && silent.contains("Not tried:"), silent);
+            assertTrue(!FakeUsers.USERS.containsKey(ONE) && FakeUsers.USERS.containsKey(OTHER), "the last is left as it was");
+        } finally {
+            FakeUsers.REFUSED.set(null);
+            FakeUsers.SILENT.set(null);
+        }
+    }
+
+    @Test
     void theirGroupIsReplacedAndAPersonIsNeverTouched() {
         FakeUsers.USERS.get(TWO).put("groups", "cameras");
         String ada = session("ada");
         String form = sent(two(ada), "group");
-        assertTrue(form.contains("2 devices selected") && !form.contains("c.novak"), form);
+        assertTrue(form.contains("2 devices selected") && !form.contains("value=\"c.novak\"")
+                && form.contains("Left out, not in the store any more: c.novak, 00:1b:a9:44:21:ff."), form);
         assertTrue(sent(two(ada).formParam("group", "").formParam("confirmPassword", "ada"), "group/run")
                 .contains("Choose a group.") && FakeUsers.USER_WRITES.isEmpty());
         String done = sent(two(ada).formParam("group", "cameras").formParam("confirmPassword", "ada"), "group/run");

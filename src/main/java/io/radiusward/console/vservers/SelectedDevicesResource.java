@@ -10,7 +10,7 @@ import io.quarkus.qute.TemplateInstance;
 import io.radiusward.console.common.Roles;
 import io.radiusward.console.operator.Acting;
 import io.radiusward.console.operator.Operators;
-import io.radiusward.console.vservers.SelectedUsersResource.Done;
+import io.radiusward.console.vservers.Bulk.Done;
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.Consumes;
@@ -20,9 +20,6 @@ import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.MultivaluedMap;
-import java.time.Instant;
-import java.util.ArrayList;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -75,22 +72,25 @@ public class SelectedDevicesResource {
         Users.Store store = store(f);
         boolean register = action.equals("register");
         List<Fresh> fresh = store == null || !register ? List.of() : fresh(store, f);
-        List<Users.User> chosen = store == null || register ? List.of() : chosen(store, f);
+        Users.Picked picked = picked(store, f, register);
+        List<Users.User> chosen = picked.users();
         int count = fresh.size() + chosen.size();
-        return base(store, action, f).data("chosen", chosen).data("fresh", fresh).data("count", count).data("done", List.of())
-                .data("groups", store == null ? List.of() : groups(store)).data("group", nz(f.getFirst("group")))
-                .data("problem", count == 0 ? "No device is selected." : problem)
-                .data("ask", ask || everyTime(action) || !acting.actor().stepUpFresh(Instant.now()))
+        return base(store, action, f, List.of()).data("chosen", chosen).data("fresh", fresh).data("count", count)
+                .data("gone", count == 0 ? List.of() : picked.gone().stream().map(DeviceLog::shown).toList())
+                .data("groups", store == null ? List.of() : groups(store)).data("group", Bulk.text(f, "group"))
+                .data("problem", picked.problem() != null ? picked.problem() : count > 0 ? problem
+                        : picked.gone().isEmpty() ? "No device is selected."
+                        : "None of the selected devices is in the store any more.")
+                .data("ask", Bulk.asks(acting, ask || everyTime(action)))
                 .data("needsCode", acting.needsCode()).data("canDisconnect", realms.canDisconnect());
     }
 
-    private TemplateInstance base(Users.Store store, String action, MultivaluedMap<String, String> f) {
-        String keep = nz(f.getFirst("keep"));
-        String kept = KEEP.matcher(keep).matches() ? keep : "";
-        String after = nz(f.getFirst("after"));
-        return page.data("keep", kept).data("after", after).data("back", kept + (after.isEmpty() ? "" : "&after="
-                + java.net.URLEncoder.encode(after, java.nio.charset.StandardCharsets.UTF_8))).data("store", store).data("action", action)
-                .data("changed", 0L).data("unchanged", 0L).data("refused", 0L);
+    private TemplateInstance base(Users.Store store, String action, MultivaluedMap<String, String> f, List<Done> done) {
+        String keep = Bulk.kept(f, "keep", KEEP);
+        String after = Bulk.text(f, "after");
+        return Bulk.results(page.data("keep", keep).data("after", after).data("back", keep + (after.isEmpty() ? ""
+                        : "&after=" + java.net.URLEncoder.encode(after, java.nio.charset.StandardCharsets.UTF_8)))
+                .data("store", store).data("action", action), done);
     }
 
     @POST
@@ -100,9 +100,10 @@ public class SelectedDevicesResource {
         Users.Store store = store(f);
         boolean register = action.equals("register");
         List<Fresh> fresh = store == null || !register ? List.of() : fresh(store, f);
-        List<Users.User> chosen = store == null || register ? List.of() : chosen(store, f);
+        Users.Picked picked = picked(store, f, register);
+        List<Users.User> chosen = picked.users();
         int count = fresh.size() + chosen.size();
-        String group = nz(f.getFirst("group"));
+        String group = Bulk.text(f, "group");
         if (count == 0) {
             return form(action, f, null, false);
         }
@@ -118,25 +119,23 @@ public class SelectedDevicesResource {
                     : "move " + devices + " to group " + group;
             default -> action + " " + devices;
         };
-        Acting.Confirmation you = everyTime(action)
-                ? acting.confirm(f.getFirst("confirmPassword"), f.getFirst("code"), what)
-                : acting.confirmUnlessRecent(f.getFirst("confirmPassword"), f.getFirst("code"), what);
+        Acting.Confirmation you = Bulk.confirm(acting, f, everyTime(action), what);
         if (!you.ok()) {
             return form(action, f, you.problemOr(Acting.TYPE_IT), true);
         }
         Operators.Actor actor = you.actor();
         boolean disconnect = everyTime(action) && !action.equals("unblock") && "on".equals(f.getFirst("disconnect"));
-        List<Done> done = new ArrayList<>();
-        fresh.forEach(d -> done.add(register(actor, store, d, group)));
-        for (Users.User u : chosen) {
-            Done d = change(actor, store, u, action, group);
-            done.add(!disconnect || !d.result().equals("changed") ? d
-                    : new Done(d.name(), d.result(), realms.disconnectOn(actor, u.name(), store.virtualServers(), Users.AREA)));
-        }
-        return base(store, action, f).data("chosen", List.of()).data("fresh", List.of()).data("count", 0).data("done", done)
+        List<Done> done = register ? Bulk.each(fresh, Fresh::mac, d -> register(actor, store, d, group))
+                : Bulk.each(chosen, Users.User::name, u -> {
+                    Done d = change(actor, store, u, action, group);
+                    return !disconnect || !d.changed() ? d : Done.changed(d.name(),
+                            realms.disconnectOn(actor, u.name(), store.virtualServers(), Users.AREA));
+                });
+        picked.gone().forEach(n -> done.add(Done.refused(n, "Not in the store any more.")));
+        return base(store, action, f, done).data("chosen", List.of()).data("fresh", List.of()).data("count", 0)
+                .data("gone", List.of())
                 .data("groups", List.of()).data("group", group).data("problem", null).data("ask", false)
-                .data("needsCode", false).data("canDisconnect", false).data("changed", count(done, "changed"))
-                .data("unchanged", count(done, "unchanged")).data("refused", count(done, "refused"));
+                .data("needsCode", false).data("canDisconnect", false);
     }
 
     /** Block, Unblock and Delete ask for the password every time, as for one device; the others when not typed lately. */
@@ -147,13 +146,13 @@ public class SelectedDevicesResource {
     private Done register(Operators.Actor actor, Users.Store store, Fresh d, String group) {
         Users.Outcome o = users.create(actor, store,
                 new UserForm(d.mac(), d.label(), group, "mac", "peap", "", false, false, "", "", "", "", ""));
-        return o.ok() ? new Done(o.name() == null ? d.mac() : o.name(), "changed", d.label()) : refused(d.mac(), o);
+        return SelectedUsersResource.written(o.ok() && o.name() != null ? o.name() : d.mac(), d.label(), o);
     }
 
     private Done change(Operators.Actor actor, Users.Store store, Users.User u, String action, String group) {
         if (action.equals("delete")) {
             Users.Outcome o = users.delete(actor, store, u.name(), u.version(), true);
-            return o.ok() ? new Done(u.name(), "changed", "") : refused(u.name(), o);
+            return SelectedUsersResource.written(u.name(), "", o);
         }
         UserForm was = UserForm.of(u);
         UserForm form = new UserForm(u.name(), was.fullName(), action.equals("group") ? group : was.groups(),
@@ -161,7 +160,7 @@ public class SelectedDevicesResource {
                 action.equals("group") ? was.disabled() : action.equals("block"), was.expiration(), was.loginTime(),
                 was.simultaneousUse(), was.poolName(), was.replies());
         if (UserForm.changes(was, form).isEmpty()) {
-            return new Done(u.name(), "unchanged", switch (action) {
+            return Done.unchanged(u.name(), switch (action) {
                 case "group" -> group.equals(NO_GROUP) ? "in no group already" : "already in it";
                 case "block" -> "blocked already";
                 default -> "was not blocked";
@@ -170,15 +169,7 @@ public class SelectedDevicesResource {
         Users.Outcome o = users.replace(actor, store, was, form, u.version(), false,
                 (action.equals("block") ? "Blocked device " : action.equals("unblock") ? "Unblocked device "
                         : "Changed device ") + u.name());
-        return o.ok() ? new Done(u.name(), "changed", "") : refused(u.name(), o);
-    }
-
-    private static Done refused(String name, Users.Outcome o) {
-        return new Done(name, "refused", o.message() != null ? o.message() : Users.said(o));
-    }
-
-    private static long count(List<Done> done, String result) {
-        return done.stream().filter(d -> d.result().equals(result)).count();
+        return SelectedUsersResource.written(u.name(), "", o);
     }
 
     private Users.Store store(MultivaluedMap<String, String> f) {
@@ -189,10 +180,11 @@ public class SelectedDevicesResource {
         return users.groupList(store.id()).groups().stream().filter(g -> !g.undefined()).toList();
     }
 
-    /** The registered devices selected that the store still has, as they are now; never a person. */
-    private List<Users.User> chosen(Users.Store store, MultivaluedMap<String, String> f) {
-        return new LinkedHashSet<>(f.getOrDefault("name", List.of())).stream().limit(SelectedUsersResource.MOST)
-                .map(n -> users.one(store.id(), n).orElse(null)).filter(u -> u != null && u.device()).toList();
+    /** The registered devices selected, as they are now; never a person. */
+    private Users.Picked picked(Users.Store store, MultivaluedMap<String, String> f, boolean register) {
+        return store == null ? new Users.Picked(List.of(), List.of(), users.stores().problem())
+                : register ? new Users.Picked(List.of(), List.of(), null)
+                : users.picked(store.id(), SelectedUsersResource.names(f), true);
     }
 
     /** The MACs selected to register, once each, with the name typed beside each ({@code label}, in the same order). */
@@ -206,13 +198,9 @@ public class SelectedDevicesResource {
             String hex = DeviceLog.hex(macs.get(i));
             if (hex != null) {
                 out.putIfAbsent(hex, new Fresh(DeviceLog.colons(hex),
-                        labels.size() == macs.size() ? nz(labels.get(i)) : "", seen.get(hex)));
+                        labels.size() == macs.size() ? labels.get(i).strip() : "", seen.get(hex)));
             }
         }
         return List.copyOf(out.values());
-    }
-
-    private static String nz(String s) {
-        return s == null ? "" : s.strip();
     }
 }

@@ -306,6 +306,8 @@ class SessionClosePagesTest {
             String refused = picked(otto, step, null, two, "kind", "custom", "custom", "No-Such-Attribute = 1");
             assertTrue(refused.contains("no attribute No-Such-Attribute") && refused.contains("Show what will be sent"), refused);
         }
+        assertTrue(picked(otto, "change", null, two, "kind", "custom", "custom", "Unanswered = 1").contains("Send CoA to 2 sessions"),
+                "servers that do not answer the check refuse nothing: sending says so");
         for (String path : new String[] {"/sessions/" + ACK + "/change", "/sessions/bulk"}) {
             String refused = send(otto, path, null, "action", "change", "q", "u1", "kind", "custom", "custom",
                     "No-Such-Attribute = 1").statusCode(200).extract().asString();

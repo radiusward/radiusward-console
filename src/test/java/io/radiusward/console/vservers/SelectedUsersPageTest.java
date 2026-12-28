@@ -51,7 +51,8 @@ class SelectedUsersPageTest {
         String ada = session("ada");
         assertTrue(get(ada, "/users").contains("data-picks") && !get(session("vera"), "/users").contains("data-picks"));
         String form = two(ada).when().post("/users-selected/group").then().statusCode(200).extract().asString();
-        assertTrue(form.contains("2 users selected") && form.contains(">building</option>")
+        assertTrue(form.contains("2 users selected") && form.contains("Left out, not in the store any more: gone.")
+                && form.contains(">building</option>")
                 && form.contains("name=\"confirmPassword\""), form);
         FakeUsers.USERS.get("t.berg").put("groups", "contractors, building");
         String none = two(ada).formParam("group", "nope").formParam("confirmPassword", "ada").when()
@@ -62,11 +63,55 @@ class SelectedUsersPageTest {
         assertTrue(wrong.contains("That password or code is not right.") && FakeUsers.USER_WRITES.isEmpty(), wrong);
         String done = two(ada).formParam("group", "building").formParam("confirmPassword", "ada").when()
                 .post("/users-selected/group/run").then().statusCode(200).extract().asString();
-        assertTrue(done.contains("<b>1</b> added to group building · 1 not changed") && done.contains("already in it"), done);
+        assertTrue(done.contains("<b>1</b> added to group building · 1 not changed · <b>1 refused</b>")
+                && done.contains("already in it") && done.contains("Not in the store any more."), done);
         assertEquals("contractors, building", FakeUsers.USERS.get("c.novak").getString("groups"));
         assertEquals("contractors", FakeUsers.USERS.get("x.other").getString("groups"), "not selected");
         assertTrue(audit.recent(20).stream().anyMatch(e -> "c.novak".equals(e.objectId())
                 && "contractors → contractors, building".equals(e.details().get("groups"))));
+    }
+
+    @Test
+    void thoseThatCannotBeReadAreSaidAndNotMissing() {
+        String ada = session("ada");
+        for (String step : new String[] {"disable", "disable/run"}) {
+            String gone = post(ada).formParam("store", "staff").formParam("name", "gone").formParam("confirmPassword", "ada").when()
+                    .post("/users-selected/" + step).then().statusCode(200).extract().asString();
+            assertTrue(gone.contains("None of the selected users is in the store any more."), gone);
+            assertTrue(post(ada).formParam("store", "staff").when().post("/users-selected/" + step).then().statusCode(200)
+                    .extract().asString().contains("No user is selected."));
+            String silent = post(ada).formParam("store", "staff").formParam("name", "c.novak", "unread-1")
+                    .formParam("confirmPassword", "ada").when().post("/users-selected/" + step).then().statusCode(200).extract()
+                    .asString();
+            assertTrue(silent.contains("management API does not answer") && !silent.contains("No user is selected")
+                    && !silent.contains("name=\"name\""), silent);
+        }
+        assertTrue(FakeUsers.USER_WRITES.isEmpty());
+    }
+
+    @Test
+    void afterAStoreOrServersThatDoNotAnswerTheOthersAreNotTriedAndARefusalStopsNoOne() {
+        String ada = session("ada");
+        try {
+            FakeUsers.REFUSED.set("c.novak");
+            String refused = two(ada).formParam("confirmPassword", "ada").when().post("/users-selected/disable/run").then()
+                    .statusCode(200).extract().asString();
+            assertTrue(refused.contains("<b>1</b> disabled") && refused.contains("refused by the store"), refused);
+            FakeUsers.REFUSED.set(null);
+            FakeUsers.SILENT.set("c.novak");
+            String silent = two(ada).formParam("expiration", "2099-12-31").formParam("confirmPassword", "ada").when()
+                    .post("/users-selected/expiry/run").then().statusCode(200).extract().asString();
+            assertTrue(silent.contains("<b>0</b> now expire") && silent.contains("does not answer")
+                    && silent.contains("Not tried:"), silent);
+            assertFalse("2099-12-31".equals(FakeUsers.USERS.get("t.berg").getString("expiration")), "left as it was");
+            FakeUsers.STORE_DOWN.set("c.novak");
+            String down = two(ada).when().post("/users-selected/disable").then().statusCode(200).extract().asString();
+            assertTrue(down.contains("The store does not answer: connection refused"), down);
+        } finally {
+            FakeUsers.REFUSED.set(null);
+            FakeUsers.SILENT.set(null);
+            FakeUsers.STORE_DOWN.set(null);
+        }
     }
 
     @Test
@@ -82,6 +127,9 @@ class SelectedUsersPageTest {
                 .post("/users-selected/expiry/run").then().statusCode(200).extract().asString();
         assertTrue(done.contains("<b>2</b> now expire at the end of 31 Dec 2099"), done);
         assertEquals("2099-12-31", FakeUsers.USERS.get("t.berg").getString("expiration"));
+        assertTrue(two(ada).formParam("expiration", "2099-12-31").formParam("confirmPassword", "ada").when()
+                .post("/users-selected/expiry/run").then().statusCode(200).extract().asString()
+                .contains("expires that day already"));
         assertTrue(FakeUsers.USER_WRITES.stream().noneMatch(w -> w.contains("assword\":\"")), "passwords untouched");
     }
 

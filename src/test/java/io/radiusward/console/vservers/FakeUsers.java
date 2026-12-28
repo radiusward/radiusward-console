@@ -28,6 +28,13 @@ final class FakeUsers {
     /** The password the fake generates. */
     static final String GENERATED = "Gen7-Pass-Word-Abcd";
 
+    /** The user whose write is not answered, is refused, or whose store is down; none by default. */
+    static final java.util.concurrent.atomic.AtomicReference<String> SILENT = new java.util.concurrent.atomic.AtomicReference<>();
+
+    static final java.util.concurrent.atomic.AtomicReference<String> REFUSED = new java.util.concurrent.atomic.AtomicReference<>();
+
+    static final java.util.concurrent.atomic.AtomicReference<String> STORE_DOWN = new java.util.concurrent.atomic.AtomicReference<>();
+
     static void users(HttpExchange exchange) throws IOException {
         String path = exchange.getRequestURI().getPath();
         String method = exchange.getRequestMethod();
@@ -142,6 +149,18 @@ final class FakeUsers {
         if (DeviceLog.hex(name) != null && !USERS.containsKey(name)) { // a device in any notation, as the servers find it
             String hex = DeviceLog.hex(name);
             name = USERS.keySet().stream().filter(n -> hex.equals(DeviceLog.hex(n))).findFirst().orElse(name);
+        }
+        if (name.startsWith("unread-") || name.equals(SILENT.get()) && !method.equals("GET")) { // no answer
+            exchange.close();
+            return;
+        }
+        if (name.equals(REFUSED.get()) && !method.equals("GET")) {
+            FakeServerApi.respond(exchange, 422, "[{\"field\":\"groups\",\"message\":\"refused by the store\"}]");
+            return;
+        }
+        if (name.equals(STORE_DOWN.get())) {
+            FakeServerApi.respond(exchange, 503, "{\"error\":\"connection refused\"}");
+            return;
         }
         io.vertx.core.json.JsonObject was = USERS.get(name);
         if (was == null) {

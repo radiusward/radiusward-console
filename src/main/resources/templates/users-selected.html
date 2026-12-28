@@ -20,6 +20,7 @@
     <thead><tr><th>Name</th><th>Groups</th><th>Expires</th><th>Status</th></tr></thead>
     <tbody>{#for u in chosen}<tr><td><input type="hidden" name="name" value="{u.name}">{u.name}{#if u.fullName}<div class="muted cert-sub">{u.fullName}</div>{/if}</td><td class="cert-wrap">{#if u.groups.isEmpty}<span class="muted">none</span>{#else}{u.groupsText}{/if}</td><td>{#if u.expiration}{u.expirationText}{#else}<span class="muted">never</span>{/if}</td><td><span class="badge {u.statusTone}">{u.status}</span></td></tr>{/for}</tbody>
   </table></div>
+  {#if !gone.isEmpty}<p class="notice warn">Left out, not in the store any more: {#for n in gone}{n}{#if n_hasNext}, {/if}{/for}.</p>{/if}
   {#if action == 'group'}
   <label>Group<select name="group" required><option value="">choose one</option>{#for g in groups}<option value="{g}"{#if group == g} selected{/if}>{g}</option>{/for}</select>
     <span class="note">added after the groups they have: for an attribute two groups set, the earlier group's value stays</span></label>

@@ -199,6 +199,10 @@ public class FakeServerApi implements QuarkusTestResourceLifecycleManager {
                 COA_CALLS.add(exchange.getRequestMethod() + " " + exchange.getRequestURI().getPath() + "?" + query);
                 String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
                 COA_BODIES.add(body);
+                if (body.contains("Unanswered") && query.endsWith("00000000-0000-0000-0000-000000000000")) {
+                    exchange.close(); // the check of an attribute, not answered
+                    return;
+                }
                 if (body.contains("No-Such-Attribute")) { // as the servers refuse what their dictionaries lack
                     respond(exchange, 400, "{\"error\":\"request body: no attribute No-Such-Attribute\"}");
                     return;

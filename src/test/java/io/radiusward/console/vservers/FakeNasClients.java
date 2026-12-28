@@ -50,7 +50,9 @@ final class FakeNasClients {
         new java.util.TreeSet<>(r.secrets()).forEach(k -> secrets.append(secrets.isEmpty() ? "" : ",").append(FakeServerApi.q(k)));
         return "{\"name\":" + FakeServerApi.q(name) + ",\"source\":\"database\",\"virtualServer\":"
                 + FakeServerApi.q(r.settings().getOrDefault("virtual-server", "default")) + ",\"version\":" + r.version()
-                + ",\"applied\":true,\"activity\":{\"access\":0,\"accounting\":0,\"accepted\":0,\"rejected\":0},"
+                + ",\"applied\":true,\"activity\":{\"access\":0,\"accounting\":0,\"accepted\":0,\"rejected\":0"
+                + (name.startsWith("busy") ? ",\"lastSeen\":" + FakeServerApi.q(java.time.Instant.now().minusSeconds(60).toString())
+                        : "") + "},"
                 + "\"settings\":{" + settings + "},\"secrets\":[" + secrets + "]}"; // never heard from
     }
 
@@ -239,6 +241,6 @@ final class FakeNasClients {
         StringBuilder secrets = new StringBuilder();
         made.forEach(k -> secrets.append(secrets.isEmpty() ? "" : ",").append(FakeServerApi.q(k)).append(':').append(FakeServerApi.q(made(k))));
         return "{\"name\":" + FakeServerApi.q(name) + ",\"version\":" + version
-                + (made.isEmpty() ? "" : ",\"secrets\":{" + secrets + "}") + ",\"applied\":true}";
+                + (made.isEmpty() ? "" : ",\"secrets\":{" + secrets + "}") + (name.startsWith("busy") ? ",\"applied\":false,\"refused\":\"another entry has this address\"}" : ",\"applied\":true}");
     }
 }
