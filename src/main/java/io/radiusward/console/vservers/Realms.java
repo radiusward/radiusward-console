@@ -8,7 +8,6 @@ import io.vertx.core.json.JsonArray;
 import io.vertx.core.json.JsonObject;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
-import jakarta.ws.rs.ProcessingException;
 import jakarta.ws.rs.core.Response;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -568,19 +567,12 @@ public class Realms {
 
     private Done disconnect(io.radiusward.console.operator.Operators.Actor actor, boolean recordNone,
             java.util.function.Supplier<Response> request, String area, String object, String sentence) {
-        if (!canDisconnect()) {
-            return new Done(false, "The console has no token for the servers' CoA API: set RADIUSWARD_COA_API_TOKEN"
-                    + " to their coa.api.token.");
-        }
-        Answer a;
-        try (Response r = request.get()) {
-            a = new Answer(r.getStatus(), r.hasEntity() ? r.readEntity(String.class) : "", null);
-        } catch (ProcessingException e) {
-            return new Done(false, "The RADIUS servers' management API does not answer.");
+        Answer a = Answer.of(coaToken, Answer.NO_COA_TOKEN, request);
+        if (a.problem() != null) {
+            return new Done(false, a.problem());
         }
         if (a.status() == 401) {
-            return new Done(false, "The RADIUS server refused the token: RADIUSWARD_COA_API_TOKEN must be the servers'"
-                    + " coa.api.token.");
+            return new Done(false, Answer.WRONG_COA_TOKEN);
         }
         if (a.status() == 404) {
             return new Done(false, "The RADIUS servers have no CoA API: set coa.enabled and coa.api.token on them.");
@@ -665,17 +657,12 @@ public class Realms {
 
     private static Done done(Answer a) {
         if (a.problem() != null) {
-            return new Done(false, a.problem());
+            return new Done(false, a.problemOfChange());
         }
         if (a.status() >= 200 && a.status() < 300) {
             return new Done(true, null);
         }
-        String error;
-        try {
-            error = new JsonObject(a.body()).getString("error", "");
-        } catch (RuntimeException e) {
-            error = "";
-        }
+        String error = a.error();
         return new Done(false, error.isEmpty() ? "The RADIUS servers refused it (" + a.status() + ")."
                 : error.substring(0, 1).toUpperCase(java.util.Locale.ROOT) + error.substring(1) + ".");
     }
@@ -824,12 +811,7 @@ public class Realms {
             return new Leases(List.of(), a.problem());
         }
         if (a.status() != 200) {
-            String error;
-            try {
-                error = new JsonObject(a.body()).getString("error", "");
-            } catch (RuntimeException e) {
-                error = "";
-            }
+            String error = a.error();
             return new Leases(List.of(), "The leases cannot be read" + (error.isEmpty() ? "." : ": " + error));
         }
         List<Lease> out = new ArrayList<>();
@@ -874,20 +856,7 @@ public class Realms {
         return List.copyOf(out);
     }
 
-    /** What {@link #send} says of servers it cannot reach. */
-    static final String NO_ANSWER = "The RADIUS servers' management API does not answer.";
-
-    private record Answer(int status, String body, String problem) {}
-
     private Answer send(java.util.function.Supplier<Response> request) {
-        if (token.isEmpty() || token.get().isBlank()) {
-            return new Answer(0, "", "The console has no token for the servers' configuration API: set"
-                    + " RADIUSWARD_CONFIG_API_TOKEN to their config.api.token.");
-        }
-        try (Response r = request.get()) {
-            return new Answer(r.getStatus(), r.hasEntity() ? r.readEntity(String.class) : "", null);
-        } catch (ProcessingException e) {
-            return new Answer(0, "", NO_ANSWER);
-        }
+        return Answer.of(token, Answer.NO_CONFIG_TOKEN, request);
     }
 }

@@ -1042,23 +1042,13 @@ public class Certificates {
         return List.copyOf(out);
     }
 
-    private record Answer(int status, String body, String problem) {}
-
     private Answer send(java.util.function.Supplier<Response> request) {
-        if (token.isEmpty() || token.get().isBlank()) {
-            return new Answer(0, "", "The console has no token for the servers' configuration API: set"
-                    + " RADIUSWARD_CONFIG_API_TOKEN to their config.api.token.");
-        }
-        try (Response r = request.get()) {
-            return new Answer(r.getStatus(), r.hasEntity() ? r.readEntity(String.class) : "", null);
-        } catch (ProcessingException e) {
-            return new Answer(0, "", "The RADIUS servers' management API does not answer. Nothing was changed.");
-        }
+        return Answer.of(token, Answer.NO_CONFIG_TOKEN, request);
     }
 
     private static Outcome written(Answer a, String name) {
         if (a.problem() != null) {
-            return Outcome.failed(a.problem());
+            return Outcome.failed(a.problemOfChange());
         }
         int status = a.status();
         if (status >= 200 && status < 300) {
@@ -1070,17 +1060,11 @@ public class Certificates {
         if (status == 422) {
             return new Outcome(-1, problems(a.body()), null, false);
         }
-        String error;
-        try {
-            error = new JsonObject(a.body()).getString("error", "");
-        } catch (RuntimeException e) {
-            error = "";
-        }
+        String error = a.error();
         return switch (status) {
             case 412 -> new Outcome(-1, List.of(), "Someone changed " + name + " while you were renewing it. Nothing"
                     + " was saved: open it again.", true);
-            case 401 -> Outcome.failed("The RADIUS server refused the token: RADIUSWARD_CONFIG_API_TOKEN must be the"
-                    + " servers' config.api.token.");
+            case 401 -> Outcome.failed(Answer.WRONG_CONFIG_TOKEN);
             case 404 -> Outcome.failed("No such certificate.");
             case 409 -> Outcome.failed(error.isEmpty() ? "Refused." : Character.toUpperCase(error.charAt(0))
                     + ServerWords.plain(error.substring(1)) + (error.endsWith(".") ? "" : "."));

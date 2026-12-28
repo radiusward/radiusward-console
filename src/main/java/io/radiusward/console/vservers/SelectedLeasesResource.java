@@ -83,7 +83,7 @@ public class SelectedLeasesResource {
         }
         List<Done> done = Bulk.each(addresses, a -> a, a -> {
             Realms.Done d = realms.release(you.actor(), pool, a, virtualServer(f));
-            return d.ok() ? Done.changed(a, "") : Realms.NO_ANSWER.equals(d.message()) ? Done.silent(a, d.message())
+            return d.ok() ? Done.changed(a, "") : Answer.silent(d.message()) ? Done.silent(a, d.message())
                     : Done.refused(a, d.message());
         });
         long released = done.stream().filter(Done::changed).count();

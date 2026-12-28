@@ -97,8 +97,7 @@ public class Tacacs {
     public Page page() {
         Instant now = Instant.now();
         if (token.isEmpty() || token.get().isBlank()) {
-            return new Page(List.of(), null, null, "The console has no token for the servers' configuration API: set"
-                    + " RADIUSWARD_CONFIG_API_TOKEN to their config.api.token.", now);
+            return new Page(List.of(), null, null, Answer.NO_CONFIG_TOKEN, now);
         }
         String body;
         try (Response r = api.loaded()) {
@@ -111,7 +110,7 @@ public class Tacacs {
             }
             body = r.readEntity(String.class);
         } catch (ProcessingException e) {
-            return new Page(List.of(), null, null, "The RADIUS servers' management API does not answer.", now);
+            return new Page(List.of(), null, null, Answer.NO_ANSWER, now);
         }
         return parse(new JsonObject(body), now);
     }
@@ -229,8 +228,7 @@ public class Tacacs {
             }
             return rules(new JsonObject(r.readEntity(String.class)));
         } catch (ProcessingException e) {
-            return new Rules(List.of(), List.of(), List.of(), List.of(), "The RADIUS servers' management API does not"
-                    + " answer.");
+            return new Rules(List.of(), List.of(), List.of(), List.of(), Answer.NO_ANSWER);
         }
     }
 
@@ -324,7 +322,7 @@ public class Tacacs {
                     o.getString("knownIn"));
         } catch (ProcessingException e) {
             return new Check(false, 0, null, null, List.of(), null, null, null, null,
-                    "The RADIUS servers' management API does not answer.", java.util.Map.of(), null);
+                    Answer.NO_ANSWER, java.util.Map.of(), null);
         }
     }
 

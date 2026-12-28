@@ -11,7 +11,6 @@ import io.vertx.core.json.JsonArray;
 import io.vertx.core.json.JsonObject;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
-import jakarta.ws.rs.ProcessingException;
 import jakarta.ws.rs.core.Response;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -500,25 +499,14 @@ public class VirtualServerWrites {
                 name, sentence, details));
     }
 
-    /** An answer as it came, or why there was none. */
-    private record Answer(int status, String body, String problem) {}
-
     private Answer send(java.util.function.Supplier<Response> request) {
-        if (token.isEmpty() || token.get().isBlank()) {
-            return new Answer(0, "", "The console has no token for the servers' configuration API: set"
-                    + " RADIUSWARD_CONFIG_API_TOKEN to their config.api.token.");
-        }
-        try (Response r = request.get()) {
-            return new Answer(r.getStatus(), r.hasEntity() ? r.readEntity(String.class) : "", null);
-        } catch (ProcessingException e) {
-            return new Answer(0, "", "The RADIUS servers' management API does not answer. Nothing was changed.");
-        }
+        return Answer.of(token, Answer.NO_CONFIG_TOKEN, request);
     }
 
     /** One request, its answer turned into an outcome. */
     private Outcome call(java.util.function.Supplier<Response> request, String name) {
         Answer a = send(request);
-        return a.problem() != null ? Outcome.refused(a.problem()) : interpret(a, name);
+        return a.problem() != null ? Outcome.refused(a.problemOfChange()) : interpret(a, name);
     }
 
     private Outcome interpret(Answer a, String name) {
@@ -533,8 +521,7 @@ public class VirtualServerWrites {
                 case 412 -> new Outcome(null, List.of(), true, "Someone changed " + name
                         + " while you were editing it. Your changes are below and were not saved: open it again to see"
                         + " theirs.");
-                case 401 -> Outcome.refused("The RADIUS server refused the token: RADIUSWARD_CONFIG_API_TOKEN must be"
-                        + " the servers' config.api.token.");
+                case 401 -> Outcome.refused(Answer.WRONG_CONFIG_TOKEN);
                 case 403 -> Outcome.refused("The token reaches one virtual server only and may not write: the console"
                         + " needs the servers' config.api.token.");
                 case 404 -> Outcome.refused(error(body, "No such virtual server."));

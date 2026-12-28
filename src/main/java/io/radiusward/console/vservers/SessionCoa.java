@@ -85,18 +85,12 @@ public class SessionCoa {
      * Simultaneous-Use place and its pool address are free again.
      */
     public Closed close(Operators.Actor actor, Sessions.Session s) {
-        if (!available()) {
-            return new Closed(false, "The console has no token for the servers' CoA API: set RADIUSWARD_COA_API_TOKEN"
-                    + " to their coa.api.token.");
+        Answer a = Answer.of(token, Answer.NO_COA_TOKEN, () -> coa.closeKey(s.key()));
+        if (a.problem() != null) {
+            return new Closed(false, a.problemOfChange());
         }
-        int status;
-        String body;
-        try (Response r = coa.closeKey(s.key())) {
-            status = r.getStatus();
-            body = r.hasEntity() ? r.readEntity(String.class) : "";
-        } catch (ProcessingException e) {
-            return new Closed(false, "The RADIUS servers' management API does not answer.");
-        }
+        int status = a.status();
+        String body = a.body();
         Closed c = switch (status) {
             case 200 -> body.contains("\"closed\"")
                     ? new Closed(true, "Closed in radiusward: its user's place and its address are free again")
@@ -106,8 +100,7 @@ public class SessionCoa {
             case 404 -> new Closed(false, "That session is not open any more: it ended, or was closed already.");
             case 409 -> new Closed(false, "The cluster does not close sessions yet: it does once every member runs"
                     + " state version 13.");
-            case 401 -> new Closed(false, "The RADIUS server refused the token: RADIUSWARD_COA_API_TOKEN must be the"
-                    + " servers' coa.api.token.");
+            case 401 -> new Closed(false, Answer.WRONG_COA_TOKEN);
             default -> new Closed(false, "The RADIUS servers answered " + status + ": " + error(body));
         };
         if (c.ok()) {
@@ -147,21 +140,14 @@ public class SessionCoa {
 
     private Sent send(Operators.Actor actor, Supplier<Response> request, boolean disconnect, String sentence,
             Sessions.Session s) {
-        if (!available()) {
-            return new Sent(false, "The console has no token for the servers' CoA API: set RADIUSWARD_COA_API_TOKEN to"
-                    + " their coa.api.token.", List.of(), null);
+        Answer came = Answer.of(token, Answer.NO_COA_TOKEN, request);
+        if (came.problem() != null) {
+            return new Sent(false, came.problem(), List.of(), null);
         }
-        int status;
-        String body;
-        try (Response r = request.get()) {
-            status = r.getStatus();
-            body = r.hasEntity() ? r.readEntity(String.class) : "";
-        } catch (ProcessingException e) {
-            return new Sent(false, "The RADIUS servers' management API does not answer.", List.of(), null);
-        }
+        int status = came.status();
+        String body = came.body();
         if (status == 401) {
-            return new Sent(false, "The RADIUS server refused the token: RADIUSWARD_COA_API_TOKEN must be the servers'"
-                    + " coa.api.token.", List.of(), null);
+            return new Sent(false, Answer.WRONG_COA_TOKEN, List.of(), null);
         }
         if (status == 404) {
             return new Sent(false, "The RADIUS servers have no CoA API: set coa.enabled and coa.api.token on them.",
