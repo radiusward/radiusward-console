@@ -22,8 +22,6 @@ import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.MultivaluedMap;
 import jakarta.ws.rs.core.Response;
 import java.net.URI;
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -75,17 +73,12 @@ public class GroupsResource {
             "unchanged", "Nothing changed in {n}: nothing was saved.",
             "deleted", "Group {n} deleted.");
 
-    private static Users.Store chosen(Users.Stores all, String id) {
-        return all.writable().stream().filter(s -> s.id().equals(id)).findFirst()
-                .orElse(all.writable().isEmpty() ? null : all.writable().getFirst());
-    }
-
     @GET
     public TemplateInstance list(@QueryParam("store") String storeId, @QueryParam("selected") String selected,
             @QueryParam("edit") String edit,
             @QueryParam("done") String done, @QueryParam("name") String name, @QueryParam("problem") String problem) {
         Users.Stores all = users.stores();
-        Users.Store store = chosen(all, storeId);
+        Users.Store store = all.chosen(storeId);
         Users.Groups groups = store == null ? new Users.Groups(List.of(), null) : users.groupList(store.id());
         Users.Group chosen = selected == null ? null
                 : groups.groups().stream().filter(g -> g.name().equals(selected)).findFirst().orElse(null);
@@ -118,7 +111,7 @@ public class GroupsResource {
     @RolesAllowed(Roles.ADMIN)
     public TemplateInstance newGroup(@QueryParam("store") String storeId) {
         Users.Stores all = users.stores();
-        return formPage.data("changes", Map.of()).data("warnings", List.of()).data("store", chosen(all, storeId)).data("f", GroupForm.fresh()).data("problems", Map.of())
+        return formPage.data("changes", Map.of()).data("warnings", List.of()).data("store", all.chosen(storeId)).data("f", GroupForm.fresh()).data("problems", Map.of())
                 .data("message", null);
     }
 
@@ -127,7 +120,7 @@ public class GroupsResource {
     @RolesAllowed(Roles.ADMIN)
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     public Object add(MultivaluedMap<String, String> f) {
-        Users.Store store = chosen(users.stores(), f.getFirst("store"));
+        Users.Store store = users.stores().chosen(f.getFirst("store"));
         GroupForm form = form(f, f.getFirst("name"));
         if (store == null) {
             return formPage.data("changes", Map.of()).data("warnings", List.of()).data("store", null).data("f", form).data("problems", Map.of())
@@ -137,7 +130,7 @@ public class GroupsResource {
         if (!o.ok()) {
             return formPage.data("changes", Map.of()).data("warnings", List.of()).data("store", store).data("f", form).data("problems", byField(o)).data("message", o.message());
         }
-        return back(store, form.name(), "done=added&name=" + enc(form.name()));
+        return back(store, form.name(), "done=added&name=" + Texts.enc(form.name()));
     }
 
     /** What Create or Save would write, and what would then refuse logins, over the save bar; nothing is written. */
@@ -146,7 +139,7 @@ public class GroupsResource {
     @RolesAllowed(Roles.ADMIN)
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     public TemplateInstance changes(MultivaluedMap<String, String> f) {
-        Users.Store store = chosen(users.stores(), f.getFirst("store"));
+        Users.Store store = users.stores().chosen(f.getFirst("store"));
         String editing = f.getFirst("editing");
         GroupForm was = store == null || editing == null ? null
                 : users.group(store.id(), editing).map(GroupForm::of).orElse(null);
@@ -163,15 +156,15 @@ public class GroupsResource {
     @RolesAllowed(Roles.ADMIN)
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     public Object save(@PathParam("name") String name, MultivaluedMap<String, String> f) {
-        Users.Store store = chosen(users.stores(), f.getFirst("store"));
+        Users.Store store = users.stores().chosen(f.getFirst("store"));
         Users.Group before = store == null ? null : users.group(store.id(), name).orElse(null);
         if (before == null) {
-            return back(store, null, "problem=" + enc("No group " + name + " any more."));
+            return back(store, null, "problem=" + Texts.enc("No group " + name + " any more."));
         }
         GroupForm was = GroupForm.of(before);
         GroupForm form = form(f, name);
         if (GroupForm.changes(was, form).isEmpty()) {
-            return back(store, name, "done=unchanged&name=" + enc(name));
+            return back(store, name, "done=unchanged&name=" + Texts.enc(name));
         }
         long version;
         try {
@@ -187,23 +180,23 @@ public class GroupsResource {
         }
         Users.Outcome o = users.replaceGroup(you.actor(), store, was, form, version);
         if (o.ok()) {
-            return back(store, name, "done=saved&name=" + enc(name));
+            return back(store, name, "done=saved&name=" + Texts.enc(name));
         }
         if (o.message() == null && !o.problems().isEmpty()) { // what was typed stays, each problem at its field
             return page(users.stores(), store, users.groupList(store.id()), before, form, byField(o), true).data("version", version)
                     .data("done", null).data("problem", "Not saved. " + Users.said(o));
         }
-        return back(store, name, "problem=" + enc(o.message() != null ? o.message() : Users.said(o)));
+        return back(store, name, "problem=" + Texts.enc(o.message() != null ? o.message() : Users.said(o)));
     }
 
     @GET
     @Path("{name}/delete")
     @RolesAllowed(Roles.ADMIN)
     public Object confirmDelete(@PathParam("name") String name, @QueryParam("store") String storeId) {
-        Users.Store store = chosen(users.stores(), storeId);
+        Users.Store store = users.stores().chosen(storeId);
         Users.Group g = store == null ? null : users.group(store.id(), name).orElse(null);
         if (g == null) {
-            return back(store, null, "problem=" + enc("No group " + name + " any more."));
+            return back(store, null, "problem=" + Texts.enc("No group " + name + " any more."));
         }
         return deleteForm(store, g, null);
     }
@@ -218,10 +211,10 @@ public class GroupsResource {
     @RolesAllowed(Roles.ADMIN)
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     public Object delete(@PathParam("name") String name, MultivaluedMap<String, String> f) {
-        Users.Store store = chosen(users.stores(), f.getFirst("store"));
+        Users.Store store = users.stores().chosen(f.getFirst("store"));
         Users.Group g = store == null ? null : users.group(store.id(), name).orElse(null);
         if (g == null) {
-            return back(store, null, "problem=" + enc("No group " + name + " any more."));
+            return back(store, null, "problem=" + Texts.enc("No group " + name + " any more."));
         }
         Acting.Confirmation you = acting.confirm(f.getFirst("confirmPassword"), f.getFirst("code"), "delete group " + name);
         if (!you.ok()) {
@@ -231,7 +224,7 @@ public class GroupsResource {
         if (!o.ok()) {
             return deleteForm(store, g, o.message());
         }
-        return back(store, null, "done=deleted&name=" + enc(name));
+        return back(store, null, "done=deleted&name=" + Texts.enc(name));
     }
 
     private static GroupForm form(MultivaluedMap<String, String> f, String name) {
@@ -248,16 +241,12 @@ public class GroupsResource {
     private static Response back(Users.Store store, String selected, String query) {
         StringBuilder to = new StringBuilder("/users/groups?");
         if (store != null) {
-            to.append("store=").append(enc(store.id())).append('&');
+            to.append("store=").append(Texts.enc(store.id())).append('&');
         }
         if (selected != null) {
-            to.append("selected=").append(enc(selected)).append('&');
+            to.append("selected=").append(Texts.enc(selected)).append('&');
         }
         return Response.seeOther(URI.create(to + query)).build();
-    }
-
-    private static String enc(String s) {
-        return URLEncoder.encode(s, StandardCharsets.UTF_8);
     }
 
 }

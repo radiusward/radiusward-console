@@ -389,11 +389,6 @@ public class SessionsResource {
         return names.of(virtualServers);
     }
 
-    static int nasId(String name, String id) {
-        return NasNames.id(name, id);
-    }
-
-    /** The filters as a query string, with the page when not the first, for links that keep them. */
     /** The quick filters as {@code [label, on, query]}: one click on or off, the others kept; they combine. */
     static List<String[]> chips(Sessions.Filter f) {
         List<String[]> out = new ArrayList<>();

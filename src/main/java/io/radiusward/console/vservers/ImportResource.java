@@ -74,11 +74,6 @@ public class ImportResource {
         }
     }
 
-    private static Users.Store chosen(Users.Stores all, String id) {
-        return all.writable().stream().filter(s -> s.id().equals(id)).findFirst()
-                .orElse(all.writable().isEmpty() ? null : all.writable().getFirst());
-    }
-
     private TemplateInstance base(Users.Store store, boolean devices, String step) {
         return page.data("store", store).data("devices", devices).data("step", step).data("csv", "")
                 .data("checked", null).data("done", List.of()).data("problem", null).data("stepUp", false)
@@ -90,7 +85,7 @@ public class ImportResource {
 
     @GET
     public TemplateInstance form(@QueryParam("store") String storeId, @QueryParam("kind") String kind) {
-        return base(chosen(users.stores(), storeId), "devices".equals(kind), "form");
+        return base(users.stores().chosen(storeId), "devices".equals(kind), "form");
     }
 
     /** The header and an example row, to fill in. */
@@ -109,7 +104,7 @@ public class ImportResource {
     @Path("check")
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     public TemplateInstance check(MultivaluedMap<String, String> f) {
-        Users.Store store = chosen(users.stores(), f.getFirst("store"));
+        Users.Store store = users.stores().chosen(f.getFirst("store"));
         boolean devices = "devices".equals(f.getFirst("kind"));
         String csv = f.getFirst("csv") == null ? "" : f.getFirst("csv");
         if (csv.length() > MAX) {
@@ -136,7 +131,7 @@ public class ImportResource {
     @Path("run")
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     public TemplateInstance run(MultivaluedMap<String, String> f) {
-        Users.Store store = chosen(users.stores(), f.getFirst("store"));
+        Users.Store store = users.stores().chosen(f.getFirst("store"));
         boolean devices = "devices".equals(f.getFirst("kind"));
         String csv = f.getFirst("csv") == null ? "" : f.getFirst("csv");
         UserImport.Checked checked = UserImport.check(csv, devices);

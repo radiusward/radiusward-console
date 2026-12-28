@@ -23,8 +23,6 @@ import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.MultivaluedMap;
 import jakarta.ws.rs.core.Response;
 import java.net.URI;
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -77,11 +75,6 @@ public class DevicesResource {
             "device-enabled", "Device {n} unblocked: let in from its next try.",
             "device-deleted", "Device {n} deleted: it is not registered any more.");
 
-    private static Users.Store chosen(Users.Stores all, String id) {
-        return all.writable().stream().filter(s -> s.id().equals(id)).findFirst()
-                .orElse(all.writable().isEmpty() ? null : all.writable().getFirst());
-    }
-
     /** The MACs refused and not registered, newest first; {@code more}: there may be others besides. */
     record Unregistered(List<DeviceLog.Refused> list, boolean more) {}
 
@@ -115,10 +108,10 @@ public class DevicesResource {
             @QueryParam("selected") String selected, @QueryParam("done") String done, @QueryParam("name") String name,
             @QueryParam("problem") String problem, @QueryParam("note") String note) {
         Users.Stores all = users.stores();
-        Users.Store store = chosen(all, storeId);
-        String find = nz(q);
-        String from = nz(after).isEmpty() ? null : nz(after);
-        ListPlace place = new ListPlace(find, "", "", "", nz(after));
+        Users.Store store = all.chosen(storeId);
+        String find = Texts.strip(q);
+        String from = Texts.strip(after).isEmpty() ? null : Texts.strip(after);
+        ListPlace place = new ListPlace(find, "", "", "", Texts.strip(after));
         Users.Everyone known = store == null || from == null ? Users.Everyone.NONE
                 : users.everyone(store.id(), find, "", "devices"); // to say which rows a later page shows
         Users.Listing listing = store == null ? new Users.Listing(List.of(), 0, null, null)
@@ -152,8 +145,8 @@ public class DevicesResource {
                 .data("gets", chosen == null ? null : UserGets.of(chosen, users.groupList(store.id()).groups()))
                 .data("online", chosen == null ? List.of() : people.online(chosen.name()))
                 .data("groups", store == null ? List.of() : users.groups(store.id()))
-                .data("q", q == null ? "" : q).data("keep", find.isEmpty() ? "" : "&q=" + enc(find))
-                .data("after", nz(after)).data("back", place.query()).data("backParam", place.param())
+                .data("q", q == null ? "" : q).data("keep", find.isEmpty() ? "" : "&q=" + Texts.enc(find))
+                .data("after", Texts.strip(after)).data("back", place.query()).data("backParam", place.param())
                 .data("total", total).data("pages", ListPlace.Pages.of(known.users().stream().map(Users.User::name).toList(),
                         from, listing.users().size(), total, UsersResource.PAGE))
                 .data("done", done == null || !DONE.containsKey(done) ? null
@@ -166,7 +159,7 @@ public class DevicesResource {
     @Path("new")
     @RolesAllowed(Roles.ADMIN)
     public TemplateInstance newDevice(@QueryParam("store") String storeId, @QueryParam("mac") String mac) {
-        Users.Store store = chosen(users.stores(), storeId);
+        Users.Store store = users.stores().chosen(storeId);
         return form(store, mac == null ? "" : mac, "", "", Map.of(), null);
     }
 
@@ -184,10 +177,10 @@ public class DevicesResource {
     @RolesAllowed(Roles.ADMIN)
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     public Object add(MultivaluedMap<String, String> f) {
-        Users.Store store = chosen(users.stores(), f.getFirst("store"));
-        String mac = nz(f.getFirst("mac"));
-        String name = nz(f.getFirst("name"));
-        String group = nz(f.getFirst("group"));
+        Users.Store store = users.stores().chosen(f.getFirst("store"));
+        String mac = Texts.strip(f.getFirst("mac"));
+        String name = Texts.strip(f.getFirst("name"));
+        String group = Texts.strip(f.getFirst("group"));
         if (store == null) {
             return form(null, mac, name, group, Map.of(), "No store the console may change.");
         }
@@ -203,7 +196,7 @@ public class DevicesResource {
                     (a, b) -> a + "; " + b));
             return form(store, mac, name, group, problems, o.message());
         }
-        return back(store, null, "done=added&name=" + enc(name.isEmpty() ? mac : name), ListPlace.START);
+        return back(store, null, "done=added&name=" + Texts.enc(name.isEmpty() ? mac : name), ListPlace.START);
     }
 
     @POST
@@ -211,11 +204,11 @@ public class DevicesResource {
     @RolesAllowed(Roles.ADMIN)
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     public Object save(@PathParam("mac") String mac, MultivaluedMap<String, String> f) {
-        Users.Store store = chosen(users.stores(), f.getFirst("store"));
+        Users.Store store = users.stores().chosen(f.getFirst("store"));
         ListPlace place = ListPlace.of(f.getFirst("back"));
         Users.User before = store == null ? null : users.one(store.id(), mac).orElse(null);
         if (before == null) {
-            return back(store, null, "problem=" + enc("No device " + mac + " any more."), place);
+            return back(store, null, "problem=" + Texts.enc("No device " + mac + " any more."), place);
         }
         UserForm was = UserForm.of(before);
         UserForm form = new UserForm(mac, f.getFirst("name"), f.getFirst("group"), was.logsInWith(), was.passwordWorksWith(),
@@ -223,7 +216,7 @@ public class DevicesResource {
                 was.replies());
         Map<String, String> changes = UserForm.changes(was, form);
         if (changes.isEmpty()) {
-            return back(store, mac, "done=unchanged&name=" + enc(mac), place);
+            return back(store, mac, "done=unchanged&name=" + Texts.enc(mac), place);
         }
         Operators.Actor actor = acting.actor();
         if (UsersResource.givesAccess(changes)) {
@@ -236,27 +229,19 @@ public class DevicesResource {
             actor = you.actor();
         }
         Users.Outcome o = users.replace(actor, store, was, form, before.version(), false, "Changed device " + mac);
-        return o.ok() ? back(store, mac, "done=saved&name=" + enc(form.fullName().isEmpty() ? mac : form.fullName()), place)
-                : back(store, mac, "problem=" + enc(o.message() != null ? o.message() : "Not saved."), place);
+        return o.ok() ? back(store, mac, "done=saved&name=" + Texts.enc(form.fullName().isEmpty() ? mac : form.fullName()), place)
+                : back(store, mac, "problem=" + Texts.enc(o.message() != null ? o.message() : "Not saved."), place);
     }
 
     static Response back(Users.Store store, String selected, String query, ListPlace place) {
         StringBuilder to = new StringBuilder("/users/devices?");
         if (store != null) {
-            to.append("store=").append(enc(store.id())).append('&');
+            to.append("store=").append(Texts.enc(store.id())).append('&');
         }
         if (selected != null) {
-            to.append("selected=").append(enc(selected)).append('&');
+            to.append("selected=").append(Texts.enc(selected)).append('&');
         }
         return Response.seeOther(URI.create(to + query + place.query())).build();
-    }
-
-    private static String enc(String s) {
-        return URLEncoder.encode(s, StandardCharsets.UTF_8);
-    }
-
-    private static String nz(String s) {
-        return s == null ? "" : s.strip();
     }
 
 }

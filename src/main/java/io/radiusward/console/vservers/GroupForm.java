@@ -17,12 +17,12 @@ public record GroupForm(String name, String vlan, String loginTime, String simul
         String poolName, String onlyWhen, String replies) {
 
     public GroupForm {
-        name = trim(name);
-        vlan = trim(vlan);
-        loginTime = trim(loginTime);
-        simultaneousUse = trim(simultaneousUse);
-        sessionTime = trim(sessionTime).replace(" ", "");
-        poolName = trim(poolName);
+        name = Texts.strip(name);
+        vlan = Texts.strip(vlan);
+        loginTime = Texts.strip(loginTime);
+        simultaneousUse = Texts.strip(simultaneousUse);
+        sessionTime = Texts.strip(sessionTime).replace(" ", "");
+        poolName = Texts.strip(poolName);
         onlyWhen = onlyWhen == null ? "" : onlyWhen.strip().replace("\r\n", "\n");
         replies = replies == null ? "" : replies.strip().replace("\r\n", "\n");
     }
@@ -94,9 +94,5 @@ public record GroupForm(String name, String vlan, String loginTime, String simul
             }
         }
         return out;
-    }
-
-    private static String trim(String s) {
-        return s == null ? "" : s.strip();
     }
 }

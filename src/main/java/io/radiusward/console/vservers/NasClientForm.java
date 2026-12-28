@@ -63,21 +63,17 @@ public record NasClientForm(
             "virtual-server");
 
     public NasClientForm {
-        name = trim(name);
-        address = trim(address);
-        vendor = trim(vendor);
-        tacacs = PLAIN.equals(trim(tacacs)) ? PLAIN : TLS.equals(trim(tacacs)) ? TLS : OFF;
-        radsecIdentity = trim(radsecIdentity);
-        dtlsIdentity = trim(dtlsIdentity);
-        tacacsIdentity = trim(tacacsIdentity);
-        accessMessageAuthenticator = trim(accessMessageAuthenticator);
-        messageAuthenticator = trim(messageAuthenticator);
-        identity = trim(identity);
-        idleTimeout = trim(idleTimeout);
-    }
-
-    private static String trim(String s) {
-        return s == null ? "" : s.trim();
+        name = Texts.strip(name);
+        address = Texts.strip(address);
+        vendor = Texts.strip(vendor);
+        tacacs = PLAIN.equals(Texts.strip(tacacs)) ? PLAIN : TLS.equals(Texts.strip(tacacs)) ? TLS : OFF;
+        radsecIdentity = Texts.strip(radsecIdentity);
+        dtlsIdentity = Texts.strip(dtlsIdentity);
+        tacacsIdentity = Texts.strip(tacacsIdentity);
+        accessMessageAuthenticator = Texts.strip(accessMessageAuthenticator);
+        messageAuthenticator = Texts.strip(messageAuthenticator);
+        identity = Texts.strip(identity);
+        idleTimeout = Texts.strip(idleTimeout);
     }
 
     /** A new one: Message-Authenticator required on logins, as the servers' default and the mockup recommend. */
@@ -133,19 +129,19 @@ public record NasClientForm(
     Map<String, String> settings(Map<String, String> kept, String virtualServer) {
         Map<String, String> out = new TreeMap<>(kept);
         out.keySet().removeAll(OWNED);
-        put(out, "address", address);
-        put(out, "vendor", vendor);
+        Texts.put(out, "address", address);
+        Texts.put(out, "vendor", vendor);
         if (TLS.equals(tacacs)) {
             out.put("tacacs", "true"); // over TLS; plain is the key alone, made by the servers
-            put(out, "tacacs.identity", tacacsIdentity);
+            Texts.put(out, "tacacs.identity", tacacsIdentity);
         }
         if (radsec) {
             out.put("radsec", "true");
-            put(out, "radsec.identity", radsecIdentity);
+            Texts.put(out, "radsec.identity", radsecIdentity);
         }
         if (dtls) {
             out.put("dtls", "true");
-            put(out, "dtls.identity", dtlsIdentity);
+            Texts.put(out, "dtls.identity", dtlsIdentity);
         }
         if (tcp) {
             out.put("tcp", "true");
@@ -153,20 +149,14 @@ public record NasClientForm(
         if (!udp && !address.isEmpty()) {
             out.put("udp", "false"); // reached over its other transports only (nas.<name>.udp)
         }
-        put(out, "access.message-authenticator", accessMessageAuthenticator);
-        put(out, "message-authenticator", messageAuthenticator);
-        put(out, "identity", identity);
-        put(out, "idle.timeout", idleTimeout);
+        Texts.put(out, "access.message-authenticator", accessMessageAuthenticator);
+        Texts.put(out, "message-authenticator", messageAuthenticator);
+        Texts.put(out, "identity", identity);
+        Texts.put(out, "idle.timeout", idleTimeout);
         if (!virtualServer.equals("default")) {
             out.put("virtual-server", virtualServer);
         }
         return out;
-    }
-
-    private static void put(Map<String, String> out, String key, String value) {
-        if (!value.isEmpty()) {
-            out.put(key, value);
-        }
     }
 
     /**

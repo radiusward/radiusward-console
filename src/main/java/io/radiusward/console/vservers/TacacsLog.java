@@ -108,7 +108,7 @@ public class TacacsLog {
                 while (r.next()) {
                     int device = r.getInt(3);
                     out.add(new Command(r.getTimestamp(1).toInstant(), r.getString(2),
-                            names.getOrDefault(device, "#" + device), from(r.getString(4), r.getString(5)),
+                            names.getOrDefault(device, "#" + device), Texts.from(r.getString(4), r.getString(5)),
                             r.getInt(6), commandLine(r.getString(7), r.getArray(8)), true, null));
                 }
             }
@@ -263,11 +263,6 @@ public class TacacsLog {
             }
         }
         return line.toString();
-    }
-
-    private static String from(String address, String port) {
-        String a = address == null ? "" : address;
-        return port == null || port.isEmpty() ? a : a.isEmpty() ? port : a + " · " + port;
     }
 
     /** A NAS entry's id as the RADIUS servers make it from its name (unless it sets its own, nas.<name>.id). */

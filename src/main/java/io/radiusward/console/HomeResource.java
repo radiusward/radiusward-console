@@ -6,7 +6,6 @@ package io.radiusward.console;
 
 import io.quarkus.qute.Location;
 import io.quarkus.qute.Template;
-import io.quarkus.qute.TemplateInstance;
 import io.quarkus.security.identity.SecurityIdentity;
 import io.radiusward.console.common.Roles;
 import jakarta.annotation.security.RolesAllowed;

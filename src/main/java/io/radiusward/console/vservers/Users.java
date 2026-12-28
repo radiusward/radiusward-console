@@ -129,17 +129,6 @@ public class Users {
             return String.join(", ", groups);
         }
 
-        /** How it logs in, in the list's words. */
-        public String logsInText() {
-            return switch (password) {
-                case "none" -> "certificate";
-                case "nt" -> "password (PEAP, PAP)";
-                case "bcrypt" -> "password (PAP only)";
-                case "cleartext" -> "password, in cleartext";
-                default -> "password";
-            };
-        }
-
         /** How it logs in, in a word or two; what is out of the ordinary is said. */
         public String logsInShort() {
             return switch (password) {
@@ -203,10 +192,6 @@ public class Users {
 
         public String passwordSetText() {
             return passwordSetAt == null ? "" : Times.dayTime(passwordSetAt);
-        }
-
-        public List<String> replyLines() {
-            return replies.isEmpty() ? List.of() : List.of(replies.split("\n"));
         }
     }
 
@@ -455,6 +440,12 @@ public class Users {
         /** Those the console changes users in. */
         public List<Store> writable() {
             return stores.stream().filter(Store::writable).toList();
+        }
+
+        /** The writable store {@code id}, else the first one; {@code null} when none is writable. */
+        Store chosen(String id) {
+            return writable().stream().filter(s -> s.id().equals(id)).findFirst()
+                    .orElse(writable().isEmpty() ? null : writable().getFirst());
         }
 
         public Store byId(String id) {

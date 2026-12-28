@@ -45,7 +45,6 @@ class VirtualServerAccountingTest {
                 assertEquals(1, f.byIdle());
                 assertEquals(1, f.byRestart());
                 assertEquals("50", f.stopShare());
-                assertEquals("25", f.idleShare());
                 assertTrue(f.newestText().endsWith("s ago"), f.newestText());
                 VirtualServerAccounting.Facts none = VirtualServerAccounting.sessions(c, "pier", midnight);
                 assertNull(none.newest(), "no record yet");

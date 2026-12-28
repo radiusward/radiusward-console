@@ -33,15 +33,15 @@ public record PoolForm(
             List.of("Delegated-IPv6-Prefix", "Framed-IPv6-Prefix", "Framed-IPv6-Address");
 
     public PoolForm {
-        virtualServer = trim(virtualServer);
-        name = trim(name).toLowerCase(java.util.Locale.ROOT);
-        kind = "ipv6".equals(trim(kind)) ? "ipv6" : "ipv4";
-        addresses = trim(addresses);
-        prefix = trim(prefix);
-        length = trim(length).isEmpty() ? "64" : trim(length);
-        attribute = IPV6_ATTRIBUTES.contains(trim(attribute)) ? trim(attribute) : IPV6_ATTRIBUTES.getFirst();
-        lease = trim(lease).isEmpty() ? "5m" : trim(lease);
-        whenEmpty = "accept".equals(trim(whenEmpty)) ? "accept" : "reject";
+        virtualServer = Texts.strip(virtualServer);
+        name = Texts.strip(name).toLowerCase(java.util.Locale.ROOT);
+        kind = "ipv6".equals(Texts.strip(kind)) ? "ipv6" : "ipv4";
+        addresses = Texts.strip(addresses);
+        prefix = Texts.strip(prefix);
+        length = Texts.strip(length).isEmpty() ? "64" : Texts.strip(length);
+        attribute = IPV6_ATTRIBUTES.contains(Texts.strip(attribute)) ? Texts.strip(attribute) : IPV6_ATTRIBUTES.getFirst();
+        lease = Texts.strip(lease).isEmpty() ? "5m" : Texts.strip(lease);
+        whenEmpty = "accept".equals(Texts.strip(whenEmpty)) ? "accept" : "reject";
     }
 
     static PoolForm fresh(String virtualServer) {
@@ -344,9 +344,5 @@ public record PoolForm(
     /** In a few words, for the audit log. */
     String summary() {
         return ipv6() ? prefix + " as /" + length + " (" + attribute + ")" : addresses;
-    }
-
-    private static String trim(String s) {
-        return s == null ? "" : s.trim();
     }
 }

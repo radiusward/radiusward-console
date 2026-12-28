@@ -89,13 +89,13 @@ public class TacacsResource {
     public TemplateInstance check(@jakarta.ws.rs.FormParam("user") String user,
             @jakarta.ws.rs.FormParam("groups") String groups, @jakarta.ws.rs.FormParam("device") String device,
             @jakarta.ws.rs.FormParam("command") String command, @jakarta.ws.rs.FormParam("vs") String vs) {
-        Tacacs.Check c = tacacs.check(trim(user), trim(groups), trim(device), trim(command));
-        return page(c, trim(user), trim(groups), trim(device), trim(command), vs);
+        Tacacs.Check c = tacacs.check(Texts.strip(user), Texts.strip(groups), Texts.strip(device), Texts.strip(command));
+        return page(c, Texts.strip(user), Texts.strip(groups), Texts.strip(device), Texts.strip(command), vs);
     }
 
     private TemplateInstance page(Tacacs.Check check, String user, String groups, String device, String command,
             String vs) {
-        String only = trim(vs);
+        String only = Texts.strip(vs);
         List<String> names = new java.util.ArrayList<>();
         VirtualServers.VirtualServer chosen = null;
         VirtualServers.Reading all = servers.all();
@@ -146,10 +146,6 @@ public class TacacsResource {
                 .data("set", "")
                 .data("shownSet", checked && check.commandSet() != null ? check.commandSet() : "")
                 .data("addresses", addresses(names));
-    }
-
-    private static String trim(String s) {
-        return s == null ? "" : s.trim();
     }
 
     /** Each NAS entry's address (or range), by name: shown under a device, and for a group whose entry is a range. */

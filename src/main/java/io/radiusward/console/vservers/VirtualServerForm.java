@@ -90,48 +90,44 @@ public record VirtualServerForm(
     public record Problem(String field, String message) {}
 
     public VirtualServerForm {
-        name = trim(name);
-        host = trim(host);
-        authPort = trim(authPort);
-        accountingPort = trim(accountingPort);
-        radsecPort = trim(radsecPort);
-        dtlsPort = trim(dtlsPort);
-        tcpAuthPort = trim(tcpAuthPort);
-        tcpAccountingPort = trim(tcpAccountingPort);
-        tacacsTlsPort = trim(tacacsTlsPort);
-        tacacsPlainPort = trim(tacacsPlainPort);
-        nasMode = CATCH_ALL.equals(trim(nasMode)) ? CATCH_ALL : INDIVIDUAL;
-        catchAllAddress = trim(catchAllAddress);
-        catchAllIdentity = trim(catchAllIdentity);
-        catchAllVendor = trim(catchAllVendor);
-        catchAllUnknown = "refuse".equals(trim(catchAllUnknown)) ? "refuse" : ""; // allow is the default: not stored
-        radsecCertificate = trim(radsecCertificate);
-        radsecCa = trim(radsecCa);
-        tacacsCertificate = trim(tacacsCertificate);
-        tacacsCa = trim(tacacsCa);
+        name = Texts.strip(name);
+        host = Texts.strip(host);
+        authPort = Texts.strip(authPort);
+        accountingPort = Texts.strip(accountingPort);
+        radsecPort = Texts.strip(radsecPort);
+        dtlsPort = Texts.strip(dtlsPort);
+        tcpAuthPort = Texts.strip(tcpAuthPort);
+        tcpAccountingPort = Texts.strip(tcpAccountingPort);
+        tacacsTlsPort = Texts.strip(tacacsTlsPort);
+        tacacsPlainPort = Texts.strip(tacacsPlainPort);
+        nasMode = CATCH_ALL.equals(Texts.strip(nasMode)) ? CATCH_ALL : INDIVIDUAL;
+        catchAllAddress = Texts.strip(catchAllAddress);
+        catchAllIdentity = Texts.strip(catchAllIdentity);
+        catchAllVendor = Texts.strip(catchAllVendor);
+        catchAllUnknown = "refuse".equals(Texts.strip(catchAllUnknown)) ? "refuse" : ""; // allow is the default: not stored
+        radsecCertificate = Texts.strip(radsecCertificate);
+        radsecCa = Texts.strip(radsecCa);
+        tacacsCertificate = Texts.strip(tacacsCertificate);
+        tacacsCa = Texts.strip(tacacsCa);
         radsecRevocation = revocation(radsecRevocation);
-        radsecOcspUrl = "ocsp".equals(radsecRevocation) ? trim(radsecOcspUrl) : "";
-        radsecCrl = "crl".equals(radsecRevocation) ? trim(radsecCrl) : "";
+        radsecOcspUrl = "ocsp".equals(radsecRevocation) ? Texts.strip(radsecOcspUrl) : "";
+        radsecCrl = "crl".equals(radsecRevocation) ? Texts.strip(radsecCrl) : "";
         radsecSoftFail = !radsecRevocation.isEmpty() && on(radsecSoftFail) ? "true" : "";
         tacacsRevocation = revocation(tacacsRevocation);
-        tacacsOcspUrl = "ocsp".equals(tacacsRevocation) ? trim(tacacsOcspUrl) : "";
-        tacacsCrl = "crl".equals(tacacsRevocation) ? trim(tacacsCrl) : "";
+        tacacsOcspUrl = "ocsp".equals(tacacsRevocation) ? Texts.strip(tacacsOcspUrl) : "";
+        tacacsCrl = "crl".equals(tacacsRevocation) ? Texts.strip(tacacsCrl) : "";
         tacacsSoftFail = !tacacsRevocation.isEmpty() && on(tacacsSoftFail) ? "true" : "";
     }
 
     /** {@code ocsp}, {@code crl}, or empty: not checked ({@code none} as the servers say it). */
     static String revocation(String value) {
-        String v = trim(value).toLowerCase(java.util.Locale.ROOT);
+        String v = Texts.strip(value).toLowerCase(java.util.Locale.ROOT);
         return v.equals("ocsp") || v.equals("crl") ? v : "";
     }
 
     private static boolean on(String value) {
-        String v = trim(value);
+        String v = Texts.strip(value);
         return v.equals("true") || v.equals("on");
-    }
-
-    private static String trim(String s) {
-        return s == null ? "" : s.trim();
     }
 
     /** The port fields in the order of a suggested block: one of ten ports per virtual server. */

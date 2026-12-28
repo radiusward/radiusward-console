@@ -18,8 +18,6 @@ import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
-import java.time.Instant;
-import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -117,17 +115,8 @@ public class AccountingTacacsResource {
 
     private static TacacsCommands.Filter filter(String q, String vs, String device, String record, String window,
             String from, String to, Long before, String changes) {
-        return new TacacsCommands.Filter(q, vs, device, record, window, local(from), local(to), before,
+        return new TacacsCommands.Filter(q, vs, device, record, window, Texts.local(from), Texts.local(to), before,
                 "true".equals(changes));
-    }
-
-    /** {@code from} and {@code to} as a datetime-local field sends them, in the viewer's zone. */
-    private static Instant local(String s) {
-        try {
-            return s == null || s.isBlank() ? null : LocalDateTime.parse(s).atZone(Times.zone()).toInstant();
-        } catch (RuntimeException e) {
-            return null;
-        }
     }
 
     /** The filters as a query string (with {@code before} for the next page), for links that keep them. */

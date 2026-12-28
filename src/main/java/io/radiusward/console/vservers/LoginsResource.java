@@ -18,7 +18,6 @@ import jakarta.ws.rs.core.MediaType;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
-import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -59,7 +58,7 @@ public class LoginsResource {
             @QueryParam("group") String group, @QueryParam("device") String device, @QueryParam("gsort") String gsort,
             @QueryParam("gpage") Integer gpage, @QueryParam("was") String was, @QueryParam("ingroup") String inGroup,
             @QueryParam("gave") String gave) {
-        LoginLog.Filter f = new LoginLog.Filter(q, vs, nas, kind, result, reason, window, local(from), local(to), before,
+        LoginLog.Filter f = new LoginLog.Filter(q, vs, nas, kind, result, reason, window, Texts.local(from), Texts.local(to), before,
                 why, ssid, user, "true".equals(group), device, gsort, gpage == null ? 0 : gpage, inGroup, gave);
         LoginLog.Page p = log.read(f, Times.zone());
         LoginLog.Login chosen = selected == null ? null : log.one(selected);
@@ -72,15 +71,15 @@ public class LoginsResource {
         return page.data("p", p)
                 .data("f", f)
                 .data("chips", chips(keep))
-                .data("reasonOff", text(without(keep, "reason")))
+                .data("reasonOff", text(Texts.without(keep, "reason")))
                 // Clear only when something narrows the list beyond its time
                 .data("filtered", !(f.q() + f.vs() + f.nas() + f.kind() + f.result() + f.reason() + f.why() + f.ssid()
                         + f.user() + f.inGroup() + f.gave()).isEmpty())
-                .data("ssidOff", text(without(keep, "ssid")))
-                .data("userOff", text(without(keep, "user")))
-                .data("deviceOff", text(without(keep, "device")))
-                .data("inGroupOff", text(without(keep, "ingroup")))
-                .data("gaveOff", text(without(keep, "gave")))
+                .data("ssidOff", text(Texts.without(keep, "ssid")))
+                .data("userOff", text(Texts.without(keep, "user")))
+                .data("deviceOff", text(Texts.without(keep, "device")))
+                .data("inGroupOff", text(Texts.without(keep, "ingroup")))
+                .data("gaveOff", text(Texts.without(keep, "gave")))
                 .data("gaveText", LoginLog.Login.readable(f.gave())) // "8 h", as the table it came from says
                 // a group's attempts: its own user, device, result and reason, not the page's
                 .data("groupOff", text(withoutAll(keep, "group", "reason", "result", "user", "device", "gsort", "gpage")))
@@ -151,7 +150,7 @@ public class LoginsResource {
             @QueryParam("reason") String reason, @QueryParam("window") String window, @QueryParam("from") String from,
             @QueryParam("to") String to, @QueryParam("why") String why, @QueryParam("ssid") String ssid,
             @QueryParam("user") String user) {
-        LoginLog.Filter f = new LoginLog.Filter(q, vs, nas, kind, result, reason, window, local(from), local(to), null,
+        LoginLog.Filter f = new LoginLog.Filter(q, vs, nas, kind, result, reason, window, Texts.local(from), Texts.local(to), null,
                 why, ssid, user, false);
         LoginLog.Export e = log.export(f, Times.zone(), EXPORT_MAX);
         if (e.off() || e.problem() != null) { // never a file that looks as if nobody had logged in
@@ -167,15 +166,6 @@ public class LoginsResource {
 
     /** At most this many rows an export. */
     static final int EXPORT_MAX = 10_000;
-
-    /** {@code from} and {@code to} as a datetime-local field sends them, in the viewer's zone. */
-    private static Instant local(String s) {
-        try {
-            return s == null || s.isBlank() ? null : LocalDateTime.parse(s).atZone(Times.zone()).toInstant();
-        } catch (RuntimeException e) {
-            return null;
-        }
-    }
 
     /** The filters as a query string (with {@code before} for the next page), for links that keep them. */
     static String query(LoginLog.Filter f, Long before, String from, String to) {
@@ -310,12 +300,6 @@ public class LoginsResource {
             x += 10;
         }
         return out;
-    }
-
-    private static Map<String, String> without(Map<String, String> keep, String key) {
-        Map<String, String> m = new LinkedHashMap<>(keep);
-        m.remove(key);
-        return m;
     }
 
     static Map<String, String> queryMap(LoginLog.Filter f, Long before, String from, String to) {
