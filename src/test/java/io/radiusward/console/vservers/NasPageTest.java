@@ -164,6 +164,25 @@ class NasPageTest {
     }
 
     @Test
+    void thoseInUseAreSaidBeforeTheyAreDeletedAndWhatTheServersDidNotApplyAfter() {
+        for (String n : new String[] {"busy-1", "busy-2", "quiet"}) {
+            FakeNasClients.NAS.put(n, new FakeNasClients.NasRow(Map.of("address", "10.9.2.1"), java.util.Set.of("secret"), 1));
+        }
+        String ada = session("ada");
+        String two = post(ada, "/nas-selected/delete", "nas", "busy-1", "nas", "busy-2", "nas", "quiet").asString();
+        assertTrue(two.contains("2 of them sent a request within the last hour: they are in use."), two);
+        assertTrue(post(ada, "/nas-selected/delete", "nas", "busy-1", "nas", "quiet").asString()
+                .contains("1 of them sent a request within the last hour: it is in use."));
+        assertFalse(post(ada, "/nas-selected/delete", "nas", "quiet").asString().contains("in use."));
+        String stored = post(ada, "/nas-selected/vendor/run", "nas", "busy-1", "version.busy-1", "1", "vendor", "cisco",
+                "confirmPassword", "ada").asString();
+        assertTrue(stored.contains("Stored, but the RADIUS servers did not apply it: another entry has this address"), stored);
+        String none = post(ada, "/nas-selected/delete", "nas", "never-was").asString();
+        assertTrue(none.contains("None of the selected NAS clients is in the database any more."), none);
+        FakeNasClients.NAS.keySet().removeAll(java.util.Set.of("busy-1", "busy-2", "quiet"));
+    }
+
+    @Test
     void moreThanCanBeChangedAtOnceIsSaidAndNothingIsWritten() {
         String[] many = new String[602];
         for (int i = 0; i < 301; i++) {

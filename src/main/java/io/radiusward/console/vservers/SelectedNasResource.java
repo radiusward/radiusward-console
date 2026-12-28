@@ -9,7 +9,7 @@ import io.quarkus.qute.Template;
 import io.quarkus.qute.TemplateInstance;
 import io.radiusward.console.common.Roles;
 import io.radiusward.console.operator.Acting;
-import io.radiusward.console.vservers.SelectedUsersResource.Done;
+import io.radiusward.console.vservers.Bulk.Done;
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.Consumes;
@@ -19,8 +19,6 @@ import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.MultivaluedMap;
-import java.time.Instant;
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -76,14 +74,14 @@ public class SelectedNasResource {
         TreeSet<String> vendors = new TreeSet<>(VirtualServerNasResource.VENDORS);
         now.entries().stream().map(NasClients.Entry::vendor).filter(v -> !v.isEmpty() && !v.equals("default"))
                 .forEach(vendors::add);
-        return base(action, f).data("chosen", chosen).data("done", List.of()).data("problem", why)
+        return base(action, f, List.of()).data("chosen", chosen).data("problem", why)
                 .data("gone", chosen.isEmpty() ? List.of() : names.stream()
                         .filter(n -> chosen.stream().noneMatch(e -> e.name().equals(n))).toList())
                 .data("active", chosen.stream().filter(e -> e.activity().known() && !e.activity().never()
                         && !e.activity().silent()).count())
-                .data("vendors", vendors).data("vendor", nz(f.getFirst("vendor")))
-                .data("ask", ask || action.equals("delete") || !acting.actor().stepUpFresh(Instant.now()))
-                .data("needsCode", acting.needsCode()).data("changed", 0L).data("unchanged", 0L).data("refused", 0L);
+                .data("vendors", vendors).data("vendor", Bulk.text(f, "vendor"))
+                .data("ask", Bulk.asks(acting, ask || action.equals("delete")))
+                .data("needsCode", acting.needsCode());
     }
 
     @POST
@@ -91,7 +89,7 @@ public class SelectedNasResource {
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     public TemplateInstance run(@PathParam("action") String action, MultivaluedMap<String, String> f) {
         Set<String> names = names(f);
-        String vendor = nz(f.getFirst("vendor"));
+        String vendor = Bulk.text(f, "vendor");
         boolean delete = action.equals("delete");
         if (names.isEmpty() || names.size() > MOST) {
             return form(action, f, null, false);
@@ -101,10 +99,7 @@ public class SelectedNasResource {
         }
         String clients = StoreTabs.count(names.size(), "NAS client");
         // deleting cuts devices off: the password every time, as for one
-        Acting.Confirmation you = delete
-                ? acting.confirm(f.getFirst("confirmPassword"), f.getFirst("code"), "delete " + clients)
-                : acting.confirmUnlessRecent(f.getFirst("confirmPassword"), f.getFirst("code"),
-                        "change the vendor of " + clients);
+        Acting.Confirmation you = Bulk.confirm(acting, f, delete, (delete ? "delete " : "change the vendor of ") + clients);
         if (!you.ok()) {
             return form(action, f, you.problemOr(Acting.TYPE_IT), true);
         }
@@ -112,60 +107,48 @@ public class SelectedNasResource {
         if (!now.ok()) {
             return form(action, f, now.problem(), false);
         }
-        List<Done> done = new ArrayList<>();
-        boolean silent = false; // then the others are not tried: each would wait for its own timeout
-        for (String name : names) {
+        List<Done> done = Bulk.each(names, n -> n, name -> {
             NasClients.Entry e = now.entries().stream().filter(x -> x.editable() && x.name().equals(name)).findFirst()
                     .orElse(null);
-            if (silent) {
-                done.add(new Done(name, "refused", "Not tried: the RADIUS servers did not answer for the one before."));
-            } else if (e == null) {
-                done.add(new Done(name, "refused", "Not in the database any more."));
-            } else if (!Long.toString(e.version()).equals(f.getFirst("version." + name))) {
-                done.add(new Done(name, "refused", CHANGED));
-            } else if (!delete && e.vendorText().equals(vendor.equals("default") ? "default vendor" : vendor)) {
-                done.add(new Done(name, "unchanged", "It has this vendor already."));
-            } else {
-                NasClients.Outcome o = delete ? nasClients.delete(you.actor(), e)
-                        : nasClients.vendor(you.actor(), e, vendor.equals("default") ? "" : vendor);
-                silent = NasClients.NO_ANSWER.equals(o.message());
-                done.add(done(name, o));
+            if (e == null) {
+                return Done.refused(name, "Not in the database any more.");
             }
-        }
-        return base(action, f).data("chosen", List.of()).data("gone", List.of()).data("active", 0L).data("problem", null)
-                .data("vendors", List.of()).data("vendor", vendor).data("done", done).data("ask", false)
-                .data("needsCode", false).data("changed", count(done, "changed"))
-                .data("unchanged", count(done, "unchanged")).data("refused", count(done, "refused"));
+            if (!Long.toString(e.version()).equals(f.getFirst("version." + name))) {
+                return Done.refused(name, CHANGED);
+            }
+            if (!delete && e.vendorText().equals(vendor.equals("default") ? "default vendor" : vendor)) {
+                return Done.unchanged(name, "It has this vendor already.");
+            }
+            return done(name, delete ? nasClients.delete(you.actor(), e)
+                    : nasClients.vendor(you.actor(), e, vendor.equals("default") ? "" : vendor));
+        });
+        return base(action, f, done).data("chosen", List.of()).data("gone", List.of()).data("active", 0L).data("problem", null)
+                .data("vendors", List.of()).data("vendor", vendor).data("ask", false)
+                .data("needsCode", false);
     }
 
     private static final String CHANGED = "Someone changed it meanwhile: look at it again first.";
 
     private static Done done(String name, NasClients.Outcome o) {
         if (o.ok()) {
-            return new Done(name, "changed", o.applied() ? "" : "Stored, but the RADIUS servers did not apply it: "
+            return Done.changed(name, o.applied() ? "" : "Stored, but the RADIUS servers did not apply it: "
                     + o.refused());
         }
-        return new Done(name, "refused", o.conflict() ? CHANGED : o.message() != null ? o.message()
+        if (NasClients.NO_ANSWER.equals(o.message())) {
+            return Done.silent(name, o.message());
+        }
+        return Done.refused(name, o.conflict() ? CHANGED : o.message() != null ? o.message()
                 : String.join(" ", o.problems().stream().map(VirtualServerForm.Problem::message).toList()));
     }
 
-    private static long count(List<Done> done, String result) {
-        return done.stream().filter(d -> d.result().equals(result)).count();
-    }
-
-    private TemplateInstance base(String action, MultivaluedMap<String, String> f) {
-        String back = nz(f.getFirst("back"));
-        String kept = BACK.matcher(back).matches() ? back : "";
-        return page.data("action", action).data("back", kept).data("list", NasResource.Filter.list(kept));
+    private TemplateInstance base(String action, MultivaluedMap<String, String> f, List<Done> done) {
+        String back = Bulk.kept(f, "back", BACK);
+        return Bulk.results(page.data("action", action).data("back", back).data("list", NasResource.Filter.list(back)), done);
     }
 
     private static Set<String> names(MultivaluedMap<String, String> f) {
         Set<String> out = new LinkedHashSet<>(f.getOrDefault("nas", List.of()));
         out.removeIf(n -> !NasClientForm.NAME.matcher(n).matches());
         return out;
-    }
-
-    private static String nz(String s) {
-        return s == null ? "" : s.strip();
     }
 }
