@@ -324,6 +324,35 @@ public record VirtualServerForm(
      */
     List<Problem> check(boolean creating, Map<String, String> taken, VirtualServers.Transports transports) {
         List<Problem> problems = new ArrayList<>();
+        checkTaken(problems, taken);
+        if (transports != null && transports.known()) {
+            checkRun(problems, transports);
+        }
+        if (creating && !NAME.matcher(name).matches()) {
+            problems.add(new Problem("name", "lowercase letters, digits and -, at most 31, starting with a letter or digit"));
+        } else if (creating && name.equals("default")) {
+            problems.add(new Problem("name", "default is the servers' own"));
+        }
+        checkUdp(problems);
+        checkNumbers(problems);
+        tls(problems, radsecCertificate, radsecCa, "radsecCertificate", "radsecCa",
+                !radsecPort.isEmpty() || !dtlsPort.isEmpty(), "RadSec or DTLS");
+        tls(problems, tacacsCertificate, tacacsCa, "tacacsCertificate", "tacacsCa", !tacacsTlsPort.isEmpty(),
+                "TACACS+ over TLS");
+        revocation(problems, radsecRevocation, radsecCa, radsecCrl, "radsec");
+        revocation(problems, tacacsRevocation, tacacsCa, tacacsCrl, "tacacs");
+        if (tcpAuthPort.isEmpty() != tcpAccountingPort.isEmpty()) {
+            problems.add(new Problem(tcpAuthPort.isEmpty() ? "tcpAuthPort" : "tcpAccountingPort",
+                    "RADIUS over TCP takes both ports or neither"));
+        }
+        if (catchAll()) {
+            checkCatchAll(problems);
+        }
+        return problems;
+    }
+
+    /** Ports another virtual server has. */
+    private void checkTaken(List<Problem> problems, Map<String, String> taken) {
         for (Field f : FIELDS) {
             String v = f.port() ? value(f.form()) : "";
             if (!v.isEmpty() && taken.containsKey(v + "/" + protocol(f.form()))) {
@@ -331,30 +360,36 @@ public record VirtualServerForm(
                         + " is already used by the virtual server " + taken.get(v + "/" + protocol(f.form()))));
             }
         }
-        if (transports != null && transports.known()) {
-            off(problems, transports.auth(), authPort, "authPort", "Authentication", "server.auth.enabled");
-            off(problems, transports.radsec(), radsecPort, "radsecPort", "RadSec", "radsec.enabled");
-            off(problems, transports.dtls(), dtlsPort, "dtlsPort", "RADIUS over DTLS", "radsec.dtls.enabled");
-            off(problems, transports.tcp(), tcpAuthPort, "tcpAuthPort", "RADIUS over TCP", "radius.tcp.enabled");
-            off(problems, transports.tacacs(), tacacsPlainPort + tacacsTlsPort, tacacsPlainPort.isEmpty()
-                    ? "tacacsTlsPort" : "tacacsPlainPort", "TACACS+", "tacacs.enabled");
+    }
+
+    /** Ports of a transport the servers do not run. */
+    private void checkRun(List<Problem> problems, VirtualServers.Transports transports) {
+        off(problems, transports.auth(), authPort, "authPort", "Authentication", "server.auth.enabled");
+        off(problems, transports.radsec(), radsecPort, "radsecPort", "RadSec", "radsec.enabled");
+        off(problems, transports.dtls(), dtlsPort, "dtlsPort", "RADIUS over DTLS", "radsec.dtls.enabled");
+        off(problems, transports.tcp(), tcpAuthPort, "tcpAuthPort", "RADIUS over TCP", "radius.tcp.enabled");
+        off(problems, transports.tacacs(), tacacsPlainPort + tacacsTlsPort, tacacsPlainPort.isEmpty()
+                ? "tacacsTlsPort" : "tacacsPlainPort", "TACACS+", "tacacs.enabled");
+    }
+
+    /** RADIUS over UDP: both its ports, or another transport instead. */
+    private void checkUdp(List<Problem> problems) {
+        if (!accountingPort.isEmpty()) {
+            return;
         }
-        if (creating && !NAME.matcher(name).matches()) {
-            problems.add(new Problem("name", "lowercase letters, digits and -, at most 31, starting with a letter or digit"));
-        } else if (creating && name.equals("default")) {
-            problems.add(new Problem("name", "default is the servers' own"));
-        }
-        boolean anotherTransport = !radsecPort.isEmpty() || !dtlsPort.isEmpty() || !tcpAuthPort.isEmpty() || !tacacsTlsPort.isEmpty()
-                || !tacacsPlainPort.isEmpty();
-        if (accountingPort.isEmpty() && !authPort.isEmpty()) { // ticked, with one of its ports
+        if (!authPort.isEmpty()) { // ticked, with one of its ports
             problems.add(new Problem("authPort", "RADIUS over UDP has both ports or neither"));
-        } else if (accountingPort.isEmpty() && !anotherTransport) {
+        } else if ((radsecPort + dtlsPort + tcpAuthPort + tacacsTlsPort + tacacsPlainPort).isEmpty()) {
             problems.add(new Problem("transports", "tick at least one: RADIUS over UDP, or another its devices use"));
-        } else if (accountingPort.isEmpty() && catchAll()) {
+        } else if (catchAll()) {
             problems.add(new Problem("transports", "a catch-all is RADIUS over UDP: tick it, or choose individual NAS"
                     + " clients"));
         }
-        Map<Integer, String> seen = new LinkedHashMap<>();
+    }
+
+    /** Every port a number devices can send to, and none twice on one protocol. */
+    private void checkNumbers(List<Problem> problems) {
+        Map<String, String> seen = new LinkedHashMap<>();
         for (Field f : FIELDS) {
             if (!f.port() || value(f.form()).isEmpty()) {
                 continue;
@@ -370,37 +405,24 @@ public record VirtualServerForm(
                 problems.add(new Problem(f.form(), "from 1 to 65535"));
                 continue;
             }
-            String protocol = f.form().startsWith("tcp") || f.form().startsWith("radsec") || f.form().startsWith("tacacs")
-                    ? "tcp"
-                    : "udp";
-            String other = seen.put(port * 2 + (protocol.equals("tcp") ? 1 : 0), f.label());
+            String other = seen.put(port + "/" + protocol(f.form()), f.label());
             if (other != null) {
                 problems.add(new Problem(f.form(), "the same port as " + other));
             }
         }
-        tls(problems, radsecCertificate, radsecCa, "radsecCertificate", "radsecCa",
-                !radsecPort.isEmpty() || !dtlsPort.isEmpty(), "RadSec or DTLS");
-        tls(problems, tacacsCertificate, tacacsCa, "tacacsCertificate", "tacacsCa", !tacacsTlsPort.isEmpty(),
-                "TACACS+ over TLS");
-        revocation(problems, radsecRevocation, radsecCa, radsecCrl, "radsec");
-        revocation(problems, tacacsRevocation, tacacsCa, tacacsCrl, "tacacs");
-        if (tcpAuthPort.isEmpty() != tcpAccountingPort.isEmpty()) {
-            problems.add(new Problem(tcpAuthPort.isEmpty() ? "tcpAuthPort" : "tcpAccountingPort",
-                    "RADIUS over TCP takes both ports or neither"));
+    }
+
+    private void checkCatchAll(List<Problem> problems) {
+        if (catchAllAddress.isEmpty()) {
+            problems.add(new Problem("catchAllAddress", "required: the address or network its devices send from"));
+        } else if (catchAllAddress.equals("0.0.0.0/0") || catchAllAddress.equals("::/0")) {
+            problems.add(new Problem("catchAllAddress", "every address: name the sites' public range instead"));
         }
-        if (catchAll()) {
-            if (catchAllAddress.isEmpty()) {
-                problems.add(new Problem("catchAllAddress", "required: the address or network its devices send from"));
-            } else if (catchAllAddress.equals("0.0.0.0/0") || catchAllAddress.equals("::/0")) {
-                problems.add(new Problem("catchAllAddress", "every address: name the sites' public range instead"));
-            }
-            if (!catchAllUnknown.isEmpty() && !catchAllIdentity.isEmpty()
-                    && !catchAllIdentity.contains("called-station-id")) {
-                problems.add(new Problem("catchAllUnknown", "only APs told apart by their MAC can be registered:"
-                        + " identify them by Called-Station-Id"));
-            }
+        if (!catchAllUnknown.isEmpty() && !catchAllIdentity.isEmpty()
+                && !catchAllIdentity.contains("called-station-id")) {
+            problems.add(new Problem("catchAllUnknown", "only APs told apart by their MAC can be registered:"
+                    + " identify them by Called-Station-Id"));
         }
-        return problems;
     }
 
     /**

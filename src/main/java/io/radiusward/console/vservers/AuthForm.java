@@ -80,6 +80,44 @@ public record AuthForm(boolean own, List<Store> stores, List<String> eapMethods,
     public record Store(String name, String type, String path, String url, String user, String password, String bindDn,
             String baseDn, String userFilter, boolean chap, boolean mschap, boolean hasPassword) {
 
+        /** What its type needs, each problem's field after {@code at}. */
+        private void check(List<VirtualServerForm.Problem> problems, String at) {
+            switch (type) {
+                case "file" -> {
+                    if (path.isEmpty()) {
+                        problems.add(new VirtualServerForm.Problem(at + "path", "required: the full path of its users file"
+                                + " on the RADIUS servers"));
+                    }
+                }
+                case "sql" -> {
+                    if (!url.startsWith("jdbc:")) {
+                        problems.add(new VirtualServerForm.Problem(at + "url", "a JDBC URL, such as"
+                                + " jdbc:postgresql://db/radius"));
+                    }
+                    checkPassword(problems, at, user, "the database user's password");
+                }
+                case "ldap" -> {
+                    if (!url.startsWith("ldap://") && !url.startsWith("ldaps://")) {
+                        problems.add(new VirtualServerForm.Problem(at + "url", "ldaps://host, or ldap:// on a trusted"
+                                + " network"));
+                    }
+                    if (baseDn.isEmpty()) {
+                        problems.add(new VirtualServerForm.Problem(at + "baseDn", "where its users are, such as"
+                                + " DC=corp,DC=example"));
+                    }
+                    checkPassword(problems, at, bindDn, "the service account's password");
+                }
+                default -> problems.add(new VirtualServerForm.Problem(at + "type", "a users file, SQL or LDAP"));
+            }
+        }
+
+        /** The password of the {@code account} it signs in with: typed now, or kept from before. */
+        private void checkPassword(List<VirtualServerForm.Problem> problems, String at, String account, String whose) {
+            if (!account.isEmpty() && password.isEmpty() && !hasPassword) {
+                problems.add(new VirtualServerForm.Problem(at + "password", whose));
+            }
+        }
+
         public Store {
             name = Texts.strip(name);
             type = Texts.strip(type).isEmpty() ? "file" : Texts.strip(type);
@@ -205,8 +243,7 @@ public record AuthForm(boolean own, List<Store> stores, List<String> eapMethods,
         if (!own) {
             return problems;
         }
-        List<Store> filled = filled();
-        if (filled.isEmpty()) {
+        if (filled().isEmpty()) {
             problems.add(new VirtualServerForm.Problem("stores", "at least one identity store: without one every"
                     + " login is rejected"));
         }
@@ -222,38 +259,14 @@ public record AuthForm(boolean own, List<Store> stores, List<String> eapMethods,
             } else if (!names.add(s.name())) {
                 problems.add(new VirtualServerForm.Problem(at + "name", "two stores with the same name"));
             }
-            switch (s.type()) {
-                case "file" -> {
-                    if (s.path().isEmpty()) {
-                        problems.add(new VirtualServerForm.Problem(at + "path", "required: the full path of its users file"
-                                + " on the RADIUS servers"));
-                    }
-                }
-                case "sql" -> {
-                    if (!s.url().startsWith("jdbc:")) {
-                        problems.add(new VirtualServerForm.Problem(at + "url", "a JDBC URL, such as"
-                                + " jdbc:postgresql://db/radius"));
-                    }
-                    if (s.password().isEmpty() && !s.hasPassword() && !s.user().isEmpty()) {
-                        problems.add(new VirtualServerForm.Problem(at + "password", "the database user's password"));
-                    }
-                }
-                case "ldap" -> {
-                    if (!s.url().startsWith("ldap://") && !s.url().startsWith("ldaps://")) {
-                        problems.add(new VirtualServerForm.Problem(at + "url", "ldaps://host, or ldap:// on a trusted"
-                                + " network"));
-                    }
-                    if (s.baseDn().isEmpty()) {
-                        problems.add(new VirtualServerForm.Problem(at + "baseDn", "where its users are, such as"
-                                + " DC=corp,DC=example"));
-                    }
-                    if (!s.bindDn().isEmpty() && s.password().isEmpty() && !s.hasPassword()) {
-                        problems.add(new VirtualServerForm.Problem(at + "password", "the service account's password"));
-                    }
-                }
-                default -> problems.add(new VirtualServerForm.Problem(at + "type", "a users file, SQL or LDAP"));
-            }
+            s.check(problems, at);
         }
+        checkEap(problems);
+        return problems;
+    }
+
+    /** The EAP methods, and the certificate, CA and revocation they need. */
+    private void checkEap(List<VirtualServerForm.Problem> problems) {
         if (eapMethods.isEmpty()) {
             problems.add(new VirtualServerForm.Problem("eap", "at least one EAP method; MD5 is the servers' default"));
         }
@@ -274,7 +287,6 @@ public record AuthForm(boolean own, List<Store> stores, List<String> eapMethods,
             problems.add(new VirtualServerForm.Problem("eapCa", "EAP-TLS needs the CA users' certificates are signed"
                     + " by"));
         }
-        return problems;
     }
 
     /**

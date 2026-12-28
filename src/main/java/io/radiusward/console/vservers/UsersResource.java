@@ -125,12 +125,64 @@ public class UsersResource {
         if (store != null && store.readOnly()) {
             return directory(all, store, q, "true".equals(builtIn), selected, done, name, note, problem);
         }
-        String find = nz(q).strip();
+        ListPlace asked = new ListPlace(nz(q).strip(), nz(group), nz(show), nz(sort), nz(after));
+        String find = asked.q();
         String from = after == null || after.isBlank() ? null : after;
         Users.Everyone everyone = store == null ? Users.Everyone.NONE : users.everyone(store.id(), find, nz(group));
+        People people = people(store, everyone, asked, from, selected);
+        LastLogins.Found last = people.last();
+        Sort by = people.by();
+        Users.Listing listing = people.listing();
+        ListPlace place = new ListPlace(find, nz(group), nz(show), by.id, nz(after));
+        boolean everywhere = store != null && !find.isEmpty() && nz(group).isEmpty() && nz(show).isEmpty();
+        UserSearch.Found elsewhere = everywhere && from == null ? search.besides(all, store, find) : UserSearch.Found.NONE;
+        List<Users.Group> settings = store == null ? List.of() : users.groupList(store.id()).groups();
+        List<Row> rows = listing.users().stream().map(u -> new Row(u, UserGets.of(u, settings).vlanText(),
+                last.of(u.name()))).toList();
+        boolean searched = !find.isEmpty() || !nz(group).isEmpty();
+        TemplateInstance shown = page.data("all", all)
+                .data("store", store)
+                .data("tabs", storeTabs.of(all, store, "people", store != null && everyone.problem() == null && !searched
+                        ? everyone.total() : -1))
+                .data("listing", listing)
+                .data("rows", rows)
+                .data("quick", people.quick())
+                .data("filtered", searched || people.quick().stream().anyMatch(Quick::on))
+                .data("partly", everyone.more())
+                .data("last", last)
+                .data("show", nz(show))
+                .data("sort", by.id)
+                .data("heads", Sort.heads(by, last.known(), "/users?store=" + Texts.enc(store == null ? "" : store.id())
+                        + keep(find, nz(group), nz(show), Sort.NAME)))
+                .data("searched", everywhere && all.stores().size() > 1)
+                .data("elsewhere", elsewhere)
+                .data("keep", keep(find, nz(group), nz(show), by))
+                .data("groups", store == null ? List.of() : users.groups(store.id()))
+                .data("q", nz(q))
+                .data("group", nz(group))
+                .data("after", nz(after))
+                .data("back", place.query())
+                .data("backParam", place.param())
+                .data("pages", ListPlace.Pages.of(people.known().stream().map(Users.User::name).toList(), from, rows.size(),
+                        listing.total(), PAGE))
+                .data("done", doneText(done, name, note))
+                .data("problem", problem)
+                .data("admin", identity.hasRole(Roles.ADMIN))
+                .data("operator", identity.hasRole(Roles.OPERATOR));
+        return panel(shown, store, store == null || selected == null ? null : users.one(store.id(), selected).orElse(null),
+                settings, last, "true".equals(edit));
+    }
+
+    /**
+     * The users of one page of the list: {@code listing} the rows, {@code known} those counted before it, {@code last}
+     * when each logged in last, the quick filters over them and the order they are in.
+     */
+    private record People(Users.Listing listing, List<Users.User> known, LastLogins.Found last, List<Quick> quick, Sort by) {}
+
+    private People people(Users.Store store, Users.Everyone everyone, ListPlace asked, String from, String selected) {
         Users.Listing listing = everyone.first(PAGE);
         if (from != null && listing.problem() == null) {
-            Users.Listing later = users.uncounted(store.id(), find, nz(group), PAGE, from);
+            Users.Listing later = users.uncounted(store.id(), asked.q(), asked.group(), PAGE, from);
             listing = new Users.Listing(later.users(), everyone.total(), later.next(), later.problem());
         }
         java.util.Set<String> names = new java.util.LinkedHashSet<>();
@@ -141,65 +193,37 @@ public class UsersResource {
         }
         LastLogins.Found last = store == null || names.isEmpty() ? LastLogins.Found.UNKNOWN
                 : lastLogins.of(names, store.virtualServers());
-        List<Quick> quick = quick(everyone, last, nz(show));
-        List<Users.User> known = everyone.users();
-        Sort by = Sort.of(sort, last.known());
-        if (listing.problem() == null && (quick.stream().anyMatch(Quick::on) || by != Sort.NAME)) {
-            List<Users.User> held = everyone.users().stream().filter(u -> holds(u, last, nz(show))).sorted(by.order(last))
-                    .toList();
-            listing = only(held, from);
-            known = held;
+        List<Quick> quick = quick(everyone, last, asked.show());
+        Sort by = Sort.of(asked.sort(), last.known());
+        if (listing.problem() != null || quick.stream().noneMatch(Quick::on) && by == Sort.NAME) {
+            return new People(listing, everyone.users(), last, quick, by);
         }
-        ListPlace place = new ListPlace(find, nz(group), nz(show), by.id, nz(after));
-        boolean everywhere = store != null && !find.isEmpty() && nz(group).isEmpty() && nz(show).isEmpty();
-        UserSearch.Found elsewhere = everywhere && from == null ? search.besides(all, store, find) : UserSearch.Found.NONE;
-        List<Users.Group> settings = store == null ? List.of() : users.groupList(store.id()).groups();
-        List<Row> rows = listing.users().stream().map(u -> new Row(u, UserGets.of(u, settings).vlanText(),
-                last.of(u.name()))).toList();
-        Users.User chosen = store == null || selected == null ? null : users.one(store.id(), selected).orElse(null);
-        String doneText = done == null || !DONE.containsKey(done) ? null
-                : DONE.get(done).replace("{n}", name == null ? "" : name) + (note == null ? "" : " " + note);
+        List<Users.User> held = everyone.users().stream().filter(u -> holds(u, last, asked.show())).sorted(by.order(last))
+                .toList();
+        return new People(only(held, from), held, last, quick, by);
+    }
+
+    /** What the panel beside the list shows of {@code chosen}; nothing for null. */
+    private TemplateInstance panel(TemplateInstance page, Users.Store store, Users.User chosen, List<Users.Group> settings,
+            LastLogins.Found last, boolean edit) {
         UserGets gets = chosen == null ? null : UserGets.of(chosen, settings);
-        return page.data("all", all)
+        return page.data("chosen", chosen)
                 .data("f", chosen == null ? null : UserForm.of(chosen))
                 .data("version", chosen == null ? 0L : chosen.version())
                 .data("ask", false)
                 .data("needsCode", chosen != null && acting.needsCode())
-                .data("store", store)
                 .data("warnings", gets == null ? List.of() : warnings(store, gets))
-                .data("tabs", storeTabs.of(all, store, "people", store != null && everyone.problem() == null && find.isEmpty()
-                        && nz(group).isEmpty() ? everyone.total() : -1))
-                .data("listing", listing)
-                .data("rows", rows)
-                .data("quick", quick)
-                .data("filtered", !find.isEmpty() || !nz(group).isEmpty() || quick.stream().anyMatch(Quick::on))
-                .data("partly", everyone.more())
-                .data("last", last)
-                .data("show", nz(show))
-                .data("sort", by.id)
-                .data("heads", Sort.heads(by, last.known(), "/users?store=" + Texts.enc(store == null ? "" : store.id())
-                        + keep(find, nz(group), nz(show), Sort.NAME)))
-                .data("searched", everywhere && all.stores().size() > 1)
-                .data("elsewhere", elsewhere)
-                .data("keep", keep(find, nz(group), nz(show), by))
                 .data("gets", gets)
                 .data("lastOne", chosen == null ? null : last.of(chosen.name()))
-                .data("changes", Map.of())
-                .data("editing", "true".equals(edit) && identity.hasRole(Roles.ADMIN))
-                .data("groups", store == null ? List.of() : users.groups(store.id()))
-                .data("q", q == null ? "" : q)
-                .data("group", group == null ? "" : group)
-                .data("after", after == null ? "" : after)
-                .data("back", place.query())
-                .data("backParam", place.param())
-                .data("pages", ListPlace.Pages.of(known.stream().map(Users.User::name).toList(), from, rows.size(),
-                        listing.total(), PAGE))
-                .data("chosen", chosen)
                 .data("online", chosen == null ? List.of() : online(chosen.name()))
-                .data("done", doneText)
-                .data("problem", problem)
-                .data("admin", identity.hasRole(Roles.ADMIN))
-                .data("operator", identity.hasRole(Roles.OPERATOR));
+                .data("changes", Map.of())
+                .data("editing", edit && identity.hasRole(Roles.ADMIN));
+    }
+
+    /** What the page says after a change of {@code name}; null for none. */
+    private static String doneText(String done, String name, String note) {
+        return done == null || !DONE.containsKey(done) ? null
+                : DONE.get(done).replace("{n}", nz(name)) + (note == null ? "" : " " + note);
     }
 
     /** The list's order; any but the name's needs the whole store read, as the quick filters do. */

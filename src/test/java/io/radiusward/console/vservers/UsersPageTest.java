@@ -45,6 +45,7 @@ class UsersPageTest {
         for (int i = 0; i < 60; i++) {
             user("off-%02d".formatted(i), "staff", true);
         }
+        user("a-first", "staff", false); // before them in the whole list, so not counted on their pages
         user("on", "staff", false);
         user("soon", "staff", false);
         FakeUsers.USERS.get("soon").put("expiration", java.time.LocalDate.now(java.time.ZoneOffset.UTC).plusDays(3)

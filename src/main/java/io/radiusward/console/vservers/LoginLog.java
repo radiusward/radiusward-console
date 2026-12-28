@@ -686,103 +686,27 @@ public class LoginLog {
         args.add(Timestamp.from(since));
         args.add(Timestamp.from(until));
         if (!f.q().isEmpty()) {
-            String mac = f.q().toLowerCase(Locale.ROOT).replaceAll("[^0-9a-f]", "");
-            // the user, the device's MAC however written, and where it connected: the SSID or the switch port
-            // and the groups it matched, so a group's logins are found by its name
-            String where = (cols.where() ? " OR called_station_id ILIKE ? OR nas_port_id ILIKE ?" : "")
-                    + (cols.decided() ? " OR groups ILIKE ?" : "");
-            if (mac.length() >= 4 && mac.length() <= 12 && f.q().matches("[0-9A-Fa-f:.\\- ]+")) {
-                w.append(" AND (username ILIKE ? OR lower(regexp_replace(calling_station_id, '[^0-9A-Fa-f]', '', 'g'))"
-                        + " LIKE ?" + where + ")");
-                args.add(like(f.q()));
-                args.add("%" + mac + "%");
-            } else {
-                w.append(" AND (username ILIKE ?" + where + ")");
-                args.add(like(f.q()));
-            }
-            if (cols.where()) {
-                args.add(like(f.q()));
-                args.add(like(f.q()));
-            }
-            if (cols.decided()) {
-                args.add(like(f.q()));
-            }
+            whereSearched(w, cols, f.q(), args);
         }
-        if (!f.vs().isEmpty()) {
-            w.append(" AND virtual_server = ?");
-            args.add(f.vs());
-        }
-        if (!f.nas().isEmpty()) {
-            w.append(" AND nas = ?");
-            args.add(f.nas());
-        }
-        String byPort = switch (f.kind()) {
-            case "wifi" -> "Wireless-802.11";
-            case "wired" -> "Ethernet";
-            case "virtual" -> "Virtual";
-            default -> null;
-        };
-        if (byPort != null) {
-            w.append(cols.nasPortType() ? " AND nas_port_type = ?" : " AND false"); // an older log does not say
-            if (cols.nasPortType()) {
-                args.add(byPort);
-            }
-            if (cols.protocol()) {
-                w.append(" AND protocol = 'radius'");
-            }
-        } else if (f.kind().equals("mac")) { // the device's MAC as its user name: MAC authentication
-            w.append(" AND length(regexp_replace(username, '[^0-9A-Fa-f]', '', 'g')) = 12"
-                    + " AND lower(regexp_replace(username, '[^0-9A-Fa-f]', '', 'g'))"
-                    + " = lower(regexp_replace(calling_station_id, '[^0-9A-Fa-f]', '', 'g'))");
-        } else if (!f.kind().isEmpty() && !f.kind().equals("commands")) {
-            if (cols.protocol()) {
-                w.append(" AND protocol = ?");
-                args.add(f.kind());
-            } else if (f.kind().equals("tacacs")) {
-                w.append(" AND false"); // an older log marks no TACACS+ row
-            }
-        }
+        whereIs(w, "virtual_server", f.vs(), args);
+        whereIs(w, "nas", f.nas(), args);
+        whereKind(w, cols, f.kind(), args);
         if (f.result().equals("without-code")) {
             // accepted without a one-time code; a log from before the column says nothing about codes
             w.append(cols.oneTimeCode() ? " AND reply = 'Access-Accept' AND one_time_code = false" : " AND false");
         } else if (!f.result().isEmpty()) {
-            w.append(" AND reply = ?");
-            args.add(f.result().equals("rejected") ? "Access-Reject" : "Access-Accept");
+            whereIs(w, "reply", f.result().equals("rejected") ? "Access-Reject" : "Access-Accept", args);
         }
-        if (!f.reason().isEmpty()) {
-            w.append(" AND reason = ?");
-            args.add(f.reason());
+        whereIs(w, "reason", f.reason(), args);
+        if (cols.decided()) {
+            whereDecided(w, f, args);
         }
-        if (!f.inGroup().isEmpty() && cols.decided()) { // one group exactly, as the Authorization tab's rows: "-" none
-            if (f.inGroup().equals(Filter.NONE)) {
-                w.append(" AND (groups IS NULL OR groups = '')");
-            } else {
-                w.append(" AND groups = ?");
-                args.add(f.inGroup());
-            }
-        }
-        if (!f.gave().isEmpty() && cols.decided()) { // what they were sent back exactly, the address left out
-            String shown = "coalesce(regexp_replace(coalesce(reply_summary, ''), '( · )?IP [0-9a-fA-F.:]+', ''), '')";
-            if (f.gave().equals(Filter.NONE)) {
-                w.append(" AND " + shown + " = ''");
-            } else {
-                w.append(" AND " + shown + " = ?");
-                args.add(f.gave());
-            }
-        }
-        if (!f.user().isEmpty()) { // one user exactly, not every name that holds the word
-            w.append(" AND username = ?");
-            args.add(f.user());
-        }
-        if (!f.device().isEmpty()) { // one device exactly: a group's attempts
-            w.append(" AND calling_station_id = ?");
-            args.add(f.device());
-        }
-        if (!f.ssid().isEmpty()) {
-            w.append(cols.where() ? " AND " + SSID + " = ?" : " AND false");
-            if (cols.where()) {
-                args.add(f.ssid());
-            }
+        whereIs(w, "username", f.user(), args); // one user exactly, not every name that holds the word
+        whereIs(w, "calling_station_id", f.device(), args); // one device exactly: a group's attempts
+        if (cols.where()) {
+            whereIs(w, SSID, f.ssid(), args);
+        } else if (!f.ssid().isEmpty()) {
+            w.append(" AND false");
         }
         switch (f.why()) { // the reasons as the servers word them
             case "password" -> w.append(" AND reply = 'Access-Reject' AND reason LIKE 'wrong password%'");
@@ -792,6 +716,87 @@ public class LoginLog {
             }
         }
         return w.toString();
+    }
+
+    /** {@code column} is {@code value} exactly; an empty value asks for nothing. */
+    private static void whereIs(StringBuilder w, String column, String value, List<Object> args) {
+        if (!value.isEmpty()) {
+            w.append(" AND ").append(column).append(" = ?");
+            args.add(value);
+        }
+    }
+
+    /**
+     * The search: the user, the device's MAC however written, where it connected (the SSID or the switch port) and the
+     * groups it matched, so a group's logins are found by its name.
+     */
+    private static void whereSearched(StringBuilder w, Columns cols, String q, List<Object> args) {
+        w.append(" AND (username ILIKE ?");
+        args.add(like(q));
+        String mac = q.toLowerCase(Locale.ROOT).replaceAll("[^0-9a-f]", "");
+        if (mac.length() >= 4 && mac.length() <= 12 && q.matches("[0-9A-Fa-f:.\\- ]+")) {
+            w.append(" OR lower(regexp_replace(calling_station_id, '[^0-9A-Fa-f]', '', 'g')) LIKE ?");
+            args.add("%" + mac + "%");
+        }
+        if (cols.where()) {
+            w.append(" OR called_station_id ILIKE ? OR nas_port_id ILIKE ?");
+            args.add(like(q));
+            args.add(like(q));
+        }
+        if (cols.decided()) {
+            w.append(" OR groups ILIKE ?");
+            args.add(like(q));
+        }
+        w.append(")");
+    }
+
+    /** How the device connected, or the protocol it was; a log without the column cannot say. */
+    private static void whereKind(StringBuilder w, Columns cols, String kind, List<Object> args) {
+        switch (kind) {
+            case "", "commands" -> {
+                // any login; the commands are a table's rows of their own
+            }
+            case "wifi" -> wherePort(w, cols, "Wireless-802.11", args);
+            case "wired" -> wherePort(w, cols, "Ethernet", args);
+            case "virtual" -> wherePort(w, cols, "Virtual", args);
+            case "mac" -> // the device's MAC as its user name: MAC authentication
+                w.append(" AND length(regexp_replace(username, '[^0-9A-Fa-f]', '', 'g')) = 12"
+                        + " AND lower(regexp_replace(username, '[^0-9A-Fa-f]', '', 'g'))"
+                        + " = lower(regexp_replace(calling_station_id, '[^0-9A-Fa-f]', '', 'g'))");
+            default -> {
+                if (cols.protocol()) {
+                    whereIs(w, "protocol", kind, args);
+                } else if (kind.equals("tacacs")) {
+                    w.append(" AND false"); // an older log marks no TACACS+ row
+                }
+            }
+        }
+    }
+
+    private static void wherePort(StringBuilder w, Columns cols, String type, List<Object> args) {
+        if (cols.nasPortType()) {
+            whereIs(w, "nas_port_type", type, args);
+        } else {
+            w.append(" AND false"); // an older log does not say
+        }
+        if (cols.protocol()) {
+            w.append(" AND protocol = 'radius'");
+        }
+    }
+
+    /** The Authorization tab's rows: one group exactly, and what they were sent back exactly, the address left out. */
+    private static void whereDecided(StringBuilder w, Filter f, List<Object> args) {
+        if (f.inGroup().equals(Filter.NONE)) {
+            w.append(" AND (groups IS NULL OR groups = '')");
+        } else {
+            whereIs(w, "groups", f.inGroup(), args);
+        }
+        String shown = "coalesce(regexp_replace(coalesce(reply_summary, ''), '( · )?IP [0-9a-fA-F.:]+', ''), '')";
+        if (f.gave().equals(Filter.NONE)) {
+            w.append(" AND " + shown + " = ''");
+        } else {
+            whereIs(w, shown, f.gave(), args);
+        }
     }
 
     private static String like(String q) {

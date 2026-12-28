@@ -95,123 +95,10 @@ class VirtualServerTabs {
         VirtualServerLookup.checked(name);
         VirtualServers.Reading reading = servers.one(name);
         VirtualServers.VirtualServer v = reading.ok() ? reading.servers().getFirst() : null;
-        NasClients.Listing nas = v != null ? nasClients.of(name) : null; // every tab: what listens unused
-        // its own authentication is compared with default's, side by side
-        VirtualServers.Auth defaultAuth = null;
-        List<String> defaultRealms = List.of();
-        if (tab.equals("auth") && v != null && v.ownAuthentication()) {
-            VirtualServers.Reading d = servers.one("default");
-            defaultAuth = d.ok() ? d.servers().getFirst().auth() : null;
-            defaultRealms = d.ok() ? d.servers().getFirst().realms() : List.of();
-        }
-        List<Certificates.Presented> presented = List.of(); // what it presents: on the tabs that show it
-        Certificates.Presented defaultEap = null; // default's EAP certificate, for the comparison
-        if (v != null) {
-            VirtualServers.Reading every = servers.all();
-            Certificates.Page certs = certificates.page(every.ok() ? every.servers() : List.of());
-            presented = certs.ok() ? Certificates.presentedBy(certs, v) : List.of();
-            if (certs.ok() && every.ok() && defaultAuth != null) {
-                defaultEap = every.servers().stream().filter(VirtualServers.VirtualServer::isDefault).findFirst()
-                        .map(d -> Certificates.presentedBy(certs, d)).orElse(List.of()).stream()
-                        .filter(c -> c.transports().equals("EAP")).findFirst().orElse(null);
-            }
-        }
-        List<String> usingDefault = List.of(); // on default's own tab: who uses its settings
-        if (tab.equals("auth") && v != null && v.isDefault()) {
-            VirtualServers.Reading every = servers.all();
-            usingDefault = every.ok() ? every.servers().stream()
-                    .filter(x -> !x.isDefault() && !x.ownAuthentication()).map(VirtualServers.VirtualServer::name)
-                    .toList() : List.of();
-        }
-        List<NasClients.Unknown> unknowns = List.of(); // on its NAS tab: the senders it dropped
-        if (tab.equals("nas") && v != null) {
-            unknowns = nasClients.unknown().senders().stream().filter(u -> name.equals(u.virtualServer())).toList();
-        }
-        String identity = v == null ? null : v.settings().get("catch-all.identity");
-        Map<String, String> poolInfo = new java.util.HashMap<>(); // its pools' addresses and use, beside their names
-        if (tab.equals("authz") && v != null && v.auth() != null && !v.auth().pools().isEmpty()) {
-            for (Realms.PoolRow p : realms.page().pools()) {
-                if (v.auth().pools().contains(p.name())) {
-                    poolInfo.put(p.name(), p.addresses() + (p.inUse() == null ? "" : " · "
-                            + io.radiusward.console.Numbers.grouped(p.inUse()) + " of "
-                            + io.radiusward.console.Numbers.grouped(p.size()) + " in use"));
-                }
-            }
-        }
-        Map<String, String> realmTrouble = new java.util.HashMap<>(); // a realm it forwards that forwards nothing now
-        if (tab.equals("auth") && v != null && !v.realms().isEmpty()) {
-            for (Realms.RealmRow r : realms.page().realms()) {
-                if (v.realms().contains(r.name()) && r.virtualServers().contains(v.name())
-                        && r.state().tone().equals("bad")) {
-                    realmTrouble.put(r.name(), r.state().text());
-                }
-            }
-        }
-        VirtualServerAccounting.Facts acct = null; // its Accounting tab: records, sessions, logins
-        long nasCount = 0;
-        long maRequired = 0;
-        boolean byMac = identity != null && identity.contains("called-station-id");
-        List<String> ownIdle = new java.util.ArrayList<>(); // NAS clients with an idle timeout of their own
-        if (v != null) {
-            acct = accounting.read(v.name(), Times.zone());
-        }
-        if (tab.equals("acct") && v != null) {
-            for (NasClients.Entry e : nasClients.of(v.name()).entries()) {
-                String t = e.settings().get("idle.timeout");
-                if (t != null && !t.isBlank()) {
-                    ownIdle.add(e.name() + " " + t);
-                }
-                nasCount++;
-                if ("required".equals(e.settings().get("message-authenticator"))) {
-                    maRequired++;
-                }
-                String id = e.settings().get("identity");
-                byMac |= id != null && id.contains("called-station-id");
-            }
-        }
-        return detail.data("presented", presented)
-                .data("lastChange", v == null ? null : lastChangeText(lastChange(name)))
-                .data("acct", acct)
-                .data("acctLive", acct != null && !acct.off() && acct.problem() == null)
-                // nothing at all: one line, not three noughts
-                .data("quiet", acct != null && acct.active() == 0 && acct.endedToday() == 0
-                        && (acct.logins() == null || acct.logins().logins() == 0))
-                .data("given", tab.equals("authz") && v != null ? accounting.given(v.name()) : List.of())
-                .data("givenDays", VirtualServerAccounting.GIVEN_DAYS)
-                .data("lookUser", "")
-                .data("userGiven", null)
-                .data("userDays", VirtualServerAccounting.USER_DAYS)
-                .data("ownIdle", ownIdle)
-                .data("certDays", Certificates.fewestDays(presented))
-                .data("certWhich", Certificates.firstToExpire(presented))
-                .data("mainPorts", v == null ? "" : mainPorts(v))
-                .data("moreTransports", v == null ? 0 : moreTransports(v))
-                .data("sinks", tab.equals("acct") && v != null ? sinkHealth.read() : null)
-                .data("acctNas", nasCount)
-                .data("acctMaRequired", maRequired)
-                .data("acctByMac", byMac)
-                .data("poolInfo", poolInfo)
-                .data("realmTrouble", realmTrouble)
-                .data("apLists", List.of()) // the NAS tab's access points fill these
-                .data("apState", "")
-                .data("apSearch", "")
-                .data("apQuery", "")
-                .data("apDone", null)
-                .data("apProblem", null)
-                .data("apNameMax", AccessPoints.NAME_MAX)
-                .data("shown", null) // the NAS tab's search fills these
-                .data("filter", null)
-                .data("filterQuery", "")
-                .data("allQuery", "")
-                .data("unknowns", unknowns)
-                .data("catchAllByMac", identity != null && identity.contains("called-station-id")) // else by address
-                .data("defaultEap", defaultEap)
-                .data("usingDefault", usingDefault)
-                .data("defaultRealms", defaultRealms)
-                .data("eapPresented", presented.stream().filter(c -> c.transports().equals("EAP")).findFirst()
-                        .orElse(null))
-                .data("name", name)
-                .data("defaultAuth", defaultAuth)
+        NasClients.Listing nas = v == null ? null : nasClients.of(name); // every tab: what listens unused
+        VirtualServers.Reading every = v == null ? null : servers.all();
+        Certificates.Page certs = v == null ? null : certificates.page(every.ok() ? every.servers() : List.of());
+        TemplateInstance page = detail.data("name", name)
                 .data("reading", reading)
                 .data("v", v)
                 .data("tab", tab)
@@ -219,12 +106,134 @@ class VirtualServerTabs {
                 .data("admin", lookup.admin())
                 .data("done", done == null ? null : DONE.get(done))
                 .data("problem", null)
+                .data("lastChange", v == null ? null : lastChangeText(lastChange(name)));
+        portsData(page, v, nas);
+        certificatesData(page, v, certs);
+        nasData(page, v, tab.equals("nas"));
+        authenticationData(page, tab.equals("auth") ? v : null, every, certs);
+        authorizationData(page, tab.equals("authz") ? v : null);
+        accountingData(page, v, tab.equals("acct") ? nas : null);
+        return page;
+    }
+
+    /** What it listens on, how to reach it and what nothing uses; {@code v} null: it could not be read. */
+    private static void portsData(TemplateInstance page, VirtualServers.VirtualServer v, NasClients.Listing nas) {
+        page.data("mainPorts", v == null ? "" : mainPorts(v))
+                .data("moreTransports", v == null ? 0 : moreTransports(v))
+                .data("nasListing", nas)
                 .data("firewall", v == null ? "" : Reach.firewall(v, nas))
                 .data("testCommands", v == null ? "" : Reach.tests(v, null))
                 .data("transports", v == null ? List.of() : Reach.transports(v, nas))
-                .data("idle", v == null ? List.of() : Reach.idle(v, nas))
-                .data("nasListing", nas)
-                .data("serverUrl", servers.serverUrl());
+                .data("idle", v == null ? List.of() : Reach.idle(v, nas));
+    }
+
+    /** The certificates it presents, and the one of EAP on its own. */
+    private static void certificatesData(TemplateInstance page, VirtualServers.VirtualServer v, Certificates.Page certs) {
+        List<Certificates.Presented> presented = v != null && certs.ok() ? Certificates.presentedBy(certs, v) : List.of();
+        page.data("presented", presented)
+                .data("certDays", Certificates.fewestDays(presented))
+                .data("certWhich", Certificates.firstToExpire(presented))
+                .data("eapPresented", ofEap(presented));
+    }
+
+    private static Certificates.Presented ofEap(List<Certificates.Presented> presented) {
+        return presented.stream().filter(c -> c.transports().equals("EAP")).findFirst().orElse(null);
+    }
+
+    /** Its NAS tab ({@code shown}): the senders it dropped; its search and access points are filled in by its page. */
+    private void nasData(TemplateInstance page, VirtualServers.VirtualServer v, boolean shown) {
+        page.data("unknowns", v == null || !shown ? List.of() : nasClients.unknown().senders().stream()
+                        .filter(u -> v.name().equals(u.virtualServer())).toList())
+                .data("catchAllByMac", v != null && byMac(v.settings().get("catch-all.identity"))) // else by address
+                .data("apLists", List.of())
+                .data("apState", "")
+                .data("apSearch", "")
+                .data("apQuery", "")
+                .data("apDone", null)
+                .data("apProblem", null)
+                .data("apNameMax", AccessPoints.NAME_MAX)
+                .data("shown", null)
+                .data("filter", null)
+                .data("filterQuery", "")
+                .data("allQuery", "");
+    }
+
+    private static boolean byMac(String identity) {
+        return identity != null && identity.contains("called-station-id");
+    }
+
+    /**
+     * Its Authentication tab ({@code v} null on the others): its own settings side by side with default's, or on
+     * default's who uses them; and the realms it forwards that forward nothing now.
+     */
+    private void authenticationData(TemplateInstance page, VirtualServers.VirtualServer v, VirtualServers.Reading every,
+            Certificates.Page certs) {
+        VirtualServers.Reading d = v != null && v.ownAuthentication() ? servers.one("default") : null;
+        VirtualServers.VirtualServer defaults = d != null && d.ok() ? d.servers().getFirst() : null;
+        VirtualServers.Auth defaultAuth = defaults == null ? null : defaults.auth();
+        page.data("defaultAuth", defaultAuth)
+                .data("defaultRealms", defaults == null ? List.of() : defaults.realms())
+                .data("defaultEap", defaultAuth == null || !certs.ok() || !every.ok() ? null : every.servers().stream()
+                        .filter(VirtualServers.VirtualServer::isDefault).findFirst()
+                        .map(x -> ofEap(Certificates.presentedBy(certs, x))).orElse(null))
+                .data("usingDefault", v == null || !v.isDefault() || !every.ok() ? List.of() : every.servers().stream()
+                        .filter(x -> !x.isDefault() && !x.ownAuthentication()).map(VirtualServers.VirtualServer::name)
+                        .toList())
+                .data("realmTrouble", v == null || v.realms().isEmpty() ? Map.of() : realmTrouble(v));
+    }
+
+    /** The realms {@code v} forwards that forward nothing now, and why. */
+    private Map<String, String> realmTrouble(VirtualServers.VirtualServer v) {
+        Map<String, String> out = new java.util.HashMap<>();
+        for (Realms.RealmRow r : realms.page().realms()) {
+            if (v.realms().contains(r.name()) && r.virtualServers().contains(v.name())
+                    && r.state().tone().equals("bad")) {
+                out.put(r.name(), r.state().text());
+            }
+        }
+        return out;
+    }
+
+    /** Its Authorization tab ({@code v} null on the others): what logins were given, its pools' addresses and use. */
+    private void authorizationData(TemplateInstance page, VirtualServers.VirtualServer v) {
+        page.data("given", v == null ? List.of() : accounting.given(v.name()))
+                .data("givenDays", VirtualServerAccounting.GIVEN_DAYS)
+                .data("lookUser", "")
+                .data("userGiven", null)
+                .data("userDays", VirtualServerAccounting.USER_DAYS)
+                .data("poolInfo", v == null || v.auth() == null || v.auth().pools().isEmpty() ? Map.of()
+                        : poolInfo(v.auth().pools()));
+    }
+
+    private Map<String, String> poolInfo(List<String> pools) {
+        Map<String, String> out = new java.util.HashMap<>();
+        for (Realms.PoolRow p : realms.page().pools()) {
+            if (pools.contains(p.name())) {
+                out.put(p.name(), p.addresses() + (p.inUse() == null ? "" : " · "
+                        + io.radiusward.console.Numbers.grouped(p.inUse()) + " of "
+                        + io.radiusward.console.Numbers.grouped(p.size()) + " in use"));
+            }
+        }
+        return out;
+    }
+
+    /** Its records, sessions and logins; {@code nas}: its NAS clients on its Accounting tab, null on the others. */
+    private void accountingData(TemplateInstance page, VirtualServers.VirtualServer v, NasClients.Listing nas) {
+        VirtualServerAccounting.Facts acct = v == null ? null : accounting.read(v.name(), Times.zone());
+        List<NasClients.Entry> entries = nas == null ? List.of() : nas.entries();
+        page.data("acct", acct)
+                .data("acctLive", acct != null && !acct.off() && acct.problem() == null)
+                // nothing at all: one line, not three noughts
+                .data("quiet", acct != null && acct.active() == 0 && acct.endedToday() == 0
+                        && (acct.logins() == null || acct.logins().logins() == 0))
+                .data("sinks", nas == null ? null : sinkHealth.read())
+                .data("ownIdle", entries.stream().filter(e -> !Texts.strip(e.settings().get("idle.timeout")).isEmpty())
+                        .map(e -> e.name() + " " + e.settings().get("idle.timeout")).toList())
+                .data("acctNas", (long) entries.size())
+                .data("acctMaRequired", entries.stream()
+                        .filter(e -> "required".equals(e.settings().get("message-authenticator"))).count())
+                .data("acctByMac", v != null && byMac(v.settings().get("catch-all.identity"))
+                        || entries.stream().anyMatch(e -> byMac(e.settings().get("identity"))));
     }
 
     /** The header's ports: UDP authentication / accounting, else the first one it listens on. */

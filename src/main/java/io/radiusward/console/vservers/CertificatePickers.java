@@ -100,73 +100,78 @@ final class CertificatePickers {
      * none, one of the configuration database, or a file on every RADIUS server ({@code file}, its path beside).
      */
     static List<Picker> eap(AuthForm form, Certificates.Page page, String name) {
-        List<Option> certs = new ArrayList<>();
+        return List.of(
+                new Picker("eapSource", "Server certificate", "what phones and laptops check before they send a"
+                        + " password: renewed from the same CA, they keep trusting it", eapCertificates(form, page, name)),
+                new Picker("eapCaSource", "CA of users' certificates", "EAP-TLS: only certificates it signed log in",
+                        eapCas(form, page, name)));
+    }
+
+    private static List<Option> eapCertificates(AuthForm form, Certificates.Page page, String name) {
+        List<Option> stored = new ArrayList<>();
         // default's certificates: its EAP one, else those it shows on RadSec and TACACS+ (any server certificate
         // serves EAP); each once, chosen again when the form names the same files or name
-        List<Certificates.Context> defaults = new ArrayList<>();
-        for (Certificates.Context c : Certificates.defaults(page)) {
-            if (defaults.stream().noneMatch(d -> d.certificate().equals(c.certificate()))) {
-                defaults.add(c);
-            }
-        }
+        List<Certificates.Context> defaults = eachOnce(page, Certificates.Context::certificate);
         Certificates.Context picked = defaults.stream()
                 .filter(d -> form.eapCertificate().equals(d.certificate())).findFirst().orElse(null);
-        String cert = picked != null ? value(picked) : form.eapSource();
-        certs.add(new Option("", "none: no TLS-based EAP", cert.isEmpty()));
-        for (Certificates.Context d : defaults) {
-            certs.add(new Option(value(d), (d.chain().isEmpty() ? d.certificate() : d.chain().getFirst().cn())
-                    + " — default's " + family(d.use()) + " certificate" + (d.certificate().startsWith("db:") ? ""
-                    : " (file)"), d == picked));
-        }
-        boolean found = cert.isEmpty() || cert.equals("file") || picked != null;
+        String chosen = picked != null ? value(picked) : form.eapSource();
         for (Certificates.ServerRow r : page.certificates()) {
             if (r.stored() != null && r.leaf() != null) {
                 String value = "db:" + r.stored().name();
                 String others = others(r.virtualServers(), name);
-                certs.add(new Option(value, r.leaf().cn() + " — " + r.stored().name() + ", until " + r.leaf().until()
-                        + (others.isEmpty() ? "" : " · also " + others), value.equals(cert)));
-                found |= value.equals(cert);
+                stored.add(new Option(value, r.leaf().cn() + " — " + r.stored().name() + ", until " + r.leaf().until()
+                        + (others.isEmpty() ? "" : " · also " + others), value.equals(chosen)));
             }
         }
-        if (!found) {
-            certs.add(new Option(cert, cert + " (as set now)", true));
-        }
-        certs.add(new Option("file", "a file on every RADIUS server…", cert.equals("file")));
-        List<Option> cas = new ArrayList<>();
-        List<Certificates.Context> defaultCas = new ArrayList<>();
-        for (Certificates.Context c : Certificates.defaults(page)) {
-            if (c.ca() != null && defaultCas.stream().noneMatch(d -> d.ca().equals(c.ca()))) {
-                defaultCas.add(c);
-            }
-        }
-        Certificates.Context caPicked = defaultCas.stream()
+        return options("none: no TLS-based EAP", chosen, defaults.stream().map(d -> new Option(value(d),
+                (d.chain().isEmpty() ? d.certificate() : d.chain().getFirst().cn()) + " — default's " + family(d.use())
+                        + " certificate" + inFile(d.certificate()), d == picked)).toList(), stored);
+    }
+
+    private static List<Option> eapCas(AuthForm form, Certificates.Page page, String name) {
+        List<Option> stored = new ArrayList<>();
+        List<Certificates.Context> defaults = eachOnce(page, Certificates.Context::ca);
+        Certificates.Context picked = defaults.stream()
                 .filter(d -> form.eapCa().equals(d.ca())).findFirst().orElse(null);
-        String ca = caPicked != null ? value(caPicked) : form.eapCaSource();
-        cas.add(new Option("", "none: EAP-TLS off", ca.isEmpty()));
-        for (Certificates.Context d : defaultCas) {
-            String title = d.trusted().isEmpty() ? d.ca() : d.trusted().getFirst().cn();
-            cas.add(new Option(value(d), title + " — default's " + family(d.use()) + " CA"
-                    + (d.ca().startsWith("db:") ? "" : " (file)"), d == caPicked));
-        }
-        found = ca.isEmpty() || ca.equals("file") || caPicked != null;
+        String chosen = picked != null ? value(picked) : form.eapCaSource();
         for (Certificates.CaRow r : page.cas()) {
             if (r.stored() != null) {
                 String value = "db:" + r.stored().name();
                 String others = others(r.virtualServers(), name);
-                cas.add(new Option(value, r.title() + " — " + r.stored().name() + (others.isEmpty() ? ""
-                        : " · " + others + "'s too"), value.equals(ca)));
-                found |= value.equals(ca);
+                stored.add(new Option(value, r.title() + " — " + r.stored().name() + (others.isEmpty() ? ""
+                        : " · " + others + "'s too"), value.equals(chosen)));
             }
         }
-        if (!found) {
-            cas.add(new Option(ca, ca + " (as set now)", true));
+        return options("none: EAP-TLS off", chosen, defaults.stream().map(d -> new Option(value(d),
+                (d.trusted().isEmpty() ? d.ca() : d.trusted().getFirst().cn()) + " — default's " + family(d.use())
+                        + " CA" + inFile(d.ca()), d == picked)).toList(), stored);
+    }
+
+    /** Default's contexts that have a certificate or CA ({@code of}), each one once. */
+    private static List<Certificates.Context> eachOnce(Certificates.Page page,
+            java.util.function.Function<Certificates.Context, String> of) {
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        return Certificates.defaults(page).stream().filter(c -> of.apply(c) != null && seen.add(of.apply(c))).toList();
+    }
+
+    /**
+     * A picker's choices: none, default's, the stored ones, what is set now when it is none of these, and a file.
+     */
+    private static List<Option> options(String none, String chosen, List<Option> defaults, List<Option> stored) {
+        List<Option> out = new ArrayList<>();
+        out.add(new Option("", none, chosen.isEmpty()));
+        out.addAll(defaults);
+        out.addAll(stored);
+        Option file = new Option("file", "a file on every RADIUS server…", chosen.equals("file"));
+        if (!file.selected() && out.stream().noneMatch(Option::selected)) {
+            out.add(new Option(chosen, chosen + " (as set now)", true));
         }
-        cas.add(new Option("file", "a file on every RADIUS server…", ca.equals("file")));
-        return List.of(
-                new Picker("eapSource", "Server certificate", "what phones and laptops check before they send a"
-                        + " password: renewed from the same CA, they keep trusting it", List.copyOf(certs)),
-                new Picker("eapCaSource", "CA of users' certificates", "EAP-TLS: only certificates it signed log in",
-                        List.copyOf(cas)));
+        out.add(file);
+        return List.copyOf(out);
+    }
+
+    private static String inFile(String value) {
+        return value.startsWith("db:") ? "" : " (file)";
     }
 
     /** The picker's value for default's context: {@code default} for EAP's, {@code default:<use>} for another's. */
