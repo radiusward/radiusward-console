@@ -61,6 +61,8 @@ public class SessionCoa {
         }
     }
 
+    static final String NO_COA_API = "The RADIUS servers have no CoA API: set coa.enabled and coa.api.token on them.";
+
     /** How long a NAS's "no such session" (or its silence) makes a close available for that session. */
     static final java.time.Duration GONE_FOR = java.time.Duration.ofMinutes(15);
 
@@ -150,7 +152,7 @@ public class SessionCoa {
             return new Sent(false, Answer.WRONG_COA_TOKEN, List.of(), null);
         }
         if (status == 404) {
-            return new Sent(false, "The RADIUS servers have no CoA API: set coa.enabled and coa.api.token on them.",
+            return new Sent(false, NO_COA_API,
                     List.of(), null);
         }
         if (status == 400) {

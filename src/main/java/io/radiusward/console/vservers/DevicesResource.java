@@ -208,7 +208,7 @@ public class DevicesResource {
         ListPlace place = ListPlace.of(f.getFirst("back"));
         Users.User before = store == null ? null : users.one(store.id(), mac).orElse(null);
         if (before == null) {
-            return back(store, null, "problem=" + Texts.enc("No device " + mac + " any more."), place);
+            return back(store, null, "problem=" + Texts.enc(users.missing(store, "device", mac)), place);
         }
         UserForm was = UserForm.of(before);
         UserForm form = new UserForm(mac, f.getFirst("name"), f.getFirst("group"), was.logsInWith(), was.passwordWorksWith(),
