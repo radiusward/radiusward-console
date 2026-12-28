@@ -59,6 +59,14 @@ public class VirtualServerWrites {
             return written != null;
         }
 
+        /** For a page that saves nothing typed: a delete, a rotation. */
+        static final String CHANGED = "Someone changed it meanwhile. Nothing was done: open it again.";
+
+        /** Why it was refused, in one sentence: for a page without the fields the problems are of. */
+        public String why() {
+            return conflict ? CHANGED : message != null ? message : problems.isEmpty() ? null : problems.getFirst().message();
+        }
+
         static Outcome of(Written w) {
             return new Outcome(w, List.of(), false, null);
         }
@@ -372,9 +380,7 @@ public class VirtualServerWrites {
                     + " version.");
         }
         Outcome o = interpret(a, name);
-        return new LoginResult("", "", List.of(), o.message() != null ? o.message()
-                : o.problems().isEmpty() ? "The RADIUS servers answered " + a.status() + "."
-                : o.problems().getFirst().message());
+        return new LoginResult("", "", List.of(), o.why());
     }
 
     /** Whether a store opens and answers: reached in {@code millis}, or why not. */
@@ -406,9 +412,7 @@ public class VirtualServerWrites {
             return new StoreCheck(false, 0, "The RADIUS servers cannot check a store yet: they run an older version.");
         }
         Outcome o = interpret(a, name);
-        return new StoreCheck(false, 0, o.message() != null ? o.message()
-                : o.problems().isEmpty() ? "The RADIUS servers answered " + a.status() + "."
-                : o.problems().getFirst().message());
+        return new StoreCheck(false, 0, o.why());
     }
 
     /** Deletes virtual server {@code name}, read at {@code version}. */
@@ -424,7 +428,7 @@ public class VirtualServerWrites {
     public String closePort(Operators.Actor actor, String name, int port) {
         Outcome o = call(() -> api.closePort(name, port), name);
         if (!o.ok()) {
-            return o.message() != null ? o.message() : "The port could not be closed.";
+            return o.why();
         }
         record(actor, AuditEntry.Kind.ACTION, name, "Closed port " + port + " of virtual server " + name
                 + ", which it moved away from", Map.of("port", Integer.toString(port)));
@@ -482,7 +486,7 @@ public class VirtualServerWrites {
     public Impact impact(String name) {
         Answer a = send(() -> api.impact(name));
         if (a.problem() != null || a.status() != 200) {
-            String why = a.problem() != null ? a.problem() : interpret(a, name).message();
+            String why = a.problem() != null ? a.problem() : interpret(a, name).why();
             return new Impact(List.of(), List.of(), 0, why != null ? why : "Not known.");
         }
         JsonObject o = new JsonObject(a.body());
@@ -517,11 +521,10 @@ public class VirtualServerWrites {
                 return Outcome.of(written(name, body));
             }
             return switch (status) {
-                case 422 -> problems(body);
+                case 422 -> problems(a);
                 case 412 -> new Outcome(null, List.of(), true, "Someone changed " + name
                         + " while you were editing it. Your changes are below and were not saved: open it again to see"
                         + " theirs.");
-                case 401 -> Outcome.refused(Answer.WRONG_CONFIG_TOKEN);
                 case 403 -> Outcome.refused("The token reaches one virtual server only and may not write: the console"
                         + " needs the servers' config.api.token.");
                 case 404 -> Outcome.refused(error(body, "No such virtual server."));
@@ -550,25 +553,14 @@ public class VirtualServerWrites {
                 o.getBoolean("applied", true), o.getString("refused"), List.copyOf(failed), o.getString("previousUntil"));
     }
 
-    private static Outcome problems(String body) {
-        List<VirtualServerForm.Problem> out = new ArrayList<>();
-        List<VirtualServerForm.Problem> bySetting = new ArrayList<>(); // as the server names them: for other forms
-        try {
-            JsonArray a = new JsonArray(body);
-            for (int i = 0; i < a.size(); i++) {
-                JsonObject p = a.getJsonObject(i);
-                bySetting.add(new VirtualServerForm.Problem(p.getString("field", ""),
-                        ServerWords.plain(p.getString("message", ""))));
-                out.add(new VirtualServerForm.Problem(VirtualServerForm.fieldOf(p.getString("field", "")),
-                        (p.getString("field", "").isEmpty() || !VirtualServerForm.fieldOf(p.getString("field")).isEmpty()
-                                ? ""
-                                : p.getString("field") + ": ")
-                                + ServerWords.plain(p.getString("message", ""))));
-            }
-        } catch (RuntimeException e) {
-            out.add(new VirtualServerForm.Problem("", "The RADIUS server refused it."));
-        }
-        return new Outcome(null, List.copyOf(out), false, null, List.copyOf(bySetting));
+    private static Outcome problems(Answer a) {
+        List<VirtualServerForm.Problem> bySetting = a.problems(); // as the server names them: for other forms
+        List<VirtualServerForm.Problem> out = bySetting.stream().map(p -> {
+            String field = VirtualServerForm.fieldOf(p.field());
+            return new VirtualServerForm.Problem(field, (p.field().isEmpty() || !field.isEmpty() ? "" : p.field() + ": ")
+                    + p.message());
+        }).toList();
+        return new Outcome(null, out, false, null, bySetting);
     }
 
     private static String error(String body, String fallback) {

@@ -307,7 +307,7 @@ public class VirtualServerNasResource {
         }
         NasClients.Outcome o = nasClients.delete(actor, e);
         if (!o.ok()) {
-            return nasDeletePage(name, e, o.message());
+            return nasDeletePage(name, e, o.why());
         }
         return Response.seeOther(URI.create(fromNas() ? "/nas?vs=" + name + "&deleted=" + entry
                 : "/vservers/" + name + "/nas?deleted=" + entry)).build();

@@ -284,6 +284,11 @@ public class NasClients {
             return version >= 0;
         }
 
+        /** Why it was refused, in one sentence: for a page without the fields the problems are of. */
+        public String why() {
+            return conflict ? VirtualServerWrites.Outcome.CHANGED : message != null ? message : problems.isEmpty() ? null : problems.getFirst().message();
+        }
+
         static Outcome failed(String message) {
             return new Outcome(-1, Map.of(), false, null, List.of(), false, message);
         }
@@ -518,28 +523,18 @@ public class NasClients {
                     List.of(), false, null);
         }
         if (status == 422) {
-            List<VirtualServerForm.Problem> out = new ArrayList<>();
-            try {
-                JsonArray list = new JsonArray(a.body());
-                for (int i = 0; i < list.size(); i++) {
-                    JsonObject p = list.getJsonObject(i);
-                    String setting = p.getString("field", "");
-                    String field = NasClientForm.fieldOf(setting);
-                    out.add(new VirtualServerForm.Problem(field,
-                            (field.isEmpty() && !setting.isEmpty() ? setting + ": " : "")
-                                    + ServerWords.plain(p.getString("message", ""))));
-                }
-            } catch (RuntimeException e) {
-                out.add(new VirtualServerForm.Problem("", "The RADIUS server refused it."));
-            }
-            return new Outcome(-1, Map.of(), false, null, List.copyOf(out), false, null);
+            List<VirtualServerForm.Problem> out = a.problems().stream().map(p -> {
+                String field = NasClientForm.fieldOf(p.field());
+                return new VirtualServerForm.Problem(field,
+                        (field.isEmpty() && !p.field().isEmpty() ? p.field() + ": " : "") + p.message());
+            }).toList();
+            return new Outcome(-1, Map.of(), false, null, out, false, null);
         }
         String error = a.error();
         return switch (status) {
             case 412 -> new Outcome(-1, Map.of(), false, null, List.of(), true, "Someone changed " + name
                     + " while you were editing it. Your changes are below and were not saved: open it again to see"
                     + " theirs.");
-            case 401 -> Outcome.failed(Answer.WRONG_CONFIG_TOKEN);
             case 404 -> Outcome.failed("No such NAS client.");
             case 409 -> Outcome.failed(error.isEmpty() ? "Refused." : Character.toUpperCase(error.charAt(0))
                     + error.substring(1) + (error.endsWith(".") ? "" : "."));

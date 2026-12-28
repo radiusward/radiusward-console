@@ -571,9 +571,6 @@ public class Realms {
         if (a.problem() != null) {
             return new Done(false, a.problem());
         }
-        if (a.status() == 401) {
-            return new Done(false, Answer.WRONG_COA_TOKEN);
-        }
         if (a.status() == 404) {
             return new Done(false, "The RADIUS servers have no CoA API: set coa.enabled and coa.api.token on them.");
         }

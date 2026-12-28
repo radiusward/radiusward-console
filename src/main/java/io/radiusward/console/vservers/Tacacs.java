@@ -96,23 +96,22 @@ public class Tacacs {
 
     public Page page() {
         Instant now = Instant.now();
-        if (token.isEmpty() || token.get().isBlank()) {
-            return new Page(List.of(), null, null, Answer.NO_CONFIG_TOKEN, now);
+        Answer a = send(() -> api.loaded());
+        if (a.problem() != null) {
+            return new Page(List.of(), null, null, a.problem(), now);
         }
-        String body;
-        try (Response r = api.loaded()) {
-            if (r.getStatus() == 404) {
-                return new Page(List.of(), null, null, "The RADIUS servers do not report what they loaded yet: they"
-                        + " need a newer release (ADR 0080).", now);
-            }
-            if (r.getStatus() != 200) {
-                return new Page(List.of(), null, null, "The RADIUS servers answered " + r.getStatus() + ".", now);
-            }
-            body = r.readEntity(String.class);
-        } catch (ProcessingException e) {
-            return new Page(List.of(), null, null, Answer.NO_ANSWER, now);
+        if (a.status() == 404) {
+            return new Page(List.of(), null, null, "The RADIUS servers do not report what they loaded yet: they"
+                    + " need a newer release (ADR 0080).", now);
         }
-        return parse(new JsonObject(body), now);
+        if (a.status() != 200) {
+            return new Page(List.of(), null, null, "The RADIUS servers answered " + a.status() + ".", now);
+        }
+        return parse(new JsonObject(a.body()), now);
+    }
+
+    private Answer send(java.util.function.Supplier<Response> request) {
+        return Answer.of(token, Answer.NO_CONFIG_TOKEN, request);
     }
 
     /** A rule as written: its line, users, devices, whether it permits, command set, privilege and limits. */
@@ -218,18 +217,12 @@ public class Tacacs {
         if (token.isEmpty() || token.get().isBlank()) {
             return new Rules(List.of(), List.of(), List.of(), List.of(), "no token");
         }
-        try (Response r = api.tacacsRules()) {
-            if (r.getStatus() == 404) {
-                return new Rules(List.of(), List.of(), List.of(), List.of(), null);
-            }
-            if (r.getStatus() != 200) {
-                return new Rules(List.of(), List.of(), List.of(), List.of(), "The RADIUS servers answered "
-                        + r.getStatus() + " for the rules.");
-            }
-            return rules(new JsonObject(r.readEntity(String.class)));
-        } catch (ProcessingException e) {
-            return new Rules(List.of(), List.of(), List.of(), List.of(), Answer.NO_ANSWER);
+        Answer a = send(() -> api.tacacsRules());
+        if (a.problem() != null || a.status() != 200) { // 404: no rules file, nothing to say
+            return new Rules(List.of(), List.of(), List.of(), List.of(), a.problem() != null ? a.problem()
+                    : a.status() == 404 ? null : "The RADIUS servers answered " + a.status() + " for the rules.");
         }
+        return rules(new JsonObject(a.body()));
     }
 
     static Rules rules(JsonObject o) {
@@ -283,39 +276,27 @@ public class Tacacs {
         if (groups != null && !groups.isBlank()) {
             body.put("groups", groups);
         }
-        try (Response r = api.tacacsCheck(body.encode())) {
-            String text = r.hasEntity() ? r.readEntity(String.class) : "";
-            if (r.getStatus() == 422) {
-                java.util.Map<String, String> fields = new java.util.LinkedHashMap<>();
-                try {
-                    for (Object x : new JsonArray(text)) {
-                        JsonObject p = (JsonObject) x;
-                        fields.merge(p.getString("field", ""), p.getString("message", ""), (a, b) -> a + "; " + b);
-                    }
-                } catch (RuntimeException e) {
-                    fields.put("", "The RADIUS servers refused it.");
-                }
-                return new Check(false, 0, null, null, List.of(), null, null, null, null, null, fields, null);
+        Answer a = send(() -> api.tacacsCheck(body.encode()));
+        if (a.problem() == null && a.status() == 422) {
+            java.util.Map<String, String> fields = RealmsPages.byField(a.problems());
+            if (fields.containsKey("")) {
+                return notChecked(fields.get(""));
             }
-            if (r.getStatus() != 200) {
-                String why;
-                try {
-                    why = new JsonObject(text).getString("error", "");
-                } catch (RuntimeException e) {
-                    why = "";
-                }
-                return new Check(false, 0, null, null, List.of(), null, null, null, null,
-                        why.isEmpty() ? "The RADIUS servers answered " + r.getStatus() + "." : why, java.util.Map.of(), null);
-            }
-            JsonObject o = new JsonObject(text);
-            return new Check(o.getBoolean("permitted", false), o.getInteger("line", 0), o.getString("reason"),
-                    o.getString("groupsFrom"), Texts.strings(o.getJsonArray("groups")), o.getString("commandSet"),
-                    o.getString("pattern"), o.getInteger("priv-lvl"), o.getInteger("timeout"), null, java.util.Map.of(),
-                    o.getString("knownIn"));
-        } catch (ProcessingException e) {
-            return new Check(false, 0, null, null, List.of(), null, null, null, null,
-                    Answer.NO_ANSWER, java.util.Map.of(), null);
+            return new Check(false, 0, null, null, List.of(), null, null, null, null, null, fields, null);
         }
+        if (a.problem() != null || a.status() != 200) {
+            return notChecked(a.problem() != null ? a.problem()
+                    : a.error().isEmpty() ? "The RADIUS servers answered " + a.status() + "." : a.error());
+        }
+        JsonObject o = new JsonObject(a.body());
+        return new Check(o.getBoolean("permitted", false), o.getInteger("line", 0), o.getString("reason"),
+                o.getString("groupsFrom"), Texts.strings(o.getJsonArray("groups")), o.getString("commandSet"),
+                o.getString("pattern"), o.getInteger("priv-lvl"), o.getInteger("timeout"), null, java.util.Map.of(),
+                o.getString("knownIn"));
+    }
+
+    private static Check notChecked(String problem) {
+        return new Check(false, 0, null, null, List.of(), null, null, null, null, problem, java.util.Map.of(), null);
     }
 
     static Page parse(JsonObject o, Instant now) {

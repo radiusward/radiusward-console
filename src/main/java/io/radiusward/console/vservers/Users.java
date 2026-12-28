@@ -697,18 +697,7 @@ public class Users {
                     o.getString("name"));
         }
         if (status == 422) {
-            List<VirtualServerForm.Problem> out = new ArrayList<>();
-            try {
-                JsonArray list = new JsonArray(a.body());
-                for (int i = 0; i < list.size(); i++) {
-                    JsonObject p = list.getJsonObject(i);
-                    out.add(new VirtualServerForm.Problem(p.getString("field", ""),
-                            ServerWords.plain(p.getString("message", ""))));
-                }
-            } catch (RuntimeException e) {
-                out.add(new VirtualServerForm.Problem("", "The RADIUS server refused it."));
-            }
-            return new Outcome(-1, null, List.copyOf(out), false, null);
+            return new Outcome(-1, null, a.problems(), false, null);
         }
         String error = a.error();
         return switch (status) {

@@ -60,7 +60,8 @@ class SessionRefusalsTest {
         Map<String, String> said = Map.of("", Answer.NO_ANSWER, "401 {}", Answer.WRONG_COA_TOKEN, "404 {}",
                 SessionCoa.NO_COA_API, "400 {\"error\":\"expected session-key or user\"}",
                 "The RADIUS servers cannot reach one session by its key yet", "503 {\"error\":\"busy\"}",
-                "The RADIUS servers answered 503: busy", "200 not json", "The RADIUS servers' answer could not be read.");
+                "The RADIUS servers answered 503: busy", "200 not json", Answer.NOT_THEIRS,
+                "200 {broken", "The RADIUS servers' answer could not be read.");
         said.forEach((answer, words) -> {
             SessionCoa.Sent s = disconnect(answer);
             assertFalse(s.ok(), answer);

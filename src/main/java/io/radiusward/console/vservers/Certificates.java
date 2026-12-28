@@ -582,9 +582,21 @@ public class Certificates {
         return out;
     }
 
-    /** What the page shows: the rows, or why they cannot be read. */
+    /**
+     * What the page shows: the rows, or why they cannot be read; {@code usesProblem}: why it is not known which of
+     * them are in use, when it is not.
+     */
     public record Page(List<ServerRow> certificates, List<CaRow> cas, List<Server> servers, String problem,
-            Instant checkedAt) {
+            Instant checkedAt, String usesProblem) {
+
+        public Page(List<ServerRow> certificates, List<CaRow> cas, List<Server> servers, String problem,
+                Instant checkedAt) {
+            this(certificates, cas, servers, problem, checkedAt, null);
+        }
+
+        Page usesUnknown(String why) {
+            return new Page(certificates, cas, servers, problem, checkedAt, why);
+        }
 
         public boolean ok() {
             return problem == null;
@@ -675,7 +687,9 @@ public class Certificates {
                         instant(o.getString("updatedAt")), List.copyOf(contexts)));
             }
         }
-        return rows(all, servers, Instant.now(), inheriting(virtualServers, servers));
+        Page page = rows(all, servers, Instant.now(), inheriting(virtualServers, servers));
+        return loaded.problem() == null && loaded.status() == 200 ? page : page.usesUnknown(loaded.problem() != null
+                ? loaded.problem() : "The RADIUS server answered " + loaded.status() + ".");
     }
 
     /**
@@ -859,11 +873,11 @@ public class Certificates {
             return new Check(false, List.of(), List.of(), false, List.of(), a.problem());
         }
         if (a.status() == 422) {
-            return new Check(false, problems(a.body()), List.of(), false, List.of(), null);
+            return new Check(false, a.problems(), List.of(), false, List.of(), null);
         }
         if (a.status() != 200) {
             return new Check(false, List.of(), List.of(), false, List.of(), "The RADIUS server answered " + a.status()
-                    + ".");
+                    + (a.error().isEmpty() ? "." : ": " + a.error()));
         }
         JsonObject o = new JsonObject(a.body());
         List<VirtualServerForm.Problem> refusals = new ArrayList<>();
@@ -1022,21 +1036,6 @@ public class Certificates {
         return text == null || text.isEmpty() ? null : Instant.parse(text);
     }
 
-    private static List<VirtualServerForm.Problem> problems(String body) {
-        List<VirtualServerForm.Problem> out = new ArrayList<>();
-        try {
-            JsonArray list = new JsonArray(body);
-            for (int i = 0; i < list.size(); i++) {
-                JsonObject p = list.getJsonObject(i);
-                out.add(new VirtualServerForm.Problem(p.getString("field", ""),
-                        ServerWords.plain(p.getString("message", ""))));
-            }
-        } catch (RuntimeException e) {
-            out.add(new VirtualServerForm.Problem("", "The RADIUS server refused it."));
-        }
-        return List.copyOf(out);
-    }
-
     private Answer send(java.util.function.Supplier<Response> request) {
         return Answer.of(token, Answer.NO_CONFIG_TOKEN, request);
     }
@@ -1053,13 +1052,12 @@ public class Certificates {
             return new Outcome(new JsonObject(a.body()).getLong("version", 0L), List.of(), null, false);
         }
         if (status == 422) {
-            return new Outcome(-1, problems(a.body()), null, false);
+            return new Outcome(-1, a.problems(), null, false);
         }
         String error = a.error();
         return switch (status) {
             case 412 -> new Outcome(-1, List.of(), "Someone changed " + name + " while you were renewing it. Nothing"
                     + " was saved: open it again.", true);
-            case 401 -> Outcome.failed(Answer.WRONG_CONFIG_TOKEN);
             case 404 -> Outcome.failed("No such certificate.");
             case 409 -> Outcome.failed(error.isEmpty() ? "Refused." : Character.toUpperCase(error.charAt(0))
                     + ServerWords.plain(error.substring(1)) + (error.endsWith(".") ? "" : "."));

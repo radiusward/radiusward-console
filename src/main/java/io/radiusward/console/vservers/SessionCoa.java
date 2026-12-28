@@ -102,7 +102,6 @@ public class SessionCoa {
             case 404 -> new Closed(false, "That session is not open any more: it ended, or was closed already.");
             case 409 -> new Closed(false, "The cluster does not close sessions yet: it does once every member runs"
                     + " state version 13.");
-            case 401 -> new Closed(false, Answer.WRONG_COA_TOKEN);
             default -> new Closed(false, "The RADIUS servers answered " + status + ": " + error(body));
         };
         if (c.ok()) {
@@ -148,9 +147,6 @@ public class SessionCoa {
         }
         int status = came.status();
         String body = came.body();
-        if (status == 401) {
-            return new Sent(false, Answer.WRONG_COA_TOKEN, List.of(), null);
-        }
         if (status == 404) {
             return new Sent(false, NO_COA_API,
                     List.of(), null);

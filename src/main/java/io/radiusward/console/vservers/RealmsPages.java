@@ -92,6 +92,15 @@ class RealmsPages {
         return r.ok() && !r.servers().isEmpty() && r.servers().getFirst().fromDatabase() ? r.servers().getFirst() : null;
     }
 
+    /** Why {@link #one} had nothing for {@code name}: the servers could not say, or else {@code otherwise}. */
+    String why(String name, String otherwise) {
+        if (name == null || name.isBlank()) {
+            return otherwise;
+        }
+        VirtualServers.Reading r = servers.one(name);
+        return r.ok() || VirtualServers.NONE_SUCH.equals(r.problem()) ? otherwise : r.problem();
+    }
+
     static jakarta.ws.rs.core.Response to(String done, String selected) {
         return to(done, selected, null);
     }
@@ -140,7 +149,20 @@ class RealmsPages {
     }
 
     static String refusal(VirtualServerWrites.Outcome o, String vs) {
-        return o.conflict() ? vs + " was changed meanwhile: look again, then try once more" : o.message();
+        return o.conflict() ? vs + " was changed meanwhile: look again, then try once more" : o.why();
+    }
+
+    /**
+     * A form's problems by its fields ({@code fieldOf}: the field of a setting), and under {@code ""} what no field of
+     * it is about, named by its setting.
+     */
+    static java.util.Map<String, String> refused(VirtualServerWrites.Outcome o,
+            java.util.function.UnaryOperator<String> fieldOf) {
+        return byField(o.bySetting().stream().map(p -> {
+            String field = fieldOf.apply(p.field());
+            return new VirtualServerForm.Problem(field, (field.isEmpty() && !p.field().isEmpty() ? p.field() + ": " : "")
+                    + p.message());
+        }).toList());
     }
 
     /** The virtual servers a realm can be added to: those of the database. */

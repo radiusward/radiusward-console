@@ -4,6 +4,9 @@
  */
 package io.radiusward.console.vservers;
 
+import io.vertx.core.json.JsonArray;
+import java.util.List;
+import java.util.ArrayList;
 import io.vertx.core.json.JsonObject;
 import jakarta.ws.rs.ProcessingException;
 import jakarta.ws.rs.core.Response;
@@ -33,16 +36,32 @@ record Answer(int status, String body, String problem, boolean unsure) {
     static final String WRONG_COA_TOKEN = "The RADIUS server refused the token: RADIUSWARD_COA_API_TOKEN must be the"
             + " servers' coa.api.token.";
 
+    static final String NOT_THEIRS = "What answers at the RADIUS servers' address is not their management API: look at"
+            + " the address in Settings → Connections, and for a proxy in front of it.";
+
     /** Sends {@code request} when the console has the {@code token} it needs, else says {@code noToken}. */
     static Answer of(Optional<String> token, String noToken, Supplier<Response> request) {
         if (token.isEmpty() || token.get().isBlank()) {
             return new Answer(0, "", noToken, false);
         }
         try (Response r = request.get()) {
-            return new Answer(r.getStatus(), r.hasEntity() ? r.readEntity(String.class) : "", null, false);
+            String body = r.hasEntity() ? r.readEntity(String.class) : "";
+            if (r.getStatus() == 401) { // the same for every request until the console has the right one
+                return new Answer(401, body, noToken.equals(NO_COA_TOKEN) ? WRONG_COA_TOKEN : WRONG_CONFIG_TOKEN, false);
+            }
+            if (r.getStatus() == 200 && !json(body)) {
+                return new Answer(200, "", NOT_THEIRS, false);
+            }
+            return new Answer(r.getStatus(), body, null, false);
         } catch (ProcessingException e) {
             return new Answer(0, "", NO_ANSWER, !neverSent(e));
         }
+    }
+
+    /** Whether {@code body} can be the servers' answer: JSON; they never answer 200 with nothing. */
+    private static boolean json(String body) {
+        String b = body.stripLeading();
+        return b.startsWith("{") || b.startsWith("[");
     }
 
     private static boolean neverSent(Throwable e) {
@@ -72,5 +91,20 @@ record Answer(int status, String body, String problem, boolean unsure) {
         } catch (RuntimeException e) {
             return "";
         }
+    }
+
+    /** What a 422 finds wrong, by the setting's name; one problem without a name when it cannot be read or is empty. */
+    List<VirtualServerForm.Problem> problems() {
+        List<VirtualServerForm.Problem> out = new ArrayList<>();
+        try {
+            for (Object x : new JsonArray(body)) {
+                JsonObject p = (JsonObject) x;
+                out.add(new VirtualServerForm.Problem(p.getString("field", ""), ServerWords.plain(p.getString("message", ""))));
+            }
+        } catch (RuntimeException e) {
+            out.clear();
+        }
+        return out.isEmpty() ? List.of(new VirtualServerForm.Problem("", "The RADIUS server refused it."))
+                : List.copyOf(out);
     }
 }

@@ -346,13 +346,13 @@ public record VirtualServerForm(
         }
         boolean anotherTransport = !radsecPort.isEmpty() || !dtlsPort.isEmpty() || !tcpAuthPort.isEmpty() || !tacacsTlsPort.isEmpty()
                 || !tacacsPlainPort.isEmpty();
-        if (accountingPort.isEmpty() && !anotherTransport) {
+        if (accountingPort.isEmpty() && !authPort.isEmpty()) { // ticked, with one of its ports
+            problems.add(new Problem("authPort", "RADIUS over UDP has both ports or neither"));
+        } else if (accountingPort.isEmpty() && !anotherTransport) {
             problems.add(new Problem("transports", "tick at least one: RADIUS over UDP, or another its devices use"));
         } else if (accountingPort.isEmpty() && catchAll()) {
             problems.add(new Problem("transports", "a catch-all is RADIUS over UDP: tick it, or choose individual NAS"
                     + " clients"));
-        } else if (accountingPort.isEmpty() && !authPort.isEmpty()) {
-            problems.add(new Problem("authPort", "RADIUS over UDP has both ports or neither"));
         }
         Map<Integer, String> seen = new LinkedHashMap<>();
         for (Field f : FIELDS) {

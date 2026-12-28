@@ -126,6 +126,9 @@ public class Traces {
             if (r.getStatus() == 404) {
                 return new Reading(List.of(), 0, "The RADIUS servers have no trace API: set trace.api.token on them.");
             }
+            if (r.getStatus() != 200) { // not "none running"
+                return new Reading(List.of(), 0, "The RADIUS servers answered " + r.getStatus() + ".");
+            }
             JsonObject o = new JsonObject(r.readEntity(String.class));
             List<Running> out = new ArrayList<>();
             JsonArray a = o.getJsonArray("conditions", new JsonArray());

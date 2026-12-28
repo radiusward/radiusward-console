@@ -11,6 +11,9 @@ import io.radiusward.console.session.SessionMechanism;
 import jakarta.enterprise.context.RequestScoped;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.NotFoundException;
+import jakarta.ws.rs.WebApplicationException;
+import jakarta.ws.rs.core.Response;
+import java.net.URI;
 import java.util.List;
 import java.util.regex.Pattern;
 
@@ -29,11 +32,19 @@ class VirtualServerLookup {
     /** A virtual server that exists (its NAS clients' pages); 404 otherwise. */
     VirtualServers.VirtualServer existing(String name) {
         checked(name);
+        return read(name);
+    }
+
+    /** Gone is a 404; when nobody could say, the list, which tells why. */
+    private VirtualServers.VirtualServer read(String name) {
         VirtualServers.Reading reading = servers.one(name);
-        if (!reading.ok()) {
+        if (reading.ok()) {
+            return reading.servers().getFirst();
+        }
+        if (VirtualServers.NONE_SUCH.equals(reading.problem())) {
             throw new NotFoundException();
         }
-        return reading.servers().getFirst();
+        throw new WebApplicationException(Response.seeOther(URI.create("/vservers")).build());
     }
 
     /** The field's problem when the password was wrong; none when it was not typed yet: the form asks for it. */
@@ -49,11 +60,7 @@ class VirtualServerLookup {
     /** A virtual server the console may change: one of the configuration database, all of whose settings it sees. */
     VirtualServers.VirtualServer editable(String name) {
         checked(name);
-        VirtualServers.Reading reading = servers.one(name);
-        if (!reading.ok()) {
-            throw new NotFoundException();
-        }
-        VirtualServers.VirtualServer v = reading.servers().getFirst();
+        VirtualServers.VirtualServer v = read(name);
         if (!v.fromDatabase() || v.hasHiddenSettings()) {
             throw new NotFoundException(); // the page offers no Edit or Delete for these
         }
