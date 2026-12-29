@@ -48,7 +48,7 @@ public final class RecentChanges {
         public String link(ZoneId zone) {
             String tab = AuditResource.TABS.stream().filter(t -> t.kinds().contains(kind)).findFirst()
                     .map(AuditResource.Tab::key).orElse("");
-            return "/audit?who=" + URLEncoder.encode(who, StandardCharsets.UTF_8) + "&kind=" + tab + "&from="
+            return "/audit?who=" + URLEncoder.encode(who, StandardCharsets.UTF_8) + "&kind=" + tab + "&period=range&from="
                     + since.atZone(zone).format(MINUTE) + "&to=" + at.atZone(zone).format(MINUTE);
         }
     }

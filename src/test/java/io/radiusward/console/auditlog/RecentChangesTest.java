@@ -64,7 +64,7 @@ class RecentChangesTest {
         add("ada", AuditEntry.Kind.DELETE, "device", "02abcd040002", "Deleted device 02abcd040002 of store staff");
         RecentChanges.Change bulk = RecentChanges.read(audit, null, 5).getFirst();
         assertEquals("Deleted 2 devices", bulk.sentence());
-        assertEquals("/audit?who=ada&kind=deletes&from=2026-12-28T11:01&to=2026-12-28T11:02",
+        assertEquals("/audit?who=ada&kind=deletes&period=range&from=2026-12-28T11:01&to=2026-12-28T11:02",
                 bulk.link(java.time.ZoneId.of("Europe/Berlin")));
     }
 
