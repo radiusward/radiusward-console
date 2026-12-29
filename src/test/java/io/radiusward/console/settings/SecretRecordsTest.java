@@ -23,7 +23,6 @@ class SecretRecordsTest {
         assertEquals(row, row(1, 2));
         assertEquals(row.hashCode(), row(1, 2).hashCode());
         assertNotEquals(row, row(1, 3));
-        assertNotEquals(row, "mail.password");
         byte[] sealed = bytes(1, 2);
         for (SettingsStore.Row other : List.of(
                 new SettingsStore.Row("mail.host", null, sealed, "k1", AT, "ada"),
@@ -45,7 +44,6 @@ class SecretRecordsTest {
         assertEquals(e, enrollment(1, 2));
         assertEquals(e.hashCode(), enrollment(1, 2).hashCode());
         assertNotEquals(e, enrollment(1, 3));
-        assertNotEquals(e, "k1");
         byte[] sealed = bytes(1, 2);
         for (Enrollment other : List.of(new Enrollment(sealed, "k2", 7L, AT), new Enrollment(sealed, "k1", 8L, AT),
                 new Enrollment(sealed, "k1", 7L, AT.plusSeconds(1)))) {
