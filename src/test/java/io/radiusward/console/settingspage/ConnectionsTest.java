@@ -47,6 +47,9 @@ class ConnectionsTest {
         } finally {
             api.stop(0);
         }
+        Thread.currentThread().interrupt();
+        assertEquals("bad", serverAt(url).serverApi().state());
+        assertTrue(Thread.interrupted(), "the console being stopped is not forgotten");
         Connections.Check gone = serverAt(url).serverApi();
         assertEquals("bad connection refused: nothing listens there", gone.state() + " " + gone.detail());
         assertEquals("bad", serverAt("not a url").serverApi().state(), "a typing mistake is said, not thrown");

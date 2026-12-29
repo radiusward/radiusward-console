@@ -112,15 +112,21 @@ public final class JdbcAuditLog implements AuditLog {
 
     private PreparedStatement prepare(Connection c, String sql, List<Object> params) throws SQLException {
         PreparedStatement ps = c.prepareStatement(sql);
-        for (int i = 0; i < params.size(); i++) {
-            Object v = params.get(i);
-            if (v instanceof String[] array) {
-                ps.setArray(i + 1, c.createArrayOf("text", array));
-            } else {
-                ps.setObject(i + 1, v);
+        try {
+            for (int i = 0; i < params.size(); i++) {
+                Object v = params.get(i);
+                if (v instanceof String[] array) {
+                    ps.setArray(i + 1, c.createArrayOf("text", array));
+                } else {
+                    ps.setObject(i + 1, v);
+                }
+            }
+            return ps;
+        } catch (SQLException | RuntimeException e) {
+            try (ps) { // a value it does not take: the caller never gets the statement to close it
+                throw e;
             }
         }
-        return ps;
     }
 
     @Override

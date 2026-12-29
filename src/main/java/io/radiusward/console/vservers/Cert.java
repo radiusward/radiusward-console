@@ -144,7 +144,7 @@ public record Cert(String subject, String issuer, List<String> names, String key
     }
 
     static String commonName(String subject) {
-        for (String part : subject.split(",(?=(?:[^\"]*\"[^\"]*\")*[^\"]*$)")) {
+        for (String part : subject.split(",(?=(?:[^\"]*+\"[^\"]*+\")*+[^\"]*+$)")) {
             String p = part.trim();
             if (p.regionMatches(true, 0, "CN=", 0, 3)) {
                 return p.substring(3);

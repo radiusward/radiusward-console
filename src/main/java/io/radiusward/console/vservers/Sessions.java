@@ -28,6 +28,7 @@ import java.util.UUID;
  * Read-only: ending one goes through the servers' CoA API ({@link Realms#disconnectSession}).
  */
 @ApplicationScoped
+@SuppressWarnings("java:S2077") // the SQL is put together from fixed text, every value is a parameter: SqlTextTest
 public class Sessions {
 
     static final int PAGE = 50;

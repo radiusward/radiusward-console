@@ -27,6 +27,7 @@ import java.util.UUID;
  * with its attributes, and the cards above the list. Read-only.
  */
 @ApplicationScoped
+@SuppressWarnings("java:S2077") // the SQL is put together from fixed text, every value is a parameter: SqlTextTest
 public class AccountingRecords {
 
     /** Records a page: each row is two lines high, so fewer than the other tabs' to stay scannable. */

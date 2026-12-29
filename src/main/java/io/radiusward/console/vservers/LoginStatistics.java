@@ -17,6 +17,7 @@ import java.util.Locale;
 import java.util.Map;
 
 /** What the Login log counts beside its rows: the tiles, the strip over time and the summary of the rejects. */
+@SuppressWarnings("java:S2077") // the SQL is put together from fixed text, every value is a parameter: SqlTextTest
 public final class LoginStatistics {
 
     private LoginStatistics() {}

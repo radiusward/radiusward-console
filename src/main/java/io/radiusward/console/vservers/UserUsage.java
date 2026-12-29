@@ -28,6 +28,7 @@ import java.util.Map;
  * are over, from the console's kept sums. Read-only.
  */
 @ApplicationScoped
+@SuppressWarnings("java:S2077") // the SQL is put together from fixed text, every value is a parameter: SqlTextTest
 public class UserUsage {
 
     static final int PAGE = 100;
@@ -286,15 +287,15 @@ public class UserUsage {
         List<io.radiusward.console.usage.UsageMonths.Row> rows = cached.rows();
         StringBuilder parts = new StringBuilder("SELECT * FROM unnest(?::text[], ?::text[], ?::bigint[], ?::bigint[],"
                 + " ?::bigint[], ?::bigint[]) AS c (user_name, virtual_server, n, sec, down, up)");
-        args.add(new SqlArgs.SqlArray("text", rows.stream().map(io.radiusward.console.usage.UsageMonths.Row::user).toArray()));
+        args.add(new SqlArgs.SqlArray("text", rows.stream().map(io.radiusward.console.usage.UsageMonths.Row::user).toList()));
         args.add(new SqlArgs.SqlArray("text", rows.stream().map(io.radiusward.console.usage.UsageMonths.Row::virtualServer)
-                .toArray()));
+                .toList()));
         args.add(new SqlArgs.SqlArray("bigint", rows.stream().map(io.radiusward.console.usage.UsageMonths.Row::sessions)
-                .toArray()));
+                .toList()));
         args.add(new SqlArgs.SqlArray("bigint", rows.stream().map(io.radiusward.console.usage.UsageMonths.Row::seconds)
-                .toArray()));
-        args.add(new SqlArgs.SqlArray("bigint", rows.stream().map(io.radiusward.console.usage.UsageMonths.Row::down).toArray()));
-        args.add(new SqlArgs.SqlArray("bigint", rows.stream().map(io.radiusward.console.usage.UsageMonths.Row::up).toArray()));
+                .toList()));
+        args.add(new SqlArgs.SqlArray("bigint", rows.stream().map(io.radiusward.console.usage.UsageMonths.Row::down).toList()));
+        args.add(new SqlArgs.SqlArray("bigint", rows.stream().map(io.radiusward.console.usage.UsageMonths.Row::up).toList()));
         // the months not summed yet (this one, mostly): from their sessions
         for (Instant m = monthsFrom; m.isBefore(monthsTo);
                 m = m.atZone(java.time.ZoneOffset.UTC).plusMonths(1).toInstant()) {

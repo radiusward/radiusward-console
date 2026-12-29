@@ -57,6 +57,7 @@ class CertificateWordsTest {
         assertEquals("AA", expiring(1).shortSha256());
         assertEquals("a name without CN", Cert.commonName("a name without CN"));
         assertEquals("\"X, Y\"", Cert.commonName("O=\"A, CN=no\", CN=\"X, Y\""), "a comma inside quotes");
+        assertEquals("x", Cert.commonName("CN=x" + ",O=\"a\"".repeat(3_000)), "a long name overflowed the stack");
     }
 
     private static LoadedServer.Context context(int server, String sha, String error, String revocation, boolean soft,

@@ -25,6 +25,7 @@ import java.util.Map;
  * command authorizations are on the TACACS+ page, not here.
  */
 @ApplicationScoped
+@SuppressWarnings("java:S2077") // the SQL is put together from fixed text, every value is a parameter: SqlTextTest
 public class LoginLog {
 
     /** At most this many rows a page. */

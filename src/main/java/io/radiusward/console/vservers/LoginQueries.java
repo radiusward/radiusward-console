@@ -17,6 +17,7 @@ import java.util.Locale;
 import java.util.Map;
 
 /** The rows of the authentication log: logins, repeats grouped, how many there are, and a filter's choices. */
+@SuppressWarnings("java:S2077") // the SQL is put together from fixed text, every value is a parameter: SqlTextTest
 public final class LoginQueries {
 
     private LoginQueries() {}

@@ -72,7 +72,7 @@ public class SelectedUsersResource {
 
     /** The list's search, filters and sort order, as its addresses carry them. */
     private static final java.util.regex.Pattern KEEP =
-            java.util.regex.Pattern.compile("(?:&(?:q|group|show|sort)=[A-Za-z0-9%+._*-]*)*");
+            java.util.regex.Pattern.compile("(?:&(?:q|group|show|sort)=[A-Za-z0-9%+._*-]*+)*+");
 
     private TemplateInstance base(Users.Store store, String action, MultivaluedMap<String, String> f, List<Done> done) {
         String keep = Bulk.kept(f, "keep", KEEP);

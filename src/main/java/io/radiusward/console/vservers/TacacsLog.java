@@ -29,6 +29,7 @@ import java.util.Map;
  * authentication log ({@code auth_log}, its {@code protocol} and {@code command} columns).
  */
 @ApplicationScoped
+@SuppressWarnings("java:S2077") // the SQL is put together from fixed text, every value is a parameter: SqlTextTest
 public class TacacsLog {
 
     @Inject

@@ -28,6 +28,7 @@ import java.util.stream.Collectors;
  * 0052, amended), read-only: an EAP conversation's rounds as one login, found by its last round.
  */
 @ApplicationScoped
+@SuppressWarnings("java:S2077") // the SQL is put together from fixed text, every value is a parameter: SqlTextTest
 public class TraceLog {
 
     static final int PAGE = 50;
