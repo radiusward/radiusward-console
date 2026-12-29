@@ -24,4 +24,21 @@ public final class MacText {
         String pairs = hex.replaceAll("(..)(?!$)", "$1:");
         return List.of(hex, pairs, pairs.replace(':', '-'), hex.replaceAll("(....)(?!$)", "$1."));
     }
+
+    private static final java.util.regex.Pattern NAMED =
+            java.util.regex.Pattern.compile("\\b(device|user) ([0-9A-Fa-f]{12})(?![0-9A-Za-z])");
+
+    /** {@code text} with the MAC of each "device …" or "user …" in it written with its colons, as the pages show it. */
+    public static String shown(String text) {
+        return text == null ? null : NAMED.matcher(text).replaceAll(m -> m.group(1) + " " + colons(m.group(2)));
+    }
+
+    /** A name as the pages show it: 12 hex digits as a MAC with its colons, any other as it is. */
+    public static String name(String name) {
+        return name != null && name.matches("[0-9A-Fa-f]{12}") ? colons(name) : name;
+    }
+
+    private static String colons(String hex) {
+        return hex.toLowerCase(java.util.Locale.ROOT).replaceAll("(..)(?!$)", "$1:");
+    }
 }

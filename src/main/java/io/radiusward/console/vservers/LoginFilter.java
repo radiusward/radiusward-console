@@ -123,6 +123,7 @@ public record LoginFilter(String q, String vs, String nas, String kind, String r
         return switch (window) {
             case "7d" -> "the 7 days before";
             case "hour" -> "the hour before";
+            case "today" -> "by this time yesterday";
             default -> "the same time before";
         };
     }

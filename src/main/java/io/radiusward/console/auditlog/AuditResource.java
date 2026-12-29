@@ -8,6 +8,7 @@ import io.quarkus.qute.Location;
 import io.quarkus.qute.Template;
 import io.quarkus.qute.TemplateInstance;
 import io.quarkus.security.identity.SecurityIdentity;
+import io.radiusward.console.MacText;
 import io.radiusward.console.audit.AuditEntry;
 import io.radiusward.console.audit.AuditLog;
 import io.radiusward.console.common.Roles;
@@ -565,8 +566,8 @@ public class AuditResource {
         AuditEntry e = s.entry();
         boolean muted = e.actor() == null || AuditLog.Query.SYSTEM.equals(e.actor());
         return new Row(s.id(), e.at().atZone(viewer.zone()).format(ROW_DAY), e.at().atZone(viewer.zone()).format(ROW_TIME), e.actor() == null ? "— failed sign-in" : e.actor(), muted,
-                e.actorAddress() == null ? "" : e.actorAddress(), e.kind().column(), kindClass(e.kind()), e.sentence(),
-                selected != null && selected == s.id(), header, e.objectId() == null ? "" : e.objectId(),
+                e.actorAddress() == null ? "" : e.actorAddress(), e.kind().column(), kindClass(e.kind()), MacText.shown(e.sentence()),
+                selected != null && selected == s.id(), header, e.objectId() == null ? "" : MacText.name(e.objectId()),
                 "operator".equals(e.objectType()) && e.objectId() != null && users.find(e.objectId()).isPresent()
                         ? "/team?selected=" + e.objectId() : objectLink(e), confirmed,
                 e.objectId() != null && existing != null && objectLink(e) != null && !existing.exists(e));
@@ -601,7 +602,7 @@ public class AuditResource {
         String esc = java.net.URLEncoder.encode(e.objectId() == null ? "" : e.objectId(), StandardCharsets.UTF_8);
         AuditLog.Stored undone = undoneBy(s);
         List<Detail> details = details(e.details());
-        return new Panel(s.id(), e.sentence(), e.kind().column(), kindClass(e.kind()),
+        return new Panel(s.id(), MacText.shown(e.sentence()), e.kind().column(), kindClass(e.kind()),
                 e.actor() == null ? "— failed sign-in" : e.actor(), member(e.actor()), e.actorAddress(), full(e), named(e),
                 opened(e, esc), e.area(), details, details.stream().anyMatch(d -> d.before() != null),
                 "/audit?who=" + (e.actor() == null ? AuditLog.Query.FAILED : e.actor()),
@@ -627,7 +628,7 @@ public class AuditResource {
             return "—";
         }
         return "operator".equals(e.objectType()) ? "member " + e.objectId() + state(e.objectId())
-                : (e.objectType() == null ? "" : e.objectType() + " ") + e.objectId();
+                : (e.objectType() == null ? "" : e.objectType() + " ") + MacText.name(e.objectId());
     }
 
     /** Where what it is about is opened: its page, or its history when it is gone; null when it has none. */

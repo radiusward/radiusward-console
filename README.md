@@ -6,6 +6,25 @@ navigation, and builds in the modules: [analytics](https://github.com/radiusward
 
 Built with Quarkus, Qute templates and htmx, rendered on the server.
 
+## Overview
+
+The first page gathers what the others know, refreshed every ten seconds until you press Pause:
+
+- **Needs attention:** certificates about to expire or not loaded, home servers that do not answer, ports that do not
+  listen, NAS clients that are silent, refused or log in without Message-Authenticator, unknown addresses, lost Stops,
+  sinks that are behind, TACACS+ rules that differ between the servers. The critical ones come first. What could not be
+  read is named as not checked. Everyone sees the list; only admins get the buttons that change something.
+- **Health line:** each part with how it fares: how many RADIUS servers report, home servers answer, whether the exports
+  are up to date.
+- **The time buttons** (last hour, today, 7 days) apply to every login figure on the page: the tiles with the time before
+  to compare, logins over time, by kind, why they were rejected, and the virtual servers, the busiest first. Sessions and
+  requests a second are always now.
+- **What the team changed**, from the audit log, for admins; everyone else sees their own changes. Logins, password
+  confirmations and tests are left out, and a bulk action is one line ("Deleted 12 devices").
+
+A reading is shared by all open pages for some seconds, so more people looking does not mean more questions to the
+RADIUS servers or the database.
+
 ## Logins and sessions
 
 Each login is a session in PostgreSQL; the cookie holds only its random token (HttpOnly, SameSite=Lax, HTTPS only),

@@ -84,6 +84,11 @@ public class VirtualServerAccounting {
             return loginsHour == 0 ? "" : Math.round(100.0 * rejectedHour / loginsHour) + " % rejected";
         }
 
+        /** {@code 53 %}; empty without logins. */
+        public String rejectedShare() {
+            return loginsHour == 0 ? "" : Math.round(100.0 * rejectedHour / loginsHour) + " %";
+        }
+
         /** A reject rate worth a look: a quarter or more of at least ten logins. */
         public boolean rejectsHigh() {
             return loginsHour >= 10 && rejectedHour * 4 >= loginsHour;
@@ -273,7 +278,7 @@ public class VirtualServerAccounting {
             if (TacacsLog.exists(c, "auth_log")) {
                 try (PreparedStatement st = c.prepareStatement("SELECT virtual_server, count(*),"
                         + " count(*) FILTER (WHERE reply <> 'Access-Accept') FROM auth_log"
-                        + " WHERE authdate >= ? GROUP BY virtual_server")) {
+                        + " WHERE " + LoginColumns.of(c).logins() + " AND authdate >= ? GROUP BY virtual_server")) {
                     st.setQueryTimeout(10);
                     st.setTimestamp(1, Timestamp.from(Instant.now().minusSeconds(3600)));
                     try (ResultSet r = st.executeQuery()) {

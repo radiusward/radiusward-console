@@ -1,0 +1,6 @@
+<div class="ov-item">
+  <span class="ov-sign ov-sign-{a.severity.tone}" role="img" aria-label="{a.severity.word}" title="{a.severity.word}">{a.severity.sign}</span>
+  <div class="ov-what"><div class="ov-title">{a.title}</div><div class="muted ov-detail">{a.detail}</div>
+  {#if a.how}<details class="ov-how" data-keep="{a.title}"><summary>How to fix</summary><textarea id="how-{a.key}" class="mono" readonly rows="{a.howLines}" aria-label="Lines for the servers' configuration file">{a.how}</textarea><div><button type="button" class="btn small" data-copy="how-{a.key}">Copy</button>{#if admin} <a class="btn small" href="/nas">Check NAS clients →</a>{/if}</div></details>{/if}</div>
+  {#if a.button(admin)}<a class="btn small" href="{a.href}">{a.button(admin)}</a>{/if}
+</div>

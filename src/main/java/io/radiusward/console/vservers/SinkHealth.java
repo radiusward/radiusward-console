@@ -33,6 +33,8 @@ public class SinkHealth {
     @Inject
     AccountingDatabase db;
 
+    static final String NO_CLUSTER = "The cluster does not answer the RADIUS servers: they cannot say how the sinks fare.";
+
     /** A sink as the cluster keeps it. */
     public record Sink(String name, boolean required, boolean detached, boolean resync, long behindBytes,
             boolean caughtUp, boolean leaseHeld) {
@@ -96,6 +98,11 @@ public class SinkHealth {
     /** The sinks (empty with {@code problem} when the servers do not say), and what each PostgreSQL sink keeps. */
     public record Health(List<Sink> sinks, String problem, List<Kept> kept, String keptProblem) {
 
+        /** The RADIUS servers answer the console, but the cluster does not answer them. */
+        public boolean clusterSilent() {
+            return NO_CLUSTER.equals(problem);
+        }
+
         public boolean anyHoldsBack() {
             return sinks.stream().anyMatch(Sink::holdsBack);
         }
@@ -111,6 +118,8 @@ public class SinkHealth {
         try (Response r = api.sinks()) {
             if (r.getStatus() == 404) {
                 problem = "The RADIUS servers are from before GET /sinks: they do not say how the sinks fare.";
+            } else if (r.getStatus() == 503) {
+                problem = NO_CLUSTER;
             } else if (r.getStatus() != 200) {
                 problem = "The RADIUS servers did not say how the sinks fare (" + r.getStatus() + ").";
             } else {

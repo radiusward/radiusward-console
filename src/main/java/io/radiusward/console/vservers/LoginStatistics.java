@@ -83,9 +83,11 @@ public final class LoginStatistics {
         long rejected;
         long before;
         long loginsBefore;
-        List<Object> args = new ArrayList<>(List.of(Timestamp.from(since), Timestamp.from(since), Timestamp.from(since),
-                Timestamp.from(since)));
-        String where = LoginWhere.where(cols, rows, since.minus(span), until, args);
+        // today with yesterday until this time: the hours just before midnight say nothing about a morning
+        Duration back = f.window().equals("today") ? Duration.ofDays(1) : span;
+        Timestamp beforeEnd = Timestamp.from(until.minus(back).isAfter(since) ? since : until.minus(back));
+        List<Object> args = new ArrayList<>(List.of(Timestamp.from(since), Timestamp.from(since), beforeEnd, beforeEnd));
+        String where = LoginWhere.where(cols, rows, since.minus(back), until, args);
         try (PreparedStatement st = c.prepareStatement("SELECT count(*) FILTER (WHERE authdate >= ?),"
                 + " count(*) FILTER (WHERE authdate >= ? AND reply = 'Access-Reject'),"
                 + " count(*) FILTER (WHERE authdate < ? AND reply = 'Access-Reject'),"
@@ -146,11 +148,6 @@ public final class LoginStatistics {
 
     /** The strip: its bars, oldest first, and the largest bar's total, which a bar's height is measured against. */
     public record Strip(List<Bar> bars, long max) {
-
-        /** A bar's height in the strip's 30 units, at least 4 when it has any: a few rejects are still seen. */
-        public long height(long n) {
-            return n == 0 || max == 0 ? 0 : Math.max(4, Math.round(30.0 * n / max));
-        }
 
         public boolean isEmpty() {
             return max == 0;

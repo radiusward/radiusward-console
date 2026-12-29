@@ -57,6 +57,15 @@ class VirtualServersTest {
     }
 
     @Test
+    void oneNumberOverUdpAndTcpIsTwoCounters() {
+        VirtualServers v = reader("t", () -> "{\"virtualServers\":[{\"name\":\"default\",\"ports\":["
+                + "{\"socket\":\"accounting\",\"transport\":\"udp\",\"port\":1813,\"requests\":33},"
+                + "{\"socket\":\"accounting\",\"transport\":\"tcp\",\"port\":1813}],\"nas\":[]}]}");
+        v.all();
+        assertEquals("0.0", v.all().servers().getFirst().rate());
+    }
+
+    @Test
     void ratesComeFromTwoReadingsAndAreFormattedForPeople() {
         long[] requests = {100};
         VirtualServers v = reader("t", () -> "{\"virtualServers\":[{\"name\":\"default\",\"host\":\"::\",\"ports\":"

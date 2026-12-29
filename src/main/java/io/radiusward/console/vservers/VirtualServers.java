@@ -571,13 +571,15 @@ public class VirtualServers {
             String socket = port.getString("socket");
             int number = port.getInteger("port", -1);
             long requests = port.getLong("requests", 0L);
-            Sample before = last.put(name + "/" + socket + "/" + number, new Sample(requests, now));
+            String transport = port.getString("transport", "udp");
+            // with its transport: accounting over UDP and over TCP may share a number, each with its own count
+            Sample before = last.put(name + "/" + socket + "/" + transport + "/" + number, new Sample(requests, now));
             double rate = Double.NaN; // a restarted server counts from zero again: no rate then either
             if (before != null && now - before.nanos() < RATE_WINDOW.toNanos() && now > before.nanos()
                     && requests >= before.requests()) {
                 rate = (requests - before.requests()) / ((now - before.nanos()) / 1e9);
             }
-            ports.add(new Port(socket, port.getString("transport", "udp"), number, port.getString("state", "unknown"),
+            ports.add(new Port(socket, transport, number, port.getString("state", "unknown"),
                     requests, rate, port.getString("error"), port.getInteger("connections", 0),
                     Texts.strings(port.getJsonArray("trustedCas"))));
         }
