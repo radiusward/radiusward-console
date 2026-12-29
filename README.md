@@ -1,5 +1,15 @@
 # radiusward-console
 
+[![CI](https://github.com/radiusward/radiusward-console/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/radiusward/radiusward-console/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/radiusward/radiusward-console/actions/workflows/github-code-scanning/codeql/badge.svg)](https://github.com/radiusward/radiusward-console/security/code-scanning)
+[![Tests](https://img.shields.io/endpoint?url=https://radiusward.github.io/radiusward-console/badge.json)](https://radiusward.github.io/radiusward-console/)
+[![Quality Gate](https://sonarcloud.io/api/project_badges/measure?project=radiusward_radiusward-console&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=radiusward_radiusward-console)
+[![Coverage](https://sonarcloud.io/api/project_badges/measure?project=radiusward_radiusward-console&metric=coverage)](https://sonarcloud.io/component_measures?id=radiusward_radiusward-console&metric=coverage)
+[![Maintainability](https://sonarcloud.io/api/project_badges/measure?project=radiusward_radiusward-console&metric=sqale_rating)](https://sonarcloud.io/project/overview?id=radiusward_radiusward-console)
+[![Java](https://img.shields.io/badge/dynamic/xml?url=https%3A%2F%2Fraw.githubusercontent.com%2Fradiusward%2Fradiusward-console%2Fmain%2Fpom.xml&query=%2F%2F%2A%5Blocal-name%28%29%3D%27maven.compiler.release%27%5D&label=Java&color=blue)](pom.xml)
+[![Quarkus](https://img.shields.io/badge/dynamic/xml?url=https%3A%2F%2Fraw.githubusercontent.com%2Fradiusward%2Fradiusward-console%2Fmain%2Fpom.xml&query=%2F%2F%2A%5Blocal-name%28%29%3D%27quarkus.platform.version%27%5D&label=Quarkus&color=blue)](pom.xml)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+
 The radiusward Admin Console: a web application for the operators of a
 [radiusward](https://github.com/radiusward/radiusward-server) cluster. It holds the login, the page shell and
 navigation, and builds in the modules: [analytics](https://github.com/radiusward/radiusward-analytics) today.
@@ -562,11 +572,16 @@ CONSOLE_TEST_DB_URL=jdbc:postgresql://localhost:5433/console CONSOLE_TEST_DB_USE
 CONSOLE_TEST_DB_PASSWORD=... ./mvnw verify
 ```
 
-CI (`.github/workflows/ci.yml`) runs all of them on every push to `main` and every pull request, against a PostgreSQL 17
-of its own, and fails when the tests cover less than `coverage.lines` or `coverage.branches` in `pom.xml`: raise these
-when the tests cover more, never lower them. It installs both libraries from their `main` branches, or from a branch
-named like the console's while that has commits `main` does not, so a change across repositories is tested together
-(`scripts/library.sh`).
+CI (`.github/workflows/ci.yml`) runs the tests, with their coverage and in a browser, on every push to `main` and every
+pull request, against a PostgreSQL 17 of its own, with CodeQL and SonarQube Cloud
+([dashboard](https://sonarcloud.io/project/overview?id=radiusward_radiusward-console)) beside it. After each merge it
+publishes the [test report](https://radiusward.github.io/radiusward-console/) with the history of the last 30 runs;
+`scripts/test-report.sh` builds the same report locally.
+
+## Contributing
+
+[CONTRIBUTING.md](CONTRIBUTING.md) says how to set up, which rules a change follows and how to send it.
+Report security problems privately: [SECURITY.md](SECURITY.md).
 
 ## License
 

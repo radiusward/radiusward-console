@@ -34,6 +34,8 @@ jobs:
       CONSOLE_TEST_DB_PASSWORD: console-ci
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # Sonar needs the history to tell new code from old
       # the libraries it is built with: their main branches, or a branch of this one's name with something new
       - name: Check out radiusward-console-common and radiusward-analytics
         env:
@@ -51,7 +53,12 @@ jobs:
           (cd .deps/console-common && ./mvnw -B -q install -DskipTests)
           (cd .deps/analytics && ./mvnw -B -q install -DskipTests)
       - name: Build and test, with coverage
-        run: ./mvnw -B -Pcoverage verify
+        env:
+          # SonarQube Cloud analysis when the token is there (not for pull requests from forks or Dependabot)
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: |
+          if [ -n "$SONAR_TOKEN" ]; then SONAR=sonar:sonar; else SONAR=; fi
+          ./mvnw -B -Pcoverage verify $SONAR
       - name: Coverage in the run's summary
         if: ${{ !cancelled() }}
         run: |
@@ -81,3 +88,45 @@ jobs:
           name: test-reports
           path: target/surefire-reports/
           if-no-files-found: ignore
+      - name: Keep the test results for the published report
+        if: ${{ !cancelled() && github.event_name == 'push' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-results
+          path: target/surefire-reports/TEST-*.xml
+          retention-days: 7
+
+  # The published test report, from main only: also after a failed test, so the report and its badge show it
+  report:
+    name: publish the test report
+    needs: verify
+    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: write
+      id-token: write # deploy-pages
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: test-results
+          path: results
+      - name: Generate the report and the badge
+        env:
+          SITE_URL: https://radiusward.github.io/radiusward-console
+          REPORT_COMMIT: ${{ github.sha }}
+          REPORT_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: scripts/test-report.sh results site
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v5
