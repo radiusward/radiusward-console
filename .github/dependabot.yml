@@ -1,0 +1,36 @@
+# Keeps the workflows' actions and the Maven dependencies and plugins current, checked weekly. Minor and patch versions
+# come in one pull request, each major version in its own, since it may need code changes. Quarkus comes by itself:
+# radiusward-console-common is built with it too, so both move to a new Quarkus version together. CI must pass before
+# merging.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+  - package-ecosystem: maven
+    directory: "/"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      quarkus:
+        patterns: ["io.quarkus*"]
+      maven-minor-and-patch:
+        patterns: ["*"]
+        exclude-patterns: ["io.quarkus*"]
+        update-types: [minor, patch]
+    ignore:
+      - dependency-name: "io.radiusward*" # our own libraries: CI builds them from source
+      - dependency-name: "com.microsoft.playwright:playwright" # kept some weeks behind on purpose, see pom.xml
+  - package-ecosystem: docker
+    directory: "/deploy/docker"
+    schedule:
+      interval: weekly
+    ignore:
+      # only new digests of the pinned tag: another Java version is a change of its own
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
