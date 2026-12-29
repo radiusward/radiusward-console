@@ -20,6 +20,7 @@ import java.util.Map;
  * The Overview's two login tables over a window: by kind and by reason of the rejects. The kinds are the Login log's
  * filters, so a row's count is the count its link shows; a device that logs in with its MAC is also Wi-Fi or wired.
  */
+@SuppressWarnings("java:S2077") // the SQL is put together from fixed text, every value is a parameter: SqlTextTest
 record LoginBreakdown(LoginStatistics.Counts counts, List<Kind> kinds, List<Reason> reasons, long otherReasons,
         LoginStatistics.Strip strip, Map<String, OfServer> servers) {
 

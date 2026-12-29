@@ -26,6 +26,7 @@ import java.util.Map;
  * servers' PostgreSQL.
  */
 @ApplicationScoped
+@SuppressWarnings("java:S2077") // the SQL is put together from fixed text, every value is a parameter: SqlTextTest
 public class VirtualServerAccounting {
 
     /** How the sink records a session closed without a Stop of its own: by Accounting-On/Off, or by the idle sweep. */

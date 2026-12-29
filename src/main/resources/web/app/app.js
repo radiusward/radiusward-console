@@ -70,6 +70,9 @@ document.addEventListener('click', (event) => {
   if (field && navigator.clipboard) {
     navigator.clipboard.writeText(field.value).then(() => {
       button.textContent = 'Copied';
+    }).catch(() => { // the browser refused: the text is selected, to copy by hand
+      button.textContent = 'Not copied';
+      field.select();
     });
   }
 });

@@ -20,7 +20,7 @@ public record ListPlace(String q, String group, String show, String sort, String
 
     static final ListPlace START = new ListPlace("", "", "", "", "");
 
-    private static final Pattern QUERY = Pattern.compile("(?:&(?:q|group|show|sort|after)=[A-Za-z0-9%+._*-]*)*");
+    private static final Pattern QUERY = Pattern.compile("(?:&(?:q|group|show|sort|after)=[A-Za-z0-9%+._*-]*+)*+");
 
     /** From {@code &q=…&after=…}; anything else in it (another page's address) and it is the list's start. */
     static ListPlace of(String query) {

@@ -5,7 +5,9 @@
 package io.radiusward.console.codes;
 
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
@@ -13,7 +15,26 @@ import java.util.Set;
 public interface OneTimeCodes {
 
     /** An operator's code: the sealed secret, its key, the last step used, since when. */
-    record Enrollment(byte[] sealedSecret, String keyId, Long lastStep, Instant setUpAt) {}
+    record Enrollment(byte[] sealedSecret, String keyId, Long lastStep, Instant setUpAt) {
+
+        @Override
+        public boolean equals(Object o) {
+            return o instanceof Enrollment e && Arrays.equals(sealedSecret, e.sealedSecret)
+                    && Objects.equals(keyId, e.keyId) && Objects.equals(lastStep, e.lastStep)
+                    && Objects.equals(setUpAt, e.setUpAt);
+        }
+
+        @Override
+        public int hashCode() {
+            return Objects.hash(Arrays.hashCode(sealedSecret), keyId, lastStep, setUpAt);
+        }
+
+        /** Without the secret, sealed as it is. */
+        @Override
+        public String toString() {
+            return "Enrollment[keyId=" + keyId + ", lastStep=" + lastStep + ", setUpAt=" + setUpAt + "]";
+        }
+    }
 
     Optional<Enrollment> find(String name);
 

@@ -105,6 +105,7 @@ final class UserImport {
         return new Checked(List.copyOf(out), null);
     }
 
+    @SuppressWarnings("java:S2068") // the messages name the column password_works_with; no password is in them
     private static Row person(Csv.Row r, Set<String> seen) {
         var f = r.fields();
         String name = f.getOrDefault("name", "");

@@ -445,7 +445,7 @@ public class AuditResource {
                 .data("areas", audit.areas())
                 .data("total", totalLabel(total))
                 .data("entries", entries(totalLabel(total)))
-                .data("shown", rows.size() + (before == null ? 0 : 0))
+                .data("shown", rows.size())
                 .data("older", more ? shown.getLast().id() : null)
                 .data("fetched", shown.size()) // folded confirmations count too: "1–50 of 380", as the other lists
                 .data("firstNumber", first)

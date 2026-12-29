@@ -84,6 +84,7 @@ public class Connections {
             try {
                 out.add(running.get(i).get(WAIT.toSeconds() + 2, TimeUnit.SECONDS));
             } catch (Exception e) {
+                interruptedAgain(e);
                 out.add(new Check(List.of("The console's database", "RADIUS servers' API", "Accounting and login log",
                         "Mail server", "Sign-on provider").get(i),
                         "", "", "bad", "no answer within " + (WAIT.toSeconds() + 2) + " s"));
@@ -148,6 +149,7 @@ public class Connections {
                     r.statusCode() == 200 ? "ok" : "warn",
                     r.statusCode() == 200 ? "ready, answers in " + ms(started) : "answers " + r.statusCode() + ": not ready");
         } catch (Exception e) {
+            interruptedAgain(e);
             return new Check("RADIUS servers' API", base, "state, disconnect, change of authorization", "bad", reason(e));
         }
     }
@@ -181,6 +183,13 @@ public class Connections {
 
     private static String ms(long started) {
         return (System.nanoTime() - started) / 1_000_000 + " ms";
+    }
+
+    /** Keeps the thread's interrupt, which the exception cleared: whoever stops the console still sees it. */
+    private static void interruptedAgain(Exception e) {
+        if (e instanceof InterruptedException) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     static String reason(Exception e) {

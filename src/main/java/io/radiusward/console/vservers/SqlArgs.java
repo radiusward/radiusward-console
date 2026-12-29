@@ -14,13 +14,13 @@ final class SqlArgs {
     private SqlArgs() {}
 
     /** A text or number array bound as one parameter (the cached sums, sent with the query). */
-    record SqlArray(String type, Object[] values) {}
+    record SqlArray(String type, List<?> values) {}
 
     static int bind(PreparedStatement st, List<Object> args) throws SQLException {
         int i = 1;
         for (Object a : args) {
             if (a instanceof SqlArray arr) { // the cached sums: one array parameter each
-                st.setArray(i++, st.getConnection().createArrayOf(arr.type(), arr.values()));
+                st.setArray(i++, st.getConnection().createArrayOf(arr.type(), arr.values().toArray()));
             } else {
                 st.setObject(i++, a);
             }

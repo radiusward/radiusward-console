@@ -25,6 +25,7 @@ import java.util.Map;
  * its strip over time. Read-only.
  */
 @ApplicationScoped
+@SuppressWarnings("java:S2077") // the SQL is put together from fixed text, every value is a parameter: SqlTextTest
 public class EndedSessions {
 
     /** Ended sessions a page: as many as Active sessions shows. */

@@ -35,6 +35,7 @@ import org.eclipse.microprofile.rest.client.inject.RestClient;
  * starts has a duration, so a trace someone forgot ends by itself.
  */
 @ApplicationScoped
+@SuppressWarnings("java:S2077") // the SQL is put together from fixed text, every value is a parameter: SqlTextTest
 public class Traces {
 
     static final String AREA = "Login log";
