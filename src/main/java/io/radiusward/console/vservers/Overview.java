@@ -232,7 +232,7 @@ public class Overview {
         if (window.equals("7d")) {
             for (int i = 0; i < bars.size(); i++) {
                 String[] bar = bars.get(i);
-                if (!bar[7].isEmpty() && !bar[7].equals("today")) {
+                if (!bar[7].isEmpty()) { // today too: its first bars are at the edge, where the word is cut off
                     bar[7] = strip.bars().get(i).from().atZone(Times.zone()).format(WEEKDAY);
                 }
             }
