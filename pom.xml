@@ -20,7 +20,7 @@
     <properties>
         <maven.compiler.release>25</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <quarkus.platform.version>4.0.2</quarkus.platform.version>
+        <quarkus.platform.version>4.0.2.1</quarkus.platform.version>
         <console-common.version>0.1.0-SNAPSHOT</console-common.version>
         <analytics.version>0.1.0-SNAPSHOT</analytics.version>
         <web-bundler.version>4.0.0</web-bundler.version>
