@@ -377,4 +377,19 @@ class AuditPageTest {
         }
         page(admin(), "?period=custom&from=nonsense&to=");
     }
+
+    @Test
+    void theOverviewsLinkOpensOnlyTheEntriesOfItsTime() {
+        Instant now = Instant.now();
+        for (int i = 0; i < 3; i++) {
+            Instant at = i == 2 ? now.minusSeconds(7200) : now.minusSeconds(i); // the third two hours before the others
+            audit.record(new AuditEntry(at, "linkadmin", null, AuditEntry.Kind.DELETE, "Users", "device",
+                    "02abcd0600" + i + "0", null, "Deleted device 02abcd0600" + i + "0 of store staff", Map.of()));
+        }
+        RecentChanges.Change bulk = new RecentChanges.Change(now.minusSeconds(1), now, "linkadmin",
+                AuditEntry.Kind.DELETE, "Deleted 2 devices");
+        String page = page(admin(), bulk.link(java.time.ZoneOffset.UTC).substring("/audit".length()));
+        assertTrue(page.contains("02:ab:cd:06:00:00") && page.contains("02:ab:cd:06:00:10"), page);
+        assertFalse(page.contains("02:ab:cd:06:00:20"), page);
+    }
 }
