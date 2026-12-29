@@ -35,6 +35,14 @@
         <coverage.branches>0.83</coverage.branches>
         <tests.excluded>layout</tests.excluded>
         <tests.groups></tests.groups>
+        <sonar-plugin.version>5.9.0.7382</sonar-plugin.version>
+        <sonar.organization>radiusward</sonar.organization>
+        <sonar.projectKey>radiusward_radiusward-console</sonar.projectKey>
+        <sonar.host.url>https://sonarcloud.io</sonar.host.url>
+        <sonar.sources>pom.xml,src/main/java,src/main/resources/web</sonar.sources>
+        <sonar.coverage.jacoco.xmlReportPaths>${project.build.directory}/jacoco-report/jacoco.xml</sonar.coverage.jacoco.xmlReportPaths>
+        <!-- the script runs in the layout tests' browser, where its coverage is not measured -->
+        <sonar.coverage.exclusions>src/main/resources/web/**</sonar.coverage.exclusions>
     </properties>
 
     <dependencyManagement>
@@ -140,6 +148,16 @@
     </dependencies>
 
     <build>
+        <pluginManagement>
+            <plugins>
+                <!-- CI's analysis on SonarQube Cloud: sonar:sonar -->
+                <plugin>
+                    <groupId>org.sonarsource.scanner.maven</groupId>
+                    <artifactId>sonar-maven-plugin</artifactId>
+                    <version>${sonar-plugin.version}</version>
+                </plugin>
+            </plugins>
+        </pluginManagement>
         <plugins>
             <plugin>
                 <groupId>io.quarkus.platform</groupId>
