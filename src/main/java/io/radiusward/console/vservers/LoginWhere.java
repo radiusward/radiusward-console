@@ -94,7 +94,7 @@ final class LoginWhere {
     }
 
     /** How the device connected, or the protocol it was; a log without the column cannot say. */
-    private static void whereKind(StringBuilder w, LoginColumns cols, String kind, List<Object> args) {
+    static void whereKind(StringBuilder w, LoginColumns cols, String kind, List<Object> args) {
         switch (kind) {
             case "", "commands" -> {
                 // any login; the commands are a table's rows of their own

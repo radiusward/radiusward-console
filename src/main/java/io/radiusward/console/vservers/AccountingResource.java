@@ -232,7 +232,7 @@ public class AccountingResource {
 
     /**
      * The ended sessions' strip as {@code [x, normal y, normal height, bad y, bad height, label, query, mark]} in 30
-     * units, each bar a link to its slice; a slice with any at least 4 units high; {@code mark}: an hour or a day.
+     * units ({@link StripBar}), each bar a link to its slice; {@code mark}: an hour or a day.
      */
     static List<String[]> endedBars(List<EndedSessions.EndedBar> bars, Map<String, String> keep, String window) {
         List<String[]> out = new java.util.ArrayList<>();
@@ -244,8 +244,7 @@ public class AccountingResource {
         java.time.LocalDate lastDay = null;
         int x = 0;
         for (EndedSessions.EndedBar b : bars) {
-            long hb = b.bad() == 0 ? 0 : Math.max(4, Math.round(30.0 * b.bad() / max));
-            long hn = b.normal() == 0 ? 0 : Math.max(b.bad() == 0 ? 4 : 1, Math.round(30.0 * b.total() / max) - hb);
+            String[] h = StripBar.of(b.normal(), b.bad(), max).drawn();
             Map<String, String> m = new LinkedHashMap<>(keep);
             m.remove("page");
             m.put("window", "custom");
@@ -265,8 +264,7 @@ public class AccountingResource {
                 mark = at.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"));
             }
             lastDay = at.toLocalDate();
-            out.add(new String[] {Integer.toString(x), Long.toString(30 - hb - hn), Long.toString(hn),
-                    Long.toString(30 - hb), Long.toString(hb), b.label(), query(m), mark});
+            out.add(new String[] {Integer.toString(x), h[0], h[1], h[2], h[3], b.label(), query(m), mark});
             x += 10;
         }
         return out;

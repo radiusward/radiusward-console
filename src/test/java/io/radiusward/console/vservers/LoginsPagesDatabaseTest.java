@@ -414,10 +414,6 @@ class LoginsPagesDatabaseTest {
         assertTrue(slice.contains(">← 7 days</a>"), "and leads back out: " + slice);
         assertEquals("was 25 % the 7 days before", new LoginStatistics.Counts(4, 2, 1, "", 0, 4).wasText("the 7 days before"));
         assertEquals("", new LoginStatistics.Counts(4, 2, 0, "", 0, 0).wasText("the 7 days before"), "nothing to compare");
-        LoginStatistics.Strip strip = new LoginStatistics.Strip(List.of(), 1000);
-        assertEquals(4, strip.height(2), "a few rejects are still seen");
-        assertEquals(30, strip.height(1000));
-        assertEquals(0, strip.height(0));
     }
 
     /** Groups counted and sorted by repeats; a group's repeats open exactly those attempts. */

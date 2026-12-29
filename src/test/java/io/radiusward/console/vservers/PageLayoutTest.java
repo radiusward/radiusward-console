@@ -207,6 +207,9 @@ class PageLayoutTest {
                     + java.time.Instant.now().plusSeconds(5000) + "\"}");
         }
         List<String> pages = List.of(
+                "/",
+                "/?window=7d&paused=true",
+                "/?window=today",
                 "/traces",
                 "/traces?selected=" + traced,
                 "/traces/" + traced,
@@ -346,6 +349,45 @@ class PageLayoutTest {
     }
 
     /** In a browser: a user's groups are chips in order, moved, taken out and added; the form sends them in order. */
+    @Test
+    void whatIsUnfoldedOnTheOverviewStaysSoAfterARefresh() throws Exception {
+        String cookie = session("ada");
+        installChromium();
+        try (com.microsoft.playwright.Playwright playwright = com.microsoft.playwright.Playwright.create();
+                com.microsoft.playwright.Browser browser = playwright.chromium().launch()) {
+            com.microsoft.playwright.Page page = browser.newContext(new com.microsoft.playwright.Browser
+                    .NewContextOptions().setViewportSize(1280, 1000)).newPage();
+            page.context().addCookies(List.of(new com.microsoft.playwright.options.Cookie(
+                    io.radiusward.console.session.SessionTokens.COOKIE, cookie).setUrl(base.toString())));
+            page.navigate(base.toString());
+            // the fake servers have no problem with lines to fix: one stands in for it, in the page and its refresh
+            String fold = "<details data-keep=\"fold\" id=\"fold\"><summary>How to fix</summary>lines</details>";
+            page.route("**/overview?**", route -> {
+                com.microsoft.playwright.APIResponse real = route.fetch();
+                route.fulfill(new com.microsoft.playwright.Route.FulfillOptions().setResponse(real)
+                        .setBody(real.text().replaceFirst("<div class=\"page-head\">", fold
+                                + "<div class=\"page-head\" id=\"refreshed\">")));
+            });
+            page.evaluate("fold => document.getElementById('overview').insertAdjacentHTML('afterbegin', fold)", fold);
+            page.click("#fold summary");
+            page.waitForSelector("#refreshed", new com.microsoft.playwright.Page.WaitForSelectorOptions()
+                    .setTimeout(20_000));
+            page.waitForSelector("#fold[open]", new com.microsoft.playwright.Page.WaitForSelectorOptions()
+                    .setTimeout(3_000));
+            page.waitForSelector("#refreshed", new com.microsoft.playwright.Page.WaitForSelectorOptions());
+            String to = System.getProperty("overview.picture");
+            if (to != null) {
+                page.navigate(base.toString() + "?paused=true");
+                page.screenshot(new com.microsoft.playwright.Page.ScreenshotOptions().setFullPage(true)
+                        .setPath(java.nio.file.Path.of(to)));
+                page.setViewportSize(1024, 900);
+                page.navigate(base.toString() + "?paused=true&window=7d");
+                page.screenshot(new com.microsoft.playwright.Page.ScreenshotOptions().setFullPage(true)
+                        .setPath(java.nio.file.Path.of(to.replace(".png", "-1024.png"))));
+            }
+        }
+    }
+
     @Test
     void groupChipsKeepTheOrderTheFormSends() throws Exception {
         FakeUsers.USERS.put("chip.user", new io.vertx.core.json.JsonObject().put("name", "chip.user")

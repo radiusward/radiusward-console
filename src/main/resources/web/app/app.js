@@ -792,3 +792,23 @@ document.addEventListener('htmx:finally:request', (event) => {
     });
   }
 });
+
+// The Overview replaces itself every ten seconds: what someone unfolded (details[data-keep]) stays unfolded.
+const unfolded = new Set();
+document.addEventListener('toggle', (event) => {
+  const key = event.target.dataset && event.target.dataset.keep;
+  if (key && event.target.isConnected) {
+    if (event.target.open) {
+      unfolded.add(key);
+    } else {
+      unfolded.delete(key);
+    }
+  }
+}, true);
+document.addEventListener('htmx:after:settle', () => {
+  document.querySelectorAll('details[data-keep]').forEach((d) => {
+    if (unfolded.has(d.dataset.keep)) {
+      d.open = true;
+    }
+  });
+});

@@ -274,8 +274,7 @@ public class LoginsResource {
         java.time.LocalDate today = java.time.LocalDate.now(z);
         java.time.LocalDate lastDay = null;
         for (LoginStatistics.Bar b : strip.bars()) {
-            long hr = strip.height(b.rejected());
-            long ha = b.total() == 0 ? 0 : Math.max(strip.height(b.total()) - hr, b.accepted() == 0 ? 0 : 1);
+            String[] h = StripBar.of(b.accepted(), b.rejected(), strip.max()).drawn();
             Map<String, String> m = new LinkedHashMap<>(keep);
             m.remove("before");
             m.put("window", "custom");
@@ -295,8 +294,7 @@ public class LoginsResource {
                 mark = at.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"));
             }
             lastDay = at.toLocalDate();
-            out.add(new String[] {Integer.toString(x), Long.toString(30 - hr - ha), Long.toString(ha),
-                    Long.toString(30 - hr), Long.toString(hr), b.label(), text(m), mark});
+            out.add(new String[] {Integer.toString(x), h[0], h[1], h[2], h[3], b.label(), text(m), mark});
             x += 10;
         }
         return out;

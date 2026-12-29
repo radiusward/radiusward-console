@@ -1,0 +1,86 @@
+<div id="overview" class="stack ov"{#if !paused} hx-get="/overview?window={window}" hx-trigger="every 10s" hx-swap="outerHTML"{/if}>
+<div class="page-head">
+  <div><h1>Overview</h1><p>Logged in as {operator}. {#if o.attention.isEmpty}{#if o.unread.isEmpty}Nothing needs attention.{#else}Not everything could be checked.{/if}{#else}{o.attention.size} thing{#if o.attention.size == 1} needs{#else}s need{/if} attention.{/if}</p></div>
+  <div class="actions u-row-center"><div class="seg" role="group" aria-label="Time of the logins on this page"><a href="/?window=hour{#if paused}&amp;paused=true{/if}"{#if window == 'hour'} aria-current="true"{/if}>Last hour</a><a href="/?window=today{#if paused}&amp;paused=true{/if}"{#if window == 'today'} aria-current="true"{/if}>Today</a><a href="/?window=7d{#if paused}&amp;paused=true{/if}"{#if window == '7d'} aria-current="true"{/if}>7 days</a></div>{#if paused}<span class="badge warn">paused at {o.atText}</span><a class="btn small" href="/?window={window}">Go on</a>{#else}<span class="muted u-fs-12">updated {o.atText} · every 10 s</span><a class="btn small" href="/?window={window}&amp;paused=true" title="Stop refreshing this page">Pause</a>{/if}</div>
+</div>
+
+<nav class="ov-parts" aria-label="Health">{#for p in o.parts}<a class="ov-part ov-part-{p.tone}" href="{p.href}"><span class="dot"></span>{p.name} <b>{p.text}</b></a>{/for}</nav>
+
+<div class="grid cols-4">
+  {#let c=logins.shown.counts}
+  <div class="card kpi"><div class="label">Active sessions, now</div><div class="value">{#if o.sessions < 0}—{#else}{o.sessions.grouped}{/if}</div><div class="delta">{#if o.sessions < 0}not known without the accounting database{#else}<a href="/sessions">Active sessions</a>{/if}</div></div>
+  <div class="card kpi"><div class="label">Logins, {windowText}</div><div class="value">{#if logins.off || logins.problem}—{#else}<a href="/logins?window={window}">{c.logins.grouped}</a>{/if}</div><div class="delta">{#if c.loginsBefore > 0}was {c.loginsBefore.grouped} {before}{/if}</div></div>
+  <div class="card kpi"><div class="label">Rejected, {windowText}</div><div class="value">{#if logins.off || logins.problem || c.logins == 0}—{#else}<a href="/logins?result=rejected&amp;window={window}">{c.rejectedShare}</a>{/if}</div><div class="delta">{#if c.logins > 0}{c.rejected.grouped} rejected{#if c.loginsBefore > 0} · {c.wasText(before)}{/if}{#else if !logins.off && !logins.problem}no logins in this time{/if}</div></div>
+  {/let}
+  <div class="card kpi"><div class="label">Requests a second, now</div>{#if o.rate == '—'}<div class="value ov-measuring">{#if o.servers.isEmpty}not known{#else}measuring…{/if}</div>{#else}<div class="value">{o.rate}</div>{/if}<div class="delta">{#if o.several}one RADIUS server's share · {/if}<a href="/vservers">Virtual servers</a></div></div>
+</div>
+
+<div class="ov-main">
+  <section class="card">
+    <header><h2>Needs attention</h2>{#if o.bad > 0}<span class="badge bad">{o.bad} critical</span>{/if}{#if o.warnings > 0}<span class="badge warn">{o.warnings} warning{#if o.warnings != 1}s{/if}</span>{/if}{#if o.notes > 0}<span class="badge accent">{o.notes} note{#if o.notes != 1}s{/if}</span>{/if}{#if admin}<span class="spacer"></span><a href="/settings#connections">Connections</a>{/if}</header>
+    <div class="body ov-list">
+      {#for u in o.unread}<p class="notice warn">Not checked: {u.what}. {u.why}</p>{/for}
+      {#if o.attention.isEmpty && o.unread.isEmpty}<p class="ov-fine"><span class="badge ok"><span class="dot"></span>all clear</span> Certificates, home servers, ports, NAS clients, sinks and lost Stops were checked.</p>{/if}
+      {#for a in o.first}{#include overview-item a=a admin=admin /}{/for}
+      {#if !o.more.isEmpty}<details class="ov-more" data-keep="more"><summary>{o.more.size} more, none of them critical</summary>
+      {#for a in o.more}{#include overview-item a=a admin=admin /}{/for}</details>{/if}
+      {#if !admin}{#if !o.attention.isEmpty}<p class="note ov-ask">You can look at each of these; changing them takes an admin.</p>{/if}{/if}
+    </div>
+  </section>
+
+  <div class="stack">
+    <section class="card">
+      <header><h2>Logins over time</h2><span class="note">{windowText}</span></header>
+      <div class="body ov-chart">
+        {#if bars.isEmpty}<p class="muted u-m-0">{#if logins.off || logins.problem}Not known.{#else}No logins in this time.{/if}</p>{#else}
+        <svg class="strip-bars" viewBox="0 0 {barsWidth} 30" preserveAspectRatio="none" role="img" aria-label="Logins over time: red rejected, blue accepted">{#for b in bars}<a href="/logins?{b[6]}" data-label="{b[5]}"><rect class="bar-ok" x="{b[0]}" y="{b[1]}" width="8" height="{b[2]}"></rect><rect class="bar-bad" x="{b[0]}" y="{b[3]}" width="8" height="{b[4]}"></rect><rect class="bar-hit" x="{b[0]}" y="0" width="10" height="30"><title>{b[5]}</title></rect></a>{/for}</svg>
+        <div class="strip-marks">{#for b in bars}<span>{b[7]}</span>{/for}</div>
+        <div class="strip-label muted" data-strip-label></div>
+        <p class="ov-legend"><span class="ov-key ov-key-ok"></span>accepted <span class="ov-key ov-key-bad"></span>rejected · a bar opens its logins</p>{/if}
+      </div>
+    </section>
+    {#if traces && (traces.problem || !traces.running.isEmpty)}<section class="card">
+      <header><h2>Running traces</h2><span class="spacer"></span><a href="/traces">Traces →</a></header>
+      <div class="body">{#if traces.problem}<p class="notice warn">{traces.problem}</p>{#else}<ul class="ov-traces">{#for t in traces.running}{#if t_index < 5}<li>{t.kindText} <b>{t.name}</b> <span class="muted">· {t.leftText}{#if t.by} · by {t.by}{/if}</span></li>{/if}{/for}</ul>{#if traces.running.size > 5}<p class="note"><a href="/traces">All {traces.running.size} running traces</a></p>{/if}{/if}</div>
+    </section>{/if}
+  </div>
+</div>
+
+{#if logins.off}<p class="notice warn">The console has no accounting database: logins are not shown.</p>{#else if logins.problem}<p class="notice bad" role="alert">{logins.problem}</p>{#else}
+<div class="grid cols-2">
+  <section class="card">
+    <header><h2>By kind</h2></header>
+    <table class="list-wraps"><thead><tr><th>Kind</th><th aria-hidden="true" class="ov-bar"></th><th class="num">Logins</th><th class="num">Rejected</th></tr></thead><tbody>
+    {#for k in logins.shown.kinds}<tr><td>{#if k.id}<a href="/logins?kind={k.id}&amp;window={window}">{k.name}</a>{#else}{k.name}{/if}</td><td aria-hidden="true"><div class="ov-track"><div class="ov-fill meter-w-{k.tenths}"></div></div></td><td class="num">{k.logins.grouped}</td><td class="num">{#if k.rejected > 0}{#if k.id}<a class="{#if k.high}ov-bad{#else}muted{/if}" href="/logins?kind={k.id}&amp;result=rejected&amp;window={window}">{k.rejectedText}</a>{#else}<span class="{#if k.high}ov-bad{#else}muted{/if}">{k.rejectedText}</span>{/if}{#else}<span class="muted">none</span>{/if}</td></tr>{/for}
+    {#if logins.shown.kinds.isEmpty}<tr><td colspan="4" class="muted">No logins in this time.</td></tr>{/if}
+    </tbody></table>
+    {#if !logins.shown.kinds.isEmpty}<p class="note card-note">Red: a quarter or more rejected, of at least 10 logins. A device that logs in with its MAC address counts under Wi‑Fi or Wired too.</p>{/if}
+  </section>
+  <section class="card">
+    <header><h2>Why they were rejected</h2><span class="spacer"></span><a href="/logins?result=rejected&amp;window={window}">Login log →</a></header>
+    <table class="list-wraps"><thead><tr><th>Reason</th><th class="num">Rejected</th></tr></thead><tbody>
+    {#for r in logins.shown.reasons}<tr><td><a href="/logins?result=rejected&amp;reason={r.text.asQuery}&amp;window={window}">{r.text}</a></td><td class="num">{r.rejects.grouped}</td></tr>{/for}
+    {#if logins.shown.otherReasons > 0}<tr><td class="muted">other reasons</td><td class="num">{logins.shown.otherReasons.grouped}</td></tr>{/if}
+    {#if logins.shown.counts.rejected == 0}<tr><td colspan="2" class="muted">None rejected in this time.</td></tr>{/if}
+    </tbody></table>
+  </section>
+</div>{/if}
+
+<div class="grid cols-2">
+  <section class="card">
+    <header><h2>Virtual servers</h2><span class="note">{windowText}</span><span class="spacer"></span><a href="/vservers">{#if servers.all > 0}All {servers.all} →{#else}All →{/if}</a></header>
+    <table class="list-wraps ov-servers"><thead><tr><th>Name</th><th class="num">Logins</th><th class="num">Rejected</th><th class="num">Sessions</th><th class="num" title="Requests a second">Req./s</th></tr></thead><tbody>
+    {#for r in servers.rows}{#let v=r.now l=r.logins}<tr><td><a href="/vservers/{v.name}">{v.name}</a></td><td class="num">{#if l.logins > 0}<a href="/logins?vs={v.name}&amp;window={window}">{l.logins.grouped}</a>{#else}<span class="muted">none</span>{/if}</td><td class="num">{#if l.logins > 0}<a class="{#if l.high}ov-bad{#else}muted{/if}" href="/logins?vs={v.name}&amp;result=rejected&amp;window={window}">{l.rejectedText}</a>{#else}<span class="muted">—</span>{/if}</td><td class="num">{#if o.sessions < 0}—{#else}<a href="/sessions?vs={v.name}">{v.sessions.grouped}</a>{/if}</td><td class="num">{#if v.rate == '—'}<span class="muted">measuring…</span>{#else}{v.rate}{/if}</td></tr>{/let}{/for}
+    {#if servers.all == 0}<tr><td colspan="5" class="muted">Not known: the RADIUS servers do not answer.</td></tr>{#else if servers.rows.isEmpty}<tr><td colspan="5" class="muted">All {servers.all} are quiet: no logins in this time, no sessions and no requests now.</td></tr>{/if}
+    </tbody></table>
+    {#if !servers.rows.isEmpty}<p class="note card-note">Busiest first{#if servers.busy > servers.rows.size}, {servers.rows.size} of {servers.busy} busy ones shown{/if} · {servers.withLogins} of {servers.all} with logins{#if servers.quiet > 0} · {servers.quiet} quiet{/if} · sessions and requests: now</p>{/if}
+  </section>
+  <section class="card">
+    <header><h2>{#if admin}What the team changed{#else}What you changed{/if}</h2>{#if admin}<span class="spacer"></span><a href="/audit">Audit log →</a>{/if}</header>
+    <table class="list-wraps"><tbody>
+    {#for d in deeds}<tr><td class="muted u-nowrap">{d.at}</td>{#if admin}<td class="u-nowrap">{d.who}</td>{/if}<td class="wrap">{#if d.link}<a href="{d.link}">{d.sentence}</a>{#else}{d.sentence}{/if}</td></tr>{/for}
+    {#if deeds.isEmpty}<tr><td class="muted">Nothing yet.</td></tr>{/if}
+    </tbody></table>
+  </section>
+</div>
+</div>
