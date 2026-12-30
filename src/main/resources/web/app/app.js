@@ -518,7 +518,7 @@ function startLive() {
     return;
   }
   showLive();
-  const seconds = Math.max(2, parseInt(cards.dataset.live, 10) || 5);
+  const seconds = Math.max(2, Number.parseInt(cards.dataset.live, 10) || 5);
   liveTimer = setInterval(() => readLive(cards, rows), seconds * 1000);
 }
 document.addEventListener('DOMContentLoaded', startLive);

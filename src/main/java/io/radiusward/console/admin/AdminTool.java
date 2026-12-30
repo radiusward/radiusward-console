@@ -117,7 +117,7 @@ public final class AdminTool {
     }
 
     private interface OnName {
-        int apply(String name);
+        void apply(String name);
     }
 
     private int one(List<String> rest, PrintStream err, OnName action) {
@@ -125,7 +125,8 @@ public final class AdminTool {
             err.println(USAGE);
             return 2;
         }
-        return action.apply(rest.getFirst());
+        action.apply(rest.getFirst());
+        return 0;
     }
 
     private Account existing(String name) {
@@ -206,7 +207,7 @@ public final class AdminTool {
         return 0;
     }
 
-    private int resetPassword(String name, PrintStream out, Instant now) {
+    private void resetPassword(String name, PrintStream out, Instant now) {
         existing(name);
         String password = TemporaryPasswords.password();
         users.setPassword(name, hashes.hashNew(password), true, now.plus(temporaryValid), now);
@@ -214,10 +215,9 @@ public final class AdminTool {
         record(now, AuditEntry.Kind.SECURITY, name, "Reset the password of " + name + " with the admin tool ("
                 + ended + (ended == 1 ? " session" : " sessions") + " ended)");
         temporary(out, name, password, "Reset the password of " + name + "; " + ended + " session(s) ended.");
-        return 0;
     }
 
-    private int resetCode(String name, PrintStream out, Instant now) {
+    private void resetCode(String name, PrintStream out, Instant now) {
         existing(name);
         if (codes.find(name).isEmpty()) {
             throw new Refused(name + " has no one-time code.");
@@ -227,15 +227,13 @@ public final class AdminTool {
         record(now, AuditEntry.Kind.SECURITY, name, "Reset the one-time code of " + name + " with the admin tool ("
                 + ended + (ended == 1 ? " session" : " sessions") + " ended)");
         out.println("Reset the one-time code of " + name + "; " + ended + " session(s) ended. The next login sets a new one up.");
-        return 0;
     }
 
-    private int unlock(String name, PrintStream out, Instant now) {
+    private void unlock(String name, PrintStream out, Instant now) {
         existing(name);
         users.unlock(name);
         record(now, AuditEntry.Kind.SECURITY, name, "Unlocked " + name + " with the admin tool");
         out.println("Unlocked " + name + ".");
-        return 0;
     }
 
     private int setEmail(List<String> rest, PrintStream out, PrintStream err, Instant now) {
@@ -263,30 +261,28 @@ public final class AdminTool {
         return 0;
     }
 
-    private int removeEmail(String name, PrintStream out, Instant now) {
+    private void removeEmail(String name, PrintStream out, Instant now) {
         existing(name);
         String before = users.email(name).orElse(null);
         if (before == null) {
             out.println(name + " has no e-mail address.");
-            return 0;
+            return;
         }
         users.setEmail(name, null);
         record(now, AuditEntry.Kind.CHANGE, name, "Changed " + name + ": e-mail address removed with the admin tool",
                 Map.of("e-mailBefore", before, "e-mailAfter", "none"));
         out.println("Removed the e-mail address of " + name + ".");
-        return 0;
     }
 
-    private int enable(String name, PrintStream out, Instant now) {
+    private void enable(String name, PrintStream out, Instant now) {
         Account a = existing(name);
         if (a.active()) {
             out.println(name + " is already active.");
-            return 0;
+            return;
         }
         users.setStatus(name, Account.Status.ACTIVE);
         record(now, AuditEntry.Kind.CHANGE, name, "Enabled " + name + " (was " + a.status().column() + ") with the admin tool");
         out.println("Enabled " + name + ".");
-        return 0;
     }
 
     private void temporary(PrintStream out, String name, String password, String done) {

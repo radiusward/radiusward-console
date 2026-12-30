@@ -440,8 +440,8 @@ class VirtualServerWritesPageTest {
         String ada = session("ada");
         String general = get(ada, "/vservers/quartz");
         assertTrue(general.contains("allow udp 198.51.100.0/28 → every RADIUS server : 22002,22003")
-                && general.contains("allow tcp &lt;its RadSec devices&#39; addresses&gt; → every RADIUS server : 22004")
-                        | general.contains("allow tcp <its RadSec devices' addresses> → every RADIUS server : 22004"),
+                && (general.contains("allow tcp &lt;its RadSec devices&#39; addresses&gt; → every RADIUS server : 22004")
+                        || general.contains("allow tcp <its RadSec devices' addresses> → every RADIUS server : 22004")),
                 "the catch-all's range is UDP's only: " + general);
         assertTrue(general.contains("Listening, but no device can use it yet") && general.contains("<b>RadSec</b>")
                 && general.contains("<b>TACACS+</b>") && !general.contains("<b>RADIUS over UDP</b> <span"),
