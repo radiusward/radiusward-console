@@ -309,14 +309,16 @@ console from starting, so a typo does not go unnoticed.
 **Network → Virtual servers** (`/vservers`) shows the RADIUS services a radiusward cluster runs on ports of their own
 (radiusward ADR 0074): each one's UDP ports and whether they listen, its NAS clients, requests per second (from the
 next refresh on: the table reloads every 10 seconds) and packets from addresses that are no NAS client of it, a NAS
-pointed at the wrong port. Each virtual server has a General, NAS clients, Authentication and Accounting tab.
+pointed at the wrong port. Each virtual server has a General, NAS clients, Authentication, Authorization and Accounting
+tab.
 
-- **Read-only for now.** Virtual servers come from the RADIUS servers' configuration file (`virtual-server.<name>.*`,
-  `nas.<name>.virtual-server`); the pages say so. Creating and changing them here needs the servers' configuration
-  database, a later radiusward step.
-- **What is still shared** between virtual servers (identity stores, EAP, rules, sessions, the accounting records)
-  is said on the Authentication and Accounting tabs, as the RADIUS servers do it today.
-- **Every role** sees them; nothing here changes anything.
+- **An admin creates, changes and deletes** those kept in the RADIUS servers' configuration database (radiusward's
+  `config.sql.url`): ports, NAS clients, authentication settings with their identity stores, limits, the catch-all's
+  shared secret and an API token of its own. The servers apply a change within seconds, without a restart. An address
+  or port that moved keeps answering on the old one until an admin closes it.
+- **Those of the servers' configuration file** (`virtual-server.<name>.*`), `default` among them, are marked `file` and
+  are changed there. NAS clients can be added to them here.
+- **Operators and viewers** see them and change nothing.
 - **Setup:** `RADIUSWARD_API_URL` (the management port of a RADIUS server) and `RADIUSWARD_CONFIG_API_TOKEN` (its
   `config.api.token`). Without the token, or with a server from before virtual servers, the page says what is missing.
   The page shows what that one RADIUS server reports.
