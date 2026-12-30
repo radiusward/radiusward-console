@@ -123,7 +123,7 @@ public class AccountingRecords {
      * three-part form of 10.21.0.14: that is part of an address.
      */
     static boolean isAddress(String q) {
-        if (!q.matches("\\d{1,3}(\\.\\d{1,3}){3}|[0-9A-Fa-f:]*:[0-9A-Fa-f:.]*") || wholeMac(q) != null) {
+        if (!q.matches("\\d{1,3}(\\.\\d{1,3}){3}|[0-9A-Fa-f]*+:[0-9A-Fa-f:.]*+") || wholeMac(q) != null) {
             return false;
         }
         try {

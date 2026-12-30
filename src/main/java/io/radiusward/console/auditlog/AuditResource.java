@@ -318,7 +318,7 @@ public class AuditResource {
             return "";
         }
         String s = !v.isEmpty() && "=+-@\t\r".indexOf(v.charAt(0)) >= 0 ? "'" + v : v;
-        return s.matches(".*[\",\\n\\r].*") ? '"' + s.replace("\"", "\"\"") + '"' : s;
+        return s.chars().anyMatch(ch -> "\",\n\r".indexOf(ch) >= 0) ? '"' + s.replace("\"", "\"\"") + '"' : s;
     }
 
     /**

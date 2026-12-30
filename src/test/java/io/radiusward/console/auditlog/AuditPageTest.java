@@ -161,6 +161,8 @@ class AuditPageTest {
     void cellsAreQuotedAndFormulasDefused() {
         assertEquals("plain", AuditResource.cell("plain"));
         assertEquals("\"a, b\"", AuditResource.cell("a, b"));
+        assertEquals("\"a\nb\nc\"", AuditResource.cell("a\nb\nc"), "more than one line");
+        assertEquals("\"say \"\"hi\"\"\n\"", AuditResource.cell("say \"hi\"\n"));
         assertEquals("'=1+1", AuditResource.cell("=1+1"));
         assertEquals("'@cmd", AuditResource.cell("@cmd"));
         assertEquals("\"say \"\"hi\"\"\"", AuditResource.cell("say \"hi\""));

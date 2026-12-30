@@ -10,6 +10,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -22,6 +23,11 @@ final class Texts {
     /** A typed value without the spaces around it; empty when it was not sent. */
     static String strip(String s) {
         return s == null ? "" : s.strip();
+    }
+
+    /** A comma-separated list's parts, without the spaces around them and without empty ones. */
+    static List<String> list(String s) {
+        return s == null ? List.of() : Arrays.stream(s.split(",")).map(String::strip).filter(p -> !p.isEmpty()).toList();
     }
 
     /** {@code s} for a link's query. */

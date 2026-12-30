@@ -281,9 +281,9 @@ public record PoolForm(
         }
         String p = part.trim();
         if (p.contains("-")) {
-            String[] ab = p.split("\\s*-\\s*");
-            long a = number(ab[0]);
-            long b = number(ab[1]);
+            String[] ab = p.split("-");
+            long a = number(ab[0].trim());
+            long b = number(ab[1].trim());
             return a <= b ? new long[] {a, b} : new long[] {b, a};
         }
         if (p.contains("/")) {

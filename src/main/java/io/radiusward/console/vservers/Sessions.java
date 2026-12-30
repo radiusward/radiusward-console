@@ -593,7 +593,7 @@ public class Sessions {
 
     /** A search that looks like an address range ({@code 10.20.64.0/20}, {@code 2001:db8::/48}). */
     static boolean looksLikeRange(String q) {
-        return q.matches("[0-9]{1,3}(\\.[0-9]{1,3}){3}/[0-9]{1,3}") || q.matches("[0-9A-Fa-f:]*:[0-9A-Fa-f:]*/[0-9]{1,3}");
+        return q.matches("[0-9]{1,3}(\\.[0-9]{1,3}){3}/[0-9]{1,3}") || q.matches("[0-9A-Fa-f]*+:[0-9A-Fa-f:]*+/[0-9]{1,3}");
     }
 
     /** An address range PostgreSQL takes: an IPv4 address and 0–32, or an IPv6 address and 0–128. */
