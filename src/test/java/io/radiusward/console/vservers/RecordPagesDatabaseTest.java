@@ -414,7 +414,7 @@ class RecordPagesDatabaseTest {
                 "/logins?window=custom&from=2026-12-02T00:00&to=2026-12-01T00:00", "/logins?q=%25%27%5C",
                 "/sessions?q=%25%27%5C", "/accounting/sessions?q=%25%27%5C", "/accounting?q=%25%27%5C&part=true",
                 "/sessions?q=999.1.1.1/8", "/accounting/sessions?q=1.2.3.4/40")) {
-            get(ada, p);
+            assertTrue(get(ada, p).contains("</html>"), p);
         }
     }
 }

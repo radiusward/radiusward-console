@@ -133,6 +133,7 @@ class BrowserScriptTest {
             page.locator("input[data-suggest]").pressSequentially("qua");
         });
         page.waitForFunction("() => [...document.querySelectorAll('#nas-clients option')].some(o => o.value === 'quay-ap-1')");
+        assertEquals(1, page.locator("#nas-clients option[value=quay-ap-1]").count(), "once, not once for each page opened");
         FakeNasClients.NAS.remove("quay-ap-1");
     }
 
