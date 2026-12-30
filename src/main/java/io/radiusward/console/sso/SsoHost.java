@@ -4,6 +4,7 @@
  */
 package io.radiusward.console.sso;
 
+import io.radiusward.console.WebAddress;
 import io.radiusward.console.settings.Settings;
 import io.radiusward.console.settings.SettingsRegistry;
 import io.vertx.ext.web.Router;
@@ -44,7 +45,7 @@ public class SsoHost {
         if (configured.isEmpty() || authority == null) {
             return null;
         }
-        URI pub = URI.create(configured.replaceAll("/+$", ""));
+        URI pub = URI.create(WebAddress.withoutEndSlashes(configured));
         if (pub.getHost() == null || (pub.getScheme().equalsIgnoreCase(scheme) && pub.getRawAuthority().equalsIgnoreCase(authority))) {
             return null;
         }

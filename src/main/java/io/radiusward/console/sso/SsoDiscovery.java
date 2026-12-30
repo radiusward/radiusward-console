@@ -4,6 +4,7 @@
  */
 package io.radiusward.console.sso;
 
+import io.radiusward.console.WebAddress;
 import io.vertx.core.json.JsonObject;
 import jakarta.enterprise.context.ApplicationScoped;
 import java.net.URI;
@@ -35,7 +36,7 @@ public class SsoDiscovery {
         if (!fresh && k != null && k.until().isAfter(Instant.now())) {
             return k.document();
         }
-        String url = issuer.replaceAll("/+$", "") + "/.well-known/openid-configuration";
+        String url = WebAddress.withoutEndSlashes(issuer) + "/.well-known/openid-configuration";
         HttpResponse<String> r = http.send(HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(3)).GET().build(),
                 HttpResponse.BodyHandlers.ofString());
         if (r.statusCode() != 200) {

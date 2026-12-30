@@ -94,7 +94,7 @@ public class Users {
     private static DirectoryUser directoryUser(JsonObject o) {
         String groups = o.getString("groups", "");
         return new DirectoryUser(o.getString("name"), o.getString("fullName", ""), o.getString("principal", ""),
-                o.getString("dn", ""), groups.isBlank() ? List.of() : List.of(groups.split("\\s*,\\s*")),
+                o.getString("dn", ""), Texts.list(groups),
                 o.getBoolean("enabled", true));
     }
 
@@ -610,7 +610,7 @@ public class Users {
     static User user(JsonObject o) {
         String groups = o.getString("groups", "");
         return new User(o.getString("name"), o.getString("fullName", ""),
-                groups.isBlank() ? List.of() : List.of(groups.split("\\s*,\\s*")), o.getString("password", "none"),
+                Texts.list(groups), o.getString("password", "none"),
                 o.getBoolean("disabled", false), o.getString("expiration", ""), o.getString("loginTime", ""),
                 o.getString("simultaneousUse", ""), o.getString("poolName", ""), o.getString("replies", ""),
                 o.getString("otherChecks", ""), instant(o.getString("passwordSetAt")), instant(o.getString("created")),

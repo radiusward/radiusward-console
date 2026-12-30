@@ -43,6 +43,10 @@
         <sonar.coverage.jacoco.xmlReportPaths>${project.build.directory}/jacoco-report/jacoco.xml</sonar.coverage.jacoco.xmlReportPaths>
         <!-- the script runs in the layout tests' browser, where its coverage is not measured -->
         <sonar.coverage.exclusions>src/main/resources/web/**</sonar.coverage.exclusions>
+        <!-- slow regular expressions do no harm in tests, which match the console's own pages -->
+        <sonar.issue.ignore.multicriteria>testPatterns</sonar.issue.ignore.multicriteria>
+        <sonar.issue.ignore.multicriteria.testPatterns.ruleKey>java:S8786</sonar.issue.ignore.multicriteria.testPatterns.ruleKey>
+        <sonar.issue.ignore.multicriteria.testPatterns.resourceKey>src/test/**</sonar.issue.ignore.multicriteria.testPatterns.resourceKey>
     </properties>
 
     <dependencyManagement>

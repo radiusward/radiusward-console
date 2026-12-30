@@ -68,7 +68,8 @@ public class LogoutResource {
 
     /** The provider's logout, coming back to the console's login page (an address its client must allow). */
     private java.util.Optional<String> providerLogout(HttpServerRequest request) {
-        String base = settings.text(io.radiusward.console.settings.SettingsRegistry.PUBLIC_URL).strip().replaceAll("/+$", "");
+        String base = WebAddress.withoutEndSlashes(
+                settings.text(io.radiusward.console.settings.SettingsRegistry.PUBLIC_URL).strip());
         if (base.isEmpty()) {
             base = request.scheme() + "://" + request.authority();
         }

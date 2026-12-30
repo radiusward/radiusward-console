@@ -5,6 +5,7 @@
 package io.radiusward.console.settingspage;
 
 import io.agroal.api.AgroalDataSource;
+import io.radiusward.console.WebAddress;
 import io.radiusward.console.mail.Mail;
 import io.radiusward.console.mail.MailServer;
 import io.radiusward.console.settings.Settings;
@@ -136,7 +137,7 @@ public class Connections {
     }
 
     Check serverApi() {
-        String base = serverApi.orElse("").replaceAll("/+$", "");
+        String base = WebAddress.withoutEndSlashes(serverApi.orElse(""));
         if (base.isEmpty()) {
             return new Check("RADIUS servers' API", "not set", "state, disconnect, change of authorization", "off",
                     "not set when the console was installed (RADIUSWARD_API_URL)");
@@ -173,7 +174,7 @@ public class Connections {
         long started = System.nanoTime();
         try {
             String issuer = discovery.document(sso.issuer(), true).getString("issuer", "");
-            boolean same = issuer.replaceAll("/+$", "").equals(sso.issuer().replaceAll("/+$", ""));
+            boolean same = WebAddress.withoutEndSlashes(issuer).equals(WebAddress.withoutEndSlashes(sso.issuer()));
             return new Check("Sign-on provider", sso.issuer(), "sign-in with " + sso.label() + (sso.enabled() ? "" : " (off)"),
                     same ? "ok" : "warn", same ? "answers in " + ms(started) : "answers, but calls itself " + issuer);
         } catch (Exception e) {

@@ -124,7 +124,9 @@ public record RealmForm(
         if (name.equals("*")) {
             return "any";
         }
-        String id = name.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "-").replaceAll("(^-)|(-$)", "");
+        String id = name.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "-");
+        id = id.startsWith("-") ? id.substring(1) : id; // one at most: each run of others became one
+        id = id.endsWith("-") ? id.substring(0, id.length() - 1) : id;
         return id.length() > 40 ? id.substring(0, 40) : id;
     }
 

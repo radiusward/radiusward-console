@@ -21,7 +21,7 @@ public record UserForm(String name, String fullName, String groups, String logsI
     public UserForm {
         name = Texts.strip(name);
         fullName = Texts.strip(fullName);
-        groups = String.join(", ", List.of(Texts.strip(groups).split("\\s*,\\s*")).stream().filter(g -> !g.isBlank()).toList());
+        groups = String.join(", ", Texts.list(groups));
         logsInWith = "certificate".equals(Texts.strip(logsInWith)) || "mac".equals(Texts.strip(logsInWith)) ? Texts.strip(logsInWith)
                 : "password";
         passwordWorksWith = "pap".equals(Texts.strip(passwordWorksWith)) ? "pap" : "peap";

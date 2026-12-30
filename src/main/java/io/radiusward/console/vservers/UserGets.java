@@ -22,7 +22,7 @@ import java.util.regex.Pattern;
  */
 public record UserGets(List<Line> lines, List<String> unknownGroups, List<String> pools) {
 
-    private static final Pattern ITEM = Pattern.compile("^\\s*([\\w.-]+)\\s*(:=|\\+=|=)\\s*(.*?)\\s*$");
+    private static final Pattern ITEM = Pattern.compile("(?s)\\s*+([\\w.-]++)\\s*+(:=|\\+=|=)(.*)");
     private static final String VLAN = "tunnel-private-group-id";
     private static final String OWN = "their own";
 
@@ -171,7 +171,7 @@ public record UserGets(List<Line> lines, List<String> unknownGroups, List<String
                     && (taken.contains(attribute) || mine.contains(attribute));
             if (hidden) {
                 if (!mine.contains(attribute) && !attribute.equals("tunnel-type") && !attribute.equals("tunnel-medium-type")) {
-                    String value = m.group(3).replaceAll("^\"(.*)\"$", "$1");
+                    String value = m.group(3).strip().replaceAll("^\"(.*)\"$", "$1");
                     lost.computeIfAbsent(attribute, k -> new ArrayList<>()).add(from.substring(FROM.length()).replaceFirst(
                             ",.*", "") + " sets " + (attribute.equals(VLAN) ? "VLAN " + value
                                     : attribute.equals("session-timeout") ? GroupForm.duration(value) : value));
@@ -179,7 +179,7 @@ public record UserGets(List<Line> lines, List<String> unknownGroups, List<String
                 continue;
             }
             mine.add(attribute);
-            String value = m.group(3).replaceAll("^\"(.*)\"$", "$1");
+            String value = m.group(3).strip().replaceAll("^\"(.*)\"$", "$1");
             if (attribute.equals(VLAN)) {
                 vlans.add(new Line("VLAN " + value, from, true, sometimes, attribute));
             } else if (attribute.equals("session-timeout")) {

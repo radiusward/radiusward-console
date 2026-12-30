@@ -9,6 +9,7 @@ import io.quarkus.qute.Template;
 import io.quarkus.qute.TemplateInstance;
 import io.quarkus.security.identity.SecurityIdentity;
 import io.radiusward.console.ViewerZone;
+import io.radiusward.console.WebAddress;
 import io.radiusward.console.common.Roles;
 import io.radiusward.console.mail.Mail;
 import io.radiusward.console.mail.MailMessage;
@@ -321,7 +322,7 @@ public class SettingsResource {
                     return new ModuleRow(m.label(), key, true, running.contains(m.id()), after, e.layer() == Settings.Layer.FIXED, note);
                 })
                 .toList();
-        String base = settings.text(SettingsRegistry.PUBLIC_URL).strip().replaceAll("/+$", "");
+        String base = WebAddress.withoutEndSlashes(settings.text(SettingsRegistry.PUBLIC_URL).strip());
         String mailStatus = mail.lastResult().map(r -> (r.ok() ? "last mail sent " : "last mail failed ")
                 + r.at().atZone(viewer.zone()).format(DateTimeFormatter.ofPattern("d MMM, HH:mm", Locale.ENGLISH))).orElse("");
         boolean mailOk = mail.lastResult().map(MailSender.Status::ok).orElse(true);

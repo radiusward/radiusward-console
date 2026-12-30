@@ -84,7 +84,7 @@ public record Login(long id, Instant at, String user, String device, String nas,
         if (replySummary == null) {
             return null;
         }
-        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d+) s\\b").matcher(replySummary);
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?<!\\d)(\\d{1,18}) s\\b").matcher(replySummary);
         StringBuilder out = new StringBuilder();
         while (m.find()) {
             long sec = Long.parseLong(m.group(1));
