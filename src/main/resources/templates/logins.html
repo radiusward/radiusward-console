@@ -105,7 +105,7 @@
       <div class="u-bt u-mt-12">
         <h3 class="u-fs-14 u-mt-12">Traces of {chosen.user}</h3>
         {#if chosenTraces.isEmpty}<p class="note">None kept: a trace records the next logins step by step, from when it is started.</p>{#else}
-        <table>{#for k in chosenTraces}<tr><td class="mono u-cell"><a href="/traces/{k.id}?back={hereEncoded}">{k.atText}</a></td><td class="u-cell">{#if k.accepted}<span class="badge ok">accept</span>{#else if k.ended}<span class="badge bad">{k.decisionWord}</span>{#else}<span class="badge warn">going on</span>{/if}</td><td class="u-cell">{#if k.tacacs}TACACS+ · {/if}{#if k.method}{k.method} · {/if}{#if k.rounds > 1}{k.rounds} rounds · {/if}{k.tookText}</td><td class="mono u-cell">{k.nas}</td></tr>{/for}</table>{/if}
+        <table class="list-wraps">{#for k in chosenTraces}<tr><td class="mono"><a href="/traces/{k.id}?back={hereEncoded}">{k.atText}</a></td><td class="u-cell">{#if k.accepted}<span class="badge ok">accept</span>{#else if k.ended}<span class="badge bad">{k.decisionWord}</span>{#else}<span class="badge warn">going on</span>{/if}</td><td class="u-cell">{#if k.tacacs}TACACS+ · {/if}{#if k.method}{k.method} · {/if}{#if k.rounds > 1}{k.rounds} rounds · {/if}{k.tookText}<div class="sub mono">{k.nas}</div></td></tr>{/for}</table>{/if}
         {#if operator && !traces.problem}<div class="vs-buttons u-mt-8"><a class="btn small" href="/traces/new?kind=user&amp;name={chosen.user}&amp;back={hereEncoded}">Trace {chosen.user}…</a>{#if chosenMac}<a class="btn small" href="/traces/new?kind=device&amp;name={chosenMac}&amp;back={hereEncoded}">Trace the device…</a>{/if}</div>{/if}
       </div>
       {/if}

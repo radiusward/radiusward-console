@@ -153,6 +153,22 @@ class RecordWordsTest {
         }
     }
 
+    /** The reasons RADIUS servers give for a refused EAP login since 0.6.1: a hint of its own for each, and TLS's stop. */
+    @Test
+    void whyAnEapLoginFailedHasAHintAndIsFiledUnderTls() {
+        for (String reason : List.of("client certificate revoked", "client certificate expired",
+                "client certificate not valid yet", "client certificate's revocation status unknown",
+                "client certificate of an unknown CA", "client certificate not accepted", "no client certificate",
+                "identity is not a name of the client certificate", "server certificate refused by the device",
+                "TLS handshake failed")) {
+            assertNotNull(LoginHints.hintFor(reason), reason);
+            assertEquals(TraceView.Stop.TLS, TraceView.Stop.of(reason), reason);
+        }
+        assertTrue(LoginHints.hintFor("client certificate revoked").contains("revocation list"));
+        assertTrue(LoginHints.hintFor("client certificate's revocation status unknown").contains("could not tell"));
+        assertTrue(LoginHints.hintFor("server certificate refused by the device").contains("on the device"));
+    }
+
     private static EndedSessions.Ended ended(Instant started, Instant stopped, Long seconds, int cause) {
         return new EndedSessions.Ended("k", "u", null, null, "n", null, "default", started, stopped, seconds, 0, 0, cause,
                 null);

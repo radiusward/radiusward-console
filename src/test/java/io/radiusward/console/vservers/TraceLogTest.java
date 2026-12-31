@@ -100,6 +100,7 @@ class TraceLogTest {
             TestDatabase.sql(db, CREATE);
             List<String> reasons = List.of("user not in any store: x", "wrong password", "TOTP needs PAP",
                     "CHAP not allowed for the user's store", "TLS could not begin: x", "EAP method failed",
+                    "client certificate revoked", "no client certificate", "server certificate refused by the device",
                     "outside Login-Time Al", "Auth-Type := Reject", "IP pool unavailable: vpn",
                     "denied by show-only of line 7", "something new");
             for (String r : reasons) {

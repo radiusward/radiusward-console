@@ -276,7 +276,8 @@ class RecordPagesDatabaseTest {
     void emptyTablesAreSaidInWords() throws Exception {
         change("TRUNCATE accounting_session, accounting_event, auth_log, auth_trace, sink_settings");
         assertAll(PAGES.stream().map(p -> () -> {
-            String page = get(session("ada"), p);
+            // without the random CSRF token, which may hold these letters
+            String page = get(session("ada"), p).replaceAll("name=\"csrf-token\" content=\"[^\"]*\"", "");
             assertFalse(page.contains("NaN") || page.contains("null"), p + ": " + page);
         }));
         for (String p : EXPORTS) {
