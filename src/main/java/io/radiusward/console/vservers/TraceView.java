@@ -26,7 +26,8 @@ public record TraceView(List<Line> path, List<Round> rounds, String why, String 
     enum Stop {
         STORE("store", "^(user not in any store|identity stores? unavailable|SIM subscriber|no usable SIM|SIM keys)"),
         PASSWORD("password", "^(wrong password|no password|wrong TOTP|TOTP|no TOTP|CHAP|no NT|no credential|no cleartext|the verifier)"),
-        TLS("tls", "^(TLS |EAP abandoned in the TLS)"),
+        TLS("tls", "^(TLS |EAP abandoned in the TLS|(no )?client certificate|server certificate"
+                + "|identity is not a name of the client certificate)"),
         EAP("eap", "^EAP"),
         CHECK("check", "^(outside Login-Time|Login-Time|expired|Expire-After|a check item|Auth-Type|usage |Simultaneous-Use"
                 + "|first login|rejected by a rule|credentials or method)"),

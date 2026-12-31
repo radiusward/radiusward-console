@@ -65,6 +65,37 @@ final class LoginHints {
         if (r.startsWith("realm not known here")) {
             return "The name's realm is neither served here nor proxied: check the realm, or add it (Realms).";
         }
+        if (r.startsWith("client certificate revoked")) {
+            return "The certificate is on its CA's revocation list: right for a lost device. Otherwise give the device a"
+                    + " new certificate.";
+        }
+        if (r.startsWith("client certificate expired") || r.startsWith("client certificate not valid yet")) {
+            return "The device's certificate is outside its dates: renew it, or check the clock of the RADIUS server.";
+        }
+        if (r.startsWith("client certificate's revocation status unknown")) {
+            return "The server could not tell whether the certificate is revoked: its CA's revocation list is missing or"
+                    + " out of date, or the OCSP responder did not answer. Everybody with a certificate of that CA is"
+                    + " rejected until it is there.";
+        }
+        if (r.startsWith("client certificate")) {
+            return "The server does not trust the device's certificate: check that the CA that issued it is among the"
+                    + " trusted CAs, and that it is made for client authentication.";
+        }
+        if (r.startsWith("no client certificate")) {
+            return "The device sent no certificate: none is installed, or none from a CA this server trusts.";
+        }
+        if (r.startsWith("identity is not a name of the client certificate")) {
+            return "The device gave a name its certificate does not carry: set its identity to a name in the"
+                    + " certificate.";
+        }
+        if (r.startsWith("server certificate refused")) {
+            return "The device does not trust this server's certificate: install its CA on the device, and check the"
+                    + " server name set there and the certificate's dates.";
+        }
+        if (r.startsWith("tls handshake failed")) {
+            return "The device and the server could not agree on a TLS connection: often an old device without the TLS"
+                    + " versions the server allows. A trace shows the details.";
+        }
         if (r.startsWith("eap method failed")) {
             return "The EAP conversation failed: often a certificate the device does not trust, or a client certificate"
                     + " the server does not.";

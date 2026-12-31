@@ -172,10 +172,10 @@ class LoginsPagesDatabaseTest {
         FakeServerApi.TRACES.clear();
         String page = get("ada", "/logins?window=7d&selected=1");
         assertTrue(page.contains("<h3 class=\"u-fs-14 u-mt-12\">Traces of j.meyer</h3>")
-                && page.contains("<td class=\"u-cell\">1.8 ms</td>"), "the user's kept trace");
-        assertTrue(page.contains("<td class=\"u-cell\">EAP-TLS · 2 rounds · 3.2 ms</td>"),
+                && page.contains("<td class=\"u-cell\">1.8 ms<div class=\"sub mono\">"), "the user's kept trace");
+        assertTrue(page.contains("<td class=\"u-cell\">EAP-TLS · 2 rounds · 3.2 ms<div class=\"sub mono\">"),
                 "an EAP login's rounds as one: " + page);
-        assertTrue(page.contains("<td class=\"u-cell\">TACACS+ · 410 µs</td>"), "a TACACS+ authorization traced");
+        assertTrue(page.contains("<td class=\"u-cell\">TACACS+ · 410 µs<div class=\"sub mono\">"), "a TACACS+ authorization traced");
         assertTrue(page.contains("href=\"/traces/new?kind=user&amp;name=j.meyer&amp;back=")
                 && page.contains("href=\"/traces/new?kind=device&amp;name=3c:22:fb:91:0e:4a&amp;back="), page);
         assertFalse(get("vera", "/logins?window=7d&selected=1").contains("/traces/new"), "a viewer starts none");

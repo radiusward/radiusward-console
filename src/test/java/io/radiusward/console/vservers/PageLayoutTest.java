@@ -124,6 +124,12 @@ class PageLayoutTest {
                   out.push('a table is ' + table.offsetWidth + ' px wide in a ' + card.clientWidth + ' px card (' + heads + ')');
                 }
               });
+              // a list's time stays on one line, beside a panel too
+              document.querySelectorAll('td.mono a').forEach((a) => {
+                if (/^[0-9:]{8}$/.test(a.textContent.trim()) && a.getClientRects().length > 1) {
+                  out.push('the time ' + a.textContent.trim() + ' is broken over ' + a.getClientRects().length + ' lines');
+                }
+              });
               // a long form's aids: the section list visible, and the panel or its line in the save bar
               const nav = document.querySelector('.section-nav');
               if (nav && nav.offsetParent === null) {
@@ -177,6 +183,8 @@ class PageLayoutTest {
         String record = one("SELECT commit_day || '_' || event_id FROM accounting_event ORDER BY log_position LIMIT 1");
         String rejected = one("SELECT id FROM auth_log WHERE reply = 'Access-Reject' AND protocol = 'radius'"
                 + " ORDER BY id LIMIT 1");
+        String loginTraced = one("SELECT id FROM auth_log l WHERE EXISTS (SELECT 1 FROM auth_trace t WHERE t.username ="
+                + " l.username AND t.nas = l.nas) ORDER BY id DESC LIMIT 1"); // with traces in the panel
         String denied = one("SELECT id FROM auth_log WHERE command IS NOT NULL AND reply = 'Access-Reject' LIMIT 1");
         // the Users pages with a user whose names and groups are long
         FakeUsers.USERS.put("harbour.long-name.contractor-17", new io.vertx.core.json.JsonObject()
@@ -229,6 +237,7 @@ class PageLayoutTest {
                 "/logins?window=7d&selected=" + rejected,
                 "/logins?window=7d&kind=commands",
                 "/logins?window=7d&kind=commands&selected=" + denied,
+                "/logins?window=7d&selected=" + loginTraced,
                 "/logins?window=7d&group=true",
                 "/logins?window=7d&group=true&selected=" + rejected,
                 "/vservers",

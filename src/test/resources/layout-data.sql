@@ -81,6 +81,10 @@ SELECT now() - g * interval '3 minutes', CASE WHEN g % 5 = 0 THEN 'core-switch-b
   CASE WHEN g % 3 = 2 THEN 'GigabitEthernet' || (g % 9) || '/0/' || (g % 48) END,
   CASE WHEN g % 3 <> 2 THEN 'A4-83-E7-00-11-' || lpad((g % 99)::text, 2, '0') || ':Conference-5G-Building-North' END
 FROM generate_series(1, 200) g;
+-- the login traced below: its traces are listed in the panel, with the longest names and reason
+INSERT INTO auth_log (authdate, nas, username, calling_station_id, reply, reason, virtual_server, server_id, method, nas_port_type)
+VALUES (now() - interval '9 minutes', 'harbour-core-distribution-switch-07', 'harbour.long-name.contractor-17@corp.example.org',
+  '3C-22-FB-91-0E-4A', 'Access-Reject', 'client certificate''s revocation status unknown', 'default', 1, 'EAP-TLS', 'Ethernet');
 -- TACACS+: logins, and the longest denial a command gets
 INSERT INTO auth_log (authdate, nas, username, calling_station_id, reply, reason, protocol, command, server_id, method)
 SELECT now() - g * interval '4 minutes', 'core-switch-building-north-1', 'network.administrator' || (g % 5), '10.8.0.' || g,
