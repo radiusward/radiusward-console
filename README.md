@@ -12,13 +12,17 @@
 
 The radiusward Admin Console: a web application for the operators of a
 [radiusward](https://github.com/radiusward/radiusward-server) cluster. It holds the login, the page shell and
-navigation, and builds in the modules: [analytics](https://github.com/radiusward/radiusward-analytics) today.
+navigation, and builds in the modules: its own pages and [analytics](https://github.com/radiusward/radiusward-analytics).
 
 Built with Quarkus, Qute templates and htmx, rendered on the server.
+
+![The Login log: the rejected logins, one opened with its reason and what to do about it](docs/images/login-log.gif)
 
 ## Overview
 
 The first page gathers what the others know, refreshed every ten seconds until you press Pause:
+
+![The Overview: the health line, logins and rejects of the last hour, and what needs attention](docs/images/overview.webp)
 
 - **Needs attention:** certificates about to expire or not loaded, home servers that do not answer, ports that do not
   listen, NAS clients that are silent, refused or log in without Message-Authenticator, unknown addresses, lost Stops,
@@ -290,7 +294,7 @@ end one session or all the others. Only one's own account; every change is in th
 ## Modules
 
 The console is a shell; its features are modules, built in from their own jars (`ConsoleModule` in
-radiusward-console-common). Each can be switched off without a new build:
+radiusward-console-common). Each, except Team, Audit log and Settings, can be switched off without a new build:
 
 ```properties
 console.modules.analytics.enabled=false   # environment: CONSOLE_MODULES_ANALYTICS_ENABLED=false
@@ -299,10 +303,24 @@ console.modules.analytics.enabled=false   # environment: CONSOLE_MODULES_ANALYTI
 A switched-off module has no navigation entry and its pages answer 404. A setting that names no module stops the
 console from starting, so a typo does not go unnoticed.
 
-| Module | Path | From |
-|---|---|---|
-| `analytics` | `/analytics` | radiusward-analytics |
-| `team` | `/team` | this console (admins only) |
+| Module | Path | Menu | Who sees it |
+|---|---|---|---|
+| `analytics` | `/analytics` | Monitor | everyone (from radiusward-analytics; a placeholder until its charts are built) |
+| `sessions` | `/sessions` | Monitor | everyone |
+| `logins` | `/logins` | Monitor | everyone |
+| `traces` | `/traces` | Monitor | everyone |
+| `accounting` | `/accounting` | Monitor | everyone |
+| `vservers` | `/vservers` | Network | everyone |
+| `users` | `/users` | Network | everyone |
+| `nas` | `/nas` | Network | everyone |
+| `cert` | `/certs` | Network | everyone |
+| `realm` | `/realms` | Network | everyone |
+| `tacacs` | `/tacacs` | Network | everyone |
+| `team` | `/team` | Admin | admins; always on |
+| `audit` | `/audit` | Admin | admins; always on |
+| `settings` | `/settings` | Admin | admins; always on |
+
+Who may change something on a page is set by the page itself: see [Roles](#roles).
 
 ## Virtual servers
 
@@ -331,9 +349,40 @@ its NAS no longer has can be closed in radiusward. Every matching session is a r
 `console.coa.rate` a second (50), with counts and one audit entry. Each asks for your password when it was not typed in
 the last five minutes; without a filter, nothing goes to every session.
 
-## Address pools
+## Login log
 
-A pool's panel in Realms and pools lists the addresses in use, the first 100 or those a search finds. One **held** (given
+Monitor → **Login log** (`/logins`) lists every accept and reject of people and devices with the reason, read-only:
+the last hour, today or 7 days, with a count of logins and rejects compared with the hour before. A search finds a user,
+a MAC address, an SSID or a switch port; quick filters pick rejects, wrong passwords, unknown users, Wi-Fi, wired, VPN,
+network admins (TACACS+) and their commands; **Group repeats** folds a device that tries again and again into one line.
+Why they fail, where they fail and who fails most are counted beside the list.
+
+A login opens in a panel: what was decided and by which store and group, what the device got, where it connected, the
+logins before it, and advice under a reject reason (for example what to do about a revoked or expired certificate).
+**Test this login** fills in a login test with the same user, NAS and device; the user's traces are listed below, and
+a new one starts from there. **Export CSV** downloads what the filters show. It reads the servers' authentication log
+(`auth.log.sql.url`).
+
+## Accounting
+
+Monitor → **Accounting** (`/accounting`) reads the PostgreSQL export of the cluster, in four tabs, each exported as CSV:
+
+- **Records:** every committed Start, Interim-Update and Stop with its attributes, newest first, refreshed until you
+  press Pause.
+- **Ended sessions:** how long they lasted, how they ended (those that ended badly first), where and who drops most.
+- **Usage:** each user's time and traffic, summed over the sessions of the period.
+- **TACACS+:** the commands network admins ran on switches and routers, with their arguments and the task's other
+  records.
+
+## Realms and pools
+
+Network → **Realms and pools** (`/realms`) shows the proxy realms with where they go and how each RADIUS server sees
+their home servers (answering, rejecting, timing out, drained), and the IP pools with how full they are. Those of the
+configuration database are added, changed and deleted here by an admin; those of the configuration file are read-only.
+An admin drains a home server for maintenance (no new request goes to it, on every server within seconds) and resumes
+it.
+
+A pool's panel lists the addresses in use, the first 100 or those a search finds. One **held** (given
 with an Access-Accept, its session not started) can be released, alone or several selected at once; each release has an
 audit entry of its own, and an address whose session has started meanwhile stays. One with a session is freed by its
 Accounting-Stop: Disconnect ends the session. Releasing several asks for your password when it was not typed in the last
@@ -345,6 +394,13 @@ five minutes.
 database and gives them a vendor or deletes them, at most 100 at once; those of the servers' configuration file and the
 catch-alls are changed there. Deleting asks for your password every time and says how many sent a request within the last
 hour. One that someone changed meanwhile is left as it is, and each has an entry of its own in the audit log.
+
+## Certificates
+
+Network → **Certificates** (`/certs`) shows the certificates the RADIUS servers present to devices and the CAs they trust
+from them, from the configuration database and from files alike: each with its dates, the virtual servers using it and
+what every server loaded, its PEM to download. An admin adds, renews and deletes those of the database; a new one is
+checked before it is saved. A virtual server without certificates of its own says so.
 
 ## Users
 
@@ -394,18 +450,28 @@ password again and is in the audit log. Everyone who may read the login log read
 - **Traced logins:** one line a login (an EAP login's rounds together) with the reason it was refused; found by user,
   MAC or NAS client, by result, and by the step it stopped at.
 - **One login:** how far it got, in the order the server took the steps, then round by round; Copy for a ticket.
+
+  ![A traced PEAP login: each step it passed, then round by round](docs/images/trace.webp)
 - A NAS client with many logins is recorded as a sample: each server records at most `trace.max.per.second` requests.
 
 It needs `RADIUSWARD_TRACE_API_TOKEN` (the servers' `trace.api.token`) to start and stop traces, and the accounting
 database to read them (the servers' `auth.log.sql.url`). Passwords, keys and EAP payloads are kept only as their length,
 for the servers' `trace.retention` (7 days).
 
+## TACACS+
+
+Network → **TACACS+** (`/tacacs`) shows who may log in to which switch or router, with what privilege, and which
+commands they may run: the rules as written, the command sets and device groups, and which rules file every RADIUS
+server runs, whether it is the same on all of them, and a change a server refused with its line. **Check** answers
+who may do what for a user, a device and a command, as the servers would decide. Recent commands are listed, and an
+admin reads the rules file itself.
+
 ## Roles
 
 | Role | May |
 |---|---|
 | `viewer` | read sessions, accounting, analytics and the cluster's state |
-| `operator` | also disconnect sessions and send CoA |
+| `operator` | also disconnect sessions, send CoA, start and stop traces, release addresses of a pool |
 | `admin` | also change configuration and the console's users |
 
 ## Run
